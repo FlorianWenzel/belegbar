@@ -39,8 +39,8 @@
 <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
 <tbody>
 <tr><td><code>import &lt;pdf&gt;… [--force]</code></td><td>Read FYRST bank statements → <code>journal/&lt;year&gt;/&lt;year&gt;-&lt;month&gt;.beancount</code> (another statement for the same month → <code>…-b.beancount</code>); <code>--force</code> replaces a statement already imported, including its PDF</td></tr>
-<tr><td><code>pruefen</code></td><td>Check the journal; exit code 0 only without errors and without unexplained bookings. Also warns about late VAT adjustments after closing and about a detached HEAD</td></tr>
-<tr><td><code>klaeren [key] [--konto &lt;account&gt;] [--ust 19|7|0]</code></td><td>Answer <a href="receipts.html#klaeren">“What was this for?”</a>. Without a key: list the unexplained bookings; with a key only: accounts and suggestions. <code>--konto</code> takes an account name, SKR04 number or label; further options: <code>--text</code>, <code>--beleg &lt;file&gt;</code> (match a receipt in the same commit), <code>--neues-konto &lt;name&gt; [--skr04 &lt;number&gt;]</code> (new account), <code>--immer</code> (always do this for this payee), <code>--auch-gleiche</code> (also the payee’s other unexplained bookings), <code>--passt</code> (already right, just confirm), <code>--zuruecksetzen</code> (reset to unexplained), <code>--nachtrag</code> (allow a tax change in a closed quarter), <code>--nur-pruefen</code> (preview only)</td></tr>
+<tr><td><code>pruefen</code></td><td>Check the journal; exit code 0 only without errors and without unexplained transactions. Also warns about late VAT adjustments after closing and about a detached HEAD</td></tr>
+<tr><td><code>klaeren [key] [--konto &lt;account&gt;] [--ust 19|7|0]</code></td><td>Answer <a href="receipts.html#klaeren">“What was this for?”</a>. Without a key: list the unexplained transactions; with a key only: accounts and suggestions. <code>--konto</code> takes an account name, SKR04 number or label; further options: <code>--text</code>, <code>--beleg &lt;file&gt;</code> (match a receipt in the same commit), <code>--neues-konto &lt;name&gt; [--skr04 &lt;number&gt;]</code> (new account), <code>--immer</code> (always do this for this payee), <code>--auch-gleiche</code> (also the payee’s other unexplained transactions), <code>--passt</code> (already right, just confirm), <code>--zuruecksetzen</code> (reset to unexplained), <code>--nachtrag</code> (allow a tax change in a closed quarter), <code>--nur-pruefen</code> (preview only)</td></tr>
 <tr><td><code>saldo [date]</code></td><td>Account balances with SKR04 numbers at the start of a day (default: today); <code>2027-01-01</code> = position at 31 December 2026</td></tr>
 <tr><td><code>ustva &lt;year&gt;-Q&lt;n&gt; [--buchen]</code></td><td>Figures for the <a href="vat-return.html">advance VAT return</a> (Kz 81, 86, 66, 83); with <code>--buchen</code>, write the closing entry or a correction</td></tr>
 <tr><td><code>git status</code></td><td>Branch, ↑/↓, modified files, latest commit; warns about a detached HEAD or the wrong branch</td></tr>
@@ -58,14 +58,14 @@
 <tbody>
 <tr><td><code>GET /api/status</code></td><td>Check result</td></tr>
 <tr><td><code>GET /api/konfig</code></td><td>Configuration</td></tr>
-<tr><td><code>GET /api/buchungen?jahr=&amp;monat=&amp;suche=</code></td><td>Bookings, filtered by year, month and search term</td></tr>
-<tr><td><code>GET /api/buchungen/klaeren?buchung=&amp;beleg=</code></td><td>Accounts, suggestions and preselected values for a booking</td></tr>
+<tr><td><code>GET /api/buchungen?jahr=&amp;monat=&amp;suche=</code></td><td>Transactions, filtered by year, month and search term</td></tr>
+<tr><td><code>GET /api/buchungen/klaeren?buchung=&amp;beleg=</code></td><td>Accounts, suggestions and preselected values for a transaction</td></tr>
 <tr><td><code>POST /api/buchungen/klaeren</code></td><td><code>buchung</code> and exactly one of <code>konto</code>, <code>neues_konto</code> (<code>{name, skr04?}</code>), <code>bestaetigen</code>, <code>zuruecksetzen</code>; optionally <code>ust_satz</code>, <code>text</code>, <code>immer</code>, <code>muster</code>, <code>auch</code> (keys), <code>beleg</code>, <code>nachtrag_ok</code>, <code>nur_pruefen</code> (preview)</td></tr>
 <tr><td><code>GET /api/salden?datum=YYYY-MM-DD</code></td><td>Balances at the start of the day</td></tr>
 <tr><td><code>GET /api/ustva/&lt;year&gt;/&lt;quarter&gt;</code></td><td>Figures for the advance VAT return</td></tr>
 <tr><td><code>POST /api/ustva/&lt;year&gt;/&lt;quarter&gt;/buchen</code></td><td>Write the closing entry or a correction</td></tr>
 <tr><td><code>POST /api/import</code></td><td>Multipart, fields <code>pdf</code>, optionally <code>force=true</code>; response <code>{importiert: […], commit, push_fehler?}</code></td></tr>
-<tr><td><code>GET /api/belege</code></td><td>Receipt inbox with suggestions, bookings without a receipt</td></tr>
+<tr><td><code>GET /api/belege</code></td><td>Receipt inbox with suggestions, transactions without a receipt</td></tr>
 <tr><td><code>POST /api/belege</code></td><td>Multipart, fields <code>datei</code>; for a single file also its details (<code>datum</code>, <code>betrag</code>, …)</td></tr>
 <tr><td><code>POST /api/belege/zuordnen</code></td><td><code>{datei, buchung, klaerung?}</code>; <code>klaerung</code> takes the same details as <code>klaeren</code></td></tr>
 <tr><td><code>POST /api/belege/loesen</code></td><td><code>{datei}</code>: back to the inbox</td></tr>

@@ -36,7 +36,7 @@
 <tbody>
 <tr><td>Kz 81</td><td>Taxable sales at 19% (taxable amount, net)</td><td>Sum of the quarter’s revenue accounts (<code>Income:…</code>) whose <code>open</code> directive carries the metadata <code>ust: "19"</code>. The tax on them comes from the account <code>konten.ust_19</code>.</td></tr>
 <tr><td>Kz 86</td><td>Taxable sales at 7%</td><td>as Kz 81, with <code>ust: "7"</code>; tax from <code>konten.ust_7</code></td></tr>
-<tr><td>Kz 66</td><td>Input VAT (<span lang="de">Vorsteuer</span>) from invoices</td><td>Sum of the quarter’s bookings on <code>konten.vorsteuer_19</code> and <code>konten.vorsteuer_7</code>, excluding Belegbar’s own closing and correction entries</td></tr>
+<tr><td>Kz 66</td><td>Input VAT (<span lang="de">Vorsteuer</span>) from invoices</td><td>Sum of the quarter’s transactions on <code>konten.vorsteuer_19</code> and <code>konten.vorsteuer_7</code>, excluding Belegbar’s own closing and correction entries</td></tr>
 <tr><td>Kz 83</td><td>Remaining advance payment (negative = refund)</td><td>Output VAT at 19% + output VAT at 7% − Kz 66</td></tr>
 </tbody></table></div>
 <p>You mark revenue accounts in the chart of accounts:</p>
@@ -47,10 +47,10 @@
   ust: "0"          ; exempt, not part of the VAT return</code></pre>
 <p>Rather than give you a wrong number, Belegbar refuses to calculate and shows an error message if</p>
 <ul>
-<li>a revenue account has bookings in the quarter but no <code>ust</code> metadata,</li>
+<li>a revenue account has transactions in the quarter but no <code>ust</code> metadata,</li>
 <li>there are sales at 7% but <code>konten.ust_7</code> is not set,</li>
 <li>there are sales without output VAT booked (or output VAT without sales),</li>
-<li>there are bookings on an account with “Umsatzsteuer” or “Vorsteuer” in its name that matches no role in <code>[konten]</code>.</li>
+<li>there are transactions on an account with “Umsatzsteuer” or “Vorsteuer” in its name that matches no role in <code>[konten]</code>.</li>
 </ul>
 <p>If the VAT booked differs from taxable amount × rate by more than 10 cents, you get a notice – the tax office calculates from the taxable amount. Enter Kz 81 and Kz 86 in ELSTER in whole euros.</p>
 <div class="note">
@@ -62,7 +62,7 @@
 
 <h2 id="anzeigen">Showing the figures</h2>
 <pre><code>belegbar ustva 2026-Q4</code></pre>
-<p>The web UI shows the same figures on the <b class="ui" lang="de">UStVA</b> (“VAT return”) page, with buttons to copy them in the format ELSTER expects. If the journal contains errors, Belegbar first points you to <code>belegbar pruefen</code>.</p>
+<p>The web UI shows the same figures on the <b class="ui">VAT return</b> page, with buttons to copy them in the format ELSTER expects. If the journal contains errors, Belegbar first points you to <code>belegbar pruefen</code>.</p>
 
 <h2 id="buchen">Closing entry</h2>
 <pre><code>belegbar ustva 2026-Q4 --buchen</code></pre>
@@ -83,10 +83,10 @@
 <li>With git active, this is one commit, e.g. <code>UStVA Q4/2026 verbucht (Kz 66: 8,32 €)</code>.</li>
 </ul>
 
-<h2 id="nachtrag">Late bookings after closing</h2>
-<p>If another booking for the quarter arrives after the closing entry (a late invoice, for instance), the quarter’s VAT accounts no longer balance. In that case</p>
+<h2 id="nachtrag">Late transactions after closing</h2>
+<p>If another transaction for the quarter arrives after the closing entry (a late invoice, for instance), the quarter’s VAT accounts no longer balance. In that case</p>
 <ul>
-<li><code>belegbar ustva</code> and the <b class="ui" lang="de">UStVA</b> (“VAT return”) page show the <strong>late adjustment</strong> (<span lang="de">Nachtrag</span>: the change in Kz 83),</li>
+<li><code>belegbar ustva</code> and the <b class="ui">VAT return</b> page show the <strong>late adjustment</strong> (<span lang="de">Nachtrag</span>: the change in Kz 83),</li>
 <li><code>belegbar pruefen</code> (and the overview) warn about every closed quarter with a remainder,</li>
 <li><code>belegbar ustva 2026-Q1 --buchen</code> writes a <strong>correction entry</strong> for the difference (metadata <code>ustva_abschluss: "2026-Q1"</code> and <code>ustva_korrektur: "1"</code>, text <code>UStVA Q1/2026 — Korrektur</code>).</li>
 </ul>

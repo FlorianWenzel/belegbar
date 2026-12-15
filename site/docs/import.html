@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Import &amp; rules · Belegbar</title>
-<meta name="description" content="Importing bank statements (PDF): balance checks, filing, monthly files, booking rules and repeated imports.">
+<meta name="description" content="Importing bank statements (PDF): balance checks, filing, monthly files, rules and repeated imports.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
@@ -27,33 +27,33 @@
 <main id="inhalt" tabindex="-1">
 <div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Documentation</h2><ul><li><a href="./">Overview</a></li><li><a href="quickstart.html">Quick start</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="journal-format.html">Journal format</a></li><li><a href="import.html" aria-current="page">Import &amp; rules</a></li><li><a href="receipts.html">Receipts</a></li><li><a href="vat-return.html">VAT return (UStVA)</a></li><li><a href="git.html">Git &amp; sync</a></li><li><a href="mcp.html">MCP</a></li><li><a href="commands.html">Commands &amp; REST API</a></li><li><a href="gobd.html">GoBD notes</a></li><li><a href="faq.html">FAQ</a></li></ul></nav><article class="prose">
 <h1>Import &amp; rules</h1>
-<p class="lead">Bank statement PDFs in, verified bookings with their source document out.</p>
+<p class="lead">Bank statement PDFs in, verified transactions with their source document out.</p>
 
 <h2 id="bank">Supported bank</h2>
 <p>There is currently one importer: <strong>FYRST</strong> bank statements as PDF. The statements are text PDFs; Belegbar reads them with <code>pdftotext -layout</code> from poppler or, if that is missing and always on Windows, with its built-in text extraction. Scanned statements (images) do not work. Other banks are possible but not implemented yet.</p>
 
 <h2 id="ablauf">What happens during an import</h2>
 <ol>
-<li>Each statement is read: period, opening balance, transactions, closing balance. <strong>Opening balance + transactions must equal the closing balance</strong> – otherwise the import stops. The year of a booking comes from the line with the year below it; if that is missing, from the statement period (including across the turn of the year). If a booking does not fall between 7 days before the start and the end of the period, the import stops with an error message.</li>
+<li>Each statement is read: period, opening balance, transactions, closing balance. <strong>Opening balance + transactions must equal the closing balance</strong> – otherwise the import stops. The year of a transaction comes from the line with the year below it; if that is missing, from the statement period (including across the turn of the year). If a transaction does not fall between 7 days before the start and the end of the period, the import stops with an error message.</li>
 <li>Each transaction runs through the <a href="#regeln">rules</a>. Recognised transactions get the flag <code>*</code>; the others stay <a href="receipts.html#klaeren">unexplained</a> (<span lang="de">ungeklärt</span>): <code>!</code> and the suspense account.</li>
-<li>Nothing is written until <em>all</em> the given PDFs are valid: then the PDF goes to <code>belege/bank/&lt;year&gt;/</code> and the bookings to <code>journal/&lt;year&gt;/&lt;year&gt;-&lt;month&gt;.beancount</code>, each with <code>beleg</code>, <code>bank</code>, <code>document</code> and <code>balance</code>.</li>
+<li>Nothing is written until <em>all</em> the given PDFs are valid: then the PDF goes to <code>belege/bank/&lt;year&gt;/</code> and the transactions to <code>journal/&lt;year&gt;/&lt;year&gt;-&lt;month&gt;.beancount</code>, each with <code>beleg</code>, <code>bank</code>, <code>document</code> and <code>balance</code>.</li>
 <li>With git active, this creates exactly one commit with exactly these files, e.g. <code>Import Kontoauszug 2026-07 (3 Buchungen)</code>.</li>
 </ol>
 <pre><code>belegbar import ~/Downloads/Kontoauszug_2026-0*.pdf</code></pre>
-<p>In the web UI, the <b class="ui" lang="de">Import</b> (“import”) page does the same (select PDFs, then <b class="ui" lang="de">Importieren</b> (“import”)); over MCP it is the tool <code>importieren</code>.</p>
+<p>In the web UI, the <b class="ui">Import</b> page does the same (select PDFs, then <b class="ui">Import</b>); over MCP it is the tool <code>importieren</code>.</p>
 
 <h2 id="mehrere">Several statements in one month</h2>
-<p>The file name follows the month in which the statement ends. Belegbar identifies the statement in a file by the period in its header line (<code>; FYRST-Kontoauszug 01.03.2026–15.03.2026</code>). If <em>another</em> statement arrives for the same month, Belegbar writes it to <code>journal/&lt;year&gt;/&lt;year&gt;-&lt;month&gt;-b.beancount</code> (then <code>-c</code>, …) and files its PDF as <code>Kontoauszug_&lt;from&gt;_bis_&lt;to&gt;_FYRST.pdf</code>, for example <code>Kontoauszug_2026-03-16_bis_2026-03-31_FYRST.pdf</code>. The <code>include "journal/*/[0-9]*.beancount"</code> in <code>main.beancount</code> picks up these files too. If the period overlaps with a statement that has already been imported, the import stops – the same bookings would otherwise be in the journal twice.</p>
+<p>The file name follows the month in which the statement ends. Belegbar identifies the statement in a file by the period in its header line (<code>; FYRST-Kontoauszug 01.03.2026–15.03.2026</code>). If <em>another</em> statement arrives for the same month, Belegbar writes it to <code>journal/&lt;year&gt;/&lt;year&gt;-&lt;month&gt;-b.beancount</code> (then <code>-c</code>, …) and files its PDF as <code>Kontoauszug_&lt;from&gt;_bis_&lt;to&gt;_FYRST.pdf</code>, for example <code>Kontoauszug_2026-03-16_bis_2026-03-31_FYRST.pdf</code>. The <code>include "journal/*/[0-9]*.beancount"</code> in <code>main.beancount</code> picks up these files too. If the period overlaps with a statement that has already been imported, the import stops – the same transactions would otherwise be in the journal twice.</p>
 
 <h2 id="erneut">Importing again</h2>
-<p>If the same statement (same period) has already been imported, it is skipped. With <code>--force</code>, its file and PDF are written again – for instance after you have added a rule. Manual changes <em>in that file</em> are lost. Receipts and answers to <b class="ui" lang="de">Wofür war das?</b> (“What was this for?”) survive, because they are also stored in <code>belege.beancount</code> and <a href="journal-format.html#klaerungen"><code>klaerungen.toml</code></a>. If the file has uncommitted changes, Belegbar stops before touching it; commit or discard them first.</p>
+<p>If the same statement (same period) has already been imported, it is skipped. With <code>--force</code>, its file and PDF are written again – for instance after you have added a rule. Manual changes <em>in that file</em> are lost. Receipts and answers to <b class="ui">What was this for?</b> survive, because they are also stored in <code>belege.beancount</code> and <a href="journal-format.html#klaerungen"><code>klaerungen.toml</code></a>. If the file has uncommitted changes, Belegbar stops before touching it; commit or discard them first.</p>
 <div class="note"><p>That is why manual entries belong in <code>journal/&lt;year&gt;/manuell.beancount</code>, not in the monthly files.</p></div>
 
 <h2 id="regeln">Writing rules</h2>
-<p>Most of the time you won’t need to: in the web UI, say what an <a href="receipts.html#klaeren">unexplained booking</a> was for and choose <b class="ui" lang="de">immer so</b> (“always do this”) – Belegbar then writes the rule itself. For everything else:</p>
+<p>Most of the time you won’t need to: in the web UI, say what an <a href="receipts.html#klaeren">unexplained transaction</a> was for and choose <b class="ui">Always do this</b> – Belegbar then writes the rule itself. For everything else:</p>
 <p>Rules are <code>[[regel]]</code> entries in <code>belegbar.toml</code>; the full reference is under <a href="configuration.html#regel">Configuration</a>. In practice:</p>
 <ol>
-<li>Import; <code>belegbar pruefen</code> lists the unexplained bookings.</li>
+<li>Import; <code>belegbar pruefen</code> lists the unexplained transactions.</li>
 <li>The <code>bank</code> metadata holds the bank’s original text. Pick a term (<code>enthaelt</code>), the counterparty (<code>gegenpartei</code>) or a regular expression (<code>regex</code>) that matches exactly these transactions.</li>
 <li>Set the contra account, payee and text; for invoices with 19% VAT, add <code>vorsteuer = 19</code>.</li>
 <li>Put specific rules at the top – the first match wins.</li>

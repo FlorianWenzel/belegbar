@@ -48,7 +48,7 @@
 <pre><code>git config commit.gpgsign true
 git config gpg.format ssh
 git config user.signingkey ~/.ssh/id_ed25519.pub</code></pre>
-<p>Without <code>--global</code>, this applies to this repository only. <code>belegbar verlauf</code> and the <b class="ui" lang="de">Verlauf</b> (“history”) page show the signature status of every commit (<code>%G?</code>: <code>G</code> valid, <code>N</code> unsigned, …).</p>
+<p>Without <code>--global</code>, this applies to this repository only. <code>belegbar verlauf</code> and the <b class="ui">History</b> page show the signature status of every commit (<code>%G?</code>: <code>G</code> valid, <code>N</code> unsigned, …).</p>
 
 <h3 id="autor">Author</h3>
 <p>The defaults are <code>user.name</code> and <code>user.email</code> from git. With <code>[git] autor_name</code> and <code>autor_email</code> you can set a separate author (and committer) for Belegbar’s commits.</p>
@@ -64,7 +64,7 @@ git config user.signingkey ~/.ssh/id_ed25519.pub</code></pre>
 <tr><td>Both have new commits</td><td>Local commits are rebased onto the remote, then pushed</td></tr>
 <tr><td>Conflict during the rebase</td><td>The rebase is aborted and the affected files are listed – Belegbar never resolves conflicts automatically</td></tr>
 </tbody></table></div>
-<p>After taking over commits, Belegbar checks the journal again and reports the result. In the web UI, use the <b class="ui" lang="de">Synchronisieren</b> (“sync”) button; over MCP, the tool <code>sync</code>.</p>
+<p>After taking over commits, Belegbar checks the journal again and reports the result. In the web UI, use the <b class="ui">Sync</b> button; over MCP, the tool <code>sync</code>.</p>
 
 <h3 id="auto-push">Pushing automatically</h3>
 <p>With <code>[git] auto_push = true</code>, Belegbar pushes after each of its own commits. If the push fails (offline, or the remote is ahead), the commit is kept locally; the response contains <code>push_fehler</code>, and a later <code>belegbar sync</code> catches up.</p>
@@ -73,7 +73,7 @@ git config user.signingkey ~/.ssh/id_ed25519.pub</code></pre>
 <ul>
 <li><code>belegbar git status</code>: branch, remote (without credentials), ↑ahead/↓behind (as of the last fetch), modified files, latest commit with signature status.</li>
 <li><code>belegbar verlauf -n 20</code>: the latest commits with author, signature and files.</li>
-<li>Web UI: the indicator in the sidebar and the <b class="ui" lang="de">Verlauf</b> (“history”) page.</li>
+<li>Web UI: the indicator in the sidebar and the <b class="ui">History</b> page.</li>
 </ul>
 
 <h2 id="deploy-key">Deploy key</h2>

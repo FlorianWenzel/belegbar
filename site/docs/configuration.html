@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Configuration (belegbar.toml) · Belegbar</title>
-<meta name="description" content="Every key in belegbar.toml: company, accounts, git and booking rules with placeholders.">
+<meta name="description" content="Every key in belegbar.toml: company, accounts, git and rules with placeholders.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
@@ -61,8 +61,8 @@
 <div class="table-scroll"><table>
 <thead><tr><th scope="col">Key</th><th scope="col">Meaning</th><th scope="col">Default</th></tr></thead>
 <tbody>
-<tr><td><code>tage_vorher</code></td><td>The booking may be at most this long before the receipt date (payment in advance)</td><td><code>10</code></td></tr>
-<tr><td><code>tage_nachher</code></td><td>The booking may be at most this long after the receipt date (payment terms)</td><td><code>30</code></td></tr>
+<tr><td><code>tage_vorher</code></td><td>The transaction may be at most this long before the receipt date (payment in advance)</td><td><code>10</code></td></tr>
+<tr><td><code>tage_nachher</code></td><td>The transaction may be at most this long after the receipt date (payment terms)</td><td><code>30</code></td></tr>
 </tbody></table></div>
 
 <h2 id="fristen"><code>[fristen]</code> – deadlines</h2>
@@ -97,7 +97,7 @@ termine = [
 <tr><td><code>autor_email</code></td><td>The author’s email address</td><td><code>user.email</code> from git</td></tr>
 </tbody></table></div>
 
-<h2 id="regel">Booking rules: <code>[[regel]]</code></h2>
+<h2 id="regel">Rules: <code>[[regel]]</code></h2>
 <p>Every bank transaction is checked against the rules in file order; the <strong>first match</strong> wins. A rule matches if <em>all</em> the conditions it specifies are met. If none matches, the transaction stays <a href="receipts.html#klaeren">unexplained</a> and is posted to <code>konten.ungeklaert</code> with the flag <code>!</code> (payee = counterparty, text = the first 80 characters of the payment reference).</p>
 <div class="table-scroll"><table>
 <thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead>
@@ -108,7 +108,7 @@ termine = [
 <tr><td><code>gegenpartei</code></td><td>condition</td><td>The counterparty (first line of the payment reference) starts with this text</td></tr>
 <tr><td><code>regex</code></td><td>condition</td><td>Regular expression (<a href="https://docs.rs/regex">Rust syntax</a>) that must match; groups are available as <code>{1}</code>, <code>{2}</code>, …</td></tr>
 <tr><td><code>payee</code></td><td>required</td><td>Template for the payee</td></tr>
-<tr><td><code>text</code></td><td>required</td><td>Template for the booking text</td></tr>
+<tr><td><code>text</code></td><td>required</td><td>Template for the transaction text</td></tr>
 <tr><td><code>konto</code></td><td>required</td><td>Contra account (template); with <code>vorsteuer</code>, the account for the net amount</td></tr>
 <tr><td><code>vorsteuer</code></td><td>optional</td><td><code>19</code>: split gross into net + 19% input VAT (net rounded half up to the cent, input VAT = difference). Currently only 19.</td></tr>
 <tr><td><code>ust_satz</code></td><td>optional</td><td>Instead of <code>vorsteuer</code>: <code>19</code> or <code>7</code>. The account decides the kind: <code>Income:…</code> with output VAT, anything else with input VAT</td></tr>
@@ -116,13 +116,13 @@ termine = [
 <tr><td><code>meta_regex</code></td><td>optional</td><td>Table <code>{ schluessel = 'regex' }</code>: value = first group (or else the whole match); if the expression does not match, the metadata is omitted</td></tr>
 </tbody></table></div>
 
-<p>With <code>beleg_noetig = false</code>, bookings made by a rule do not show up under <a href="receipts.html#ohne-beleg"><b class="ui" lang="de">Buchungen ohne Beleg</b> (“bookings without a receipt”)</a>.</p>
+<p>With <code>beleg_noetig = false</code>, transactions made by a rule do not show up under <a href="receipts.html#ohne-beleg"><b class="ui">Transactions without a receipt</b></a>.</p>
 
 <h3 id="platzhalter">Placeholders in templates</h3>
 <div class="table-scroll"><table>
 <thead><tr><th scope="col">Placeholder</th><th scope="col">Value</th></tr></thead>
 <tbody>
-<tr><td><code>{monat}</code></td><td>Month of the booking date as <code>MM/YYYY</code></td></tr>
+<tr><td><code>{monat}</code></td><td>Month of the transaction date as <code>MM/YYYY</code></td></tr>
 <tr><td><code>{gegenpartei}</code></td><td>Counterparty according to the bank</td></tr>
 <tr><td><code>{zweck}</code></td><td>the first 80 characters of the bank’s text</td></tr>
 <tr><td><code>{1}</code> … <code>{9}</code></td><td>Groups from <code>regex</code></td></tr>
@@ -131,7 +131,7 @@ termine = [
 <tr><td><code>{konten.bank}</code>, <code>{konten.vorsteuer_19}</code>, <code>{konten.ust_19}</code>, <code>{konten.ust_forderung}</code>, <code>{konten.ust_verbindlichkeit}</code>, <code>{konten.ungeklaert}</code></td><td>the accounts from <code>[konten]</code></td></tr>
 <tr><td><code>{{</code> and <code>}}</code></td><td>literal curly braces</td></tr>
 </tbody></table></div>
-<p>Metadata appears in the booking first from <code>meta</code>, then from <code>meta_regex</code>, each in alphabetical order.</p>
+<p>Metadata appears in the transaction first from <code>meta</code>, then from <code>meta_regex</code>, each in alphabetical order.</p>
 
 <h3 id="beispiele">Examples</h3>
 <p>A monthly account fee, a VAT refund from the tax office and a software subscription with 19% input VAT:</p>

@@ -99,12 +99,12 @@ git add . &amp;&amp; git commit -m "Set up data directory"</code></pre>
 
 <h2 id="import">6. First import</h2>
 <pre><code>belegbar --daten ~/Buchhaltung import ~/Downloads/Kontoauszug_*.pdf</code></pre>
-<p>Belegbar reads each statement, verifies it against its opening and closing balance, files the PDF under <code>belege/bank/&lt;year&gt;/</code>, writes <code>journal/&lt;year&gt;/&lt;year&gt;-&lt;month&gt;.beancount</code> and commits both. For each statement, the output gives the number of bookings and how many of them are unexplained. More on this: <a href="import.html">Import &amp; rules</a>.</p>
+<p>Belegbar reads each statement, verifies it against its opening and closing balance, files the PDF under <code>belege/bank/&lt;year&gt;/</code>, writes <code>journal/&lt;year&gt;/&lt;year&gt;-&lt;month&gt;.beancount</code> and commits both. For each statement, the output gives the number of transactions and how many of them are unexplained. More on this: <a href="import.html">Import &amp; rules</a>.</p>
 
 <h2 id="pruefen">7. Check</h2>
 <pre><code>belegbar --daten ~/Buchhaltung pruefen</code></pre>
-<p>This reports errors with file and line (debits ≠ credits, accounts not opened, balances that don’t match, missing documents) and every unexplained booking, meaning those flagged <code>!</code> or sitting on the suspense account. The exit code is 0 only if there are neither errors nor open bookings.</p>
-<p>You resolve unexplained bookings in the web UI: <b class="ui" lang="de">Klären</b> (“clarify”) asks <a href="receipts.html#klaeren"><b class="ui" lang="de">Wofür war das?</b> (“What was this for?”)</a>. On the command line, use <code>belegbar klaeren</code>.</p>
+<p>This reports errors with file and line (debits ≠ credits, accounts not opened, balances that don’t match, missing documents) and every unexplained transaction, meaning those flagged <code>!</code> or sitting on the suspense account. The exit code is 0 only if there are neither errors nor open transactions.</p>
+<p>You resolve unexplained transactions in the web UI: <b class="ui">Explain</b> asks <a href="receipts.html#klaeren"><b class="ui">What was this for?</b></a>. On the command line, use <code>belegbar klaeren</code>.</p>
 
 <h2 id="serve">8. Start the web UI</h2>
 <pre><code>belegbar --daten ~/Buchhaltung serve        # → http://127.0.0.1:7337</code></pre>

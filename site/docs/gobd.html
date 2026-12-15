@@ -27,19 +27,19 @@
 <main id="inhalt" tabindex="-1">
 <div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Documentation</h2><ul><li><a href="./">Overview</a></li><li><a href="quickstart.html">Quick start</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="journal-format.html">Journal format</a></li><li><a href="import.html">Import &amp; rules</a></li><li><a href="receipts.html">Receipts</a></li><li><a href="vat-return.html">VAT return (UStVA)</a></li><li><a href="git.html">Git &amp; sync</a></li><li><a href="mcp.html">MCP</a></li><li><a href="commands.html">Commands &amp; REST API</a></li><li><a href="gobd.html" aria-current="page">GoBD notes</a></li><li><a href="faq.html">FAQ</a></li></ul></nav><article class="prose">
 <h1>GoBD notes</h1>
-<p class="lead">The GoBD are the German tax authorities’ principles for keeping books and records electronically. Among other things, they require bookings to be complete, correct, timely, orderly, traceable and unalterable. Belegbar helps with this – but guarantees none of it.</p>
+<p class="lead">The GoBD are the German tax authorities’ principles for keeping books and records electronically. Among other things, they require transactions to be complete, correct, timely, orderly, traceable and unalterable. Belegbar helps with this – but guarantees none of it.</p>
 <div class="todo" role="note"><p><strong>Not legal or tax advice.</strong> Belegbar is not certified and has no GoBD attestation. Whether your procedures as a whole meet the requirements depends on how you use it. Discuss this with your tax advisor.</p></div>
 
 <h2 id="belegbar">What Belegbar contributes</h2>
 <dl>
 <dt>Traceability</dt>
-<dd>The journal is plain text. Every imported booking carries the path of the bank statement (<code>beleg</code>) and the bank’s original text (<code>bank</code>); the PDF is filed in the data directory.</dd>
+<dd>The journal is plain text. Every imported transaction carries the path of the bank statement (<code>beleg</code>) and the bank’s original text (<code>bank</code>); the PDF is filed in the data directory.</dd>
 <dt>Logged changes</dt>
 <dd>With git active, every change Belegbar makes is exactly one commit with a date, author, descriptive message, program version and exactly the affected files – signed if you wish. A remote (with <code>sync</code> or <code>auto_push</code>) keeps a second copy of the history.</dd>
 <dt>Protection against accidental overwriting</dt>
 <dd>Belegbar does not overwrite files with uncommitted changes and writes only on the configured branch.</dd>
 <dt>Reconciliation with the bank</dt>
-<dd>Every statement is verified against its balances on import, and every monthly file ends with a <code>balance</code> check. <code>pruefen</code> reports discrepancies, debits ≠ credits, missing documents and unexplained bookings.</dd>
+<dd>Every statement is verified against its balances on import, and every monthly file ends with a <code>balance</code> check. <code>pruefen</code> reports discrepancies, debits ≠ credits, missing documents and unexplained transactions.</dd>
 <dt>Long-term readability</dt>
 <dd>Plain text and PDF need no particular program to still be readable in ten years. The format can be cross-checked with Beancount.</dd>
 </dl>
@@ -48,7 +48,7 @@
 <ul>
 <li><strong>No technical lock on entries</strong> (<span lang="de">Festschreibung</span>). Text files can be changed, and git history can be rewritten (e.g. by rebase or force push). Belegbar makes changes visible but does not prevent them. A protected branch at your git host, signed commits and a remote you cannot write to at will improve matters.</li>
 <li><strong>Manual changes</strong> to the chart of accounts, <code>manuell.beancount</code> or monthly files are only logged if you commit them yourself.</li>
-<li><strong>Capturing every receipt.</strong> Belegbar files bank statements, invoices and receipts and lists bookings without one. You have to check yourself that all of them are there, legible and matched correctly; text recognition only makes suggestions. Ask your tax advisor whether you may destroy paper receipts after scanning.</li>
+<li><strong>Capturing every receipt.</strong> Belegbar files bank statements, invoices and receipts and lists transactions without one. You have to check yourself that all of them are there, legible and matched correctly; text recognition only makes suggestions. Ask your tax advisor whether you may destroy paper receipts after scanning.</li>
 <li><strong>No data access export</strong> in a special format for a tax audit; what you have are the plain-text files, the PDFs and the git history.</li>
 <li><strong>No annual financial statements, no E-Bilanz submission, no tax returns.</strong> Belegbar supplies balances with SKR04 account numbers as a basis. (The E-Bilanz is the electronic balance sheet filed with the tax office.)</li>
 </ul>
@@ -56,7 +56,7 @@
 <h2 id="sie">What remains your responsibility</h2>
 <ul>
 <li><strong>Documented procedures</strong> (<span lang="de">Verfahrensdokumentation</span>): how receipts come in, who books, how backups are made, how Belegbar is configured (<code>belegbar.toml</code> and the git history are good building blocks).</li>
-<li><strong>Timely</strong> bookkeeping – import regularly and resolve unexplained bookings.</li>
+<li><strong>Timely</strong> bookkeeping – import regularly and resolve unexplained transactions.</li>
 <li><strong>Retention</strong> of books and receipts for the statutory periods (section 147 of the German Fiscal Code, AO; section 257 of the German Commercial Code, HGB; usually eight or ten years depending on the document) – unalterable and readable.</li>
 <li><strong>Backups</strong> independent of the git remote, and protecting the data directory from unauthorised access.</li>
 <li>The <strong>professional correctness</strong> of rules, account assignments and tax rates.</li>

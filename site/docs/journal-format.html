@@ -33,15 +33,15 @@
 <dl>
 <dt><code>option</code></dt><dd>Read and ignored (e.g. <code>title</code>, <code>operating_currency</code>) – it is there for Beancount. <code>plugin</code> lines are skipped as well.</dd>
 <dt><code>include</code></dt><dd>Includes files; glob patterns are relative to the including file, matches are read in sorted order.</dd>
-<dt><code>open</code></dt><dd>Opens an account from a given date. Bookings before that date are an error, and so is a second <code>open</code> for the same account.</dd>
-<dt>Bookings</dt><dd>Date, flag <code>*</code> (checked) or <code>!</code> (unexplained), payee and text in quotation marks, followed by indented metadata and postings.</dd>
-<dt><code>balance</code></dt><dd>Balance of an account <em>at the start</em> of the given day, i.e. without that day’s bookings – as in Beancount.</dd>
+<dt><code>open</code></dt><dd>Opens an account from a given date. Transactions before that date are an error, and so is a second <code>open</code> for the same account.</dd>
+<dt>Transactions</dt><dd>Date, flag <code>*</code> (checked) or <code>!</code> (unexplained), payee and text in quotation marks, followed by indented metadata and postings.</dd>
+<dt><code>balance</code></dt><dd>Balance of an account <em>at the start</em> of the given day, i.e. without that day’s transactions – as in Beancount.</dd>
 <dt><code>document</code></dt><dd>Links a file to an account; the path is relative to the journal file. If the file is missing, <code>pruefen</code> reports an error.</dd>
 </dl>
 <p>Account names start with <code>Assets</code>, <code>Liabilities</code>, <code>Equity</code>, <code>Income</code> or <code>Expenses</code>; as in Beancount, every further component starts with a capital letter or a digit (<code>Assets:Bank:Giro</code>, not <code>Assets:bank</code>). Amounts are always in <code>EUR</code> and written as plain decimal numbers (<code>1000.00</code>, <code>-12.5</code>) – no thousands separators, <code>_</code> or exponents; other currencies are an error. Indent with spaces or tabs; a non-breaking space (U+00A0, e.g. from copied text) outside quotation marks is an error. <code>;</code> starts a comment.</p>
 
-<h2 id="buchung">A booking</h2>
-<pre aria-label="Booking with metadata"><code>2026-01-05 * "Software AG" "Cloud Office 01/2026"
+<h2 id="buchung">A transaction</h2>
+<pre aria-label="Transaction with metadata"><code>2026-01-05 * "Software AG" "Cloud Office 01/2026"
   beleg: "belege/bank/2026/Kontoauszug_2026-01_FYRST.pdf"
   bank: "Software AG RE100001 Cloud Office Basis"
   rechnung: "RE100001"
@@ -50,8 +50,8 @@
   Assets:Bank:Giro                             -11.90 EUR</code></pre>
 <ul>
 <li>Signs follow Beancount: debits positive, credits negative. All postings must add up to 0 (debits = credits).</li>
-<li>One posting per booking may omit its amount; it then balances the rest.</li>
-<li>A booking needs at least two postings.</li>
+<li>One posting per transaction may omit its amount; it then balances the rest.</li>
+<li>A transaction needs at least two postings.</li>
 </ul>
 
 <h2 id="metadaten">Metadata</h2>
@@ -59,13 +59,13 @@
 <div class="table-scroll"><table>
 <thead><tr><th scope="col">Key</th><th scope="col">Where</th><th scope="col">Meaning</th></tr></thead>
 <tbody>
-<tr><td><code>beleg</code></td><td>booking</td><td>Path of the source document, relative to the data directory; after an import, the filed bank statement. The web UI opens it with one click.</td></tr>
-<tr><td><code>bank</code></td><td>booking</td><td>Original text of the bank transaction (up to 160 characters), written by the import.</td></tr>
-<tr><td><code>rechnung</code></td><td>booking</td><td>Invoice number – no fixed meaning, typically extracted from the payment reference by <code>meta_regex</code>.</td></tr>
-<tr><td><code>ustva</code></td><td>booking</td><td>Quarter that a payment to or refund from the tax office relates to, e.g. <code>"2025-Q4"</code> – set by a rule.</td></tr>
-<tr><td><code>ustva_abschluss</code></td><td>booking</td><td>Identifier of the VAT closing entry, e.g. <code>"2026-Q4"</code>. This is how Belegbar knows that the quarter has been closed.</td></tr>
-<tr><td><code>ustva_korrektur</code></td><td>booking</td><td>Sequence number of a VAT correction entry after closing (<code>"1"</code>, <code>"2"</code>, …).</td></tr>
-<tr><td><code>ust</code></td><td><code>open</code></td><td>VAT rate of a revenue account for the advance VAT return: <code>"19"</code> (Kz 81), <code>"7"</code> (Kz 86) or <code>"0"</code>/<code>"frei"</code> (exempt). Required for every <code>Income</code> account with bookings as soon as a VAT return is calculated.</td></tr>
+<tr><td><code>beleg</code></td><td>transaction</td><td>Path of the source document, relative to the data directory; after an import, the filed bank statement. The web UI opens it with one click.</td></tr>
+<tr><td><code>bank</code></td><td>transaction</td><td>Original text of the bank transaction (up to 160 characters), written by the import.</td></tr>
+<tr><td><code>rechnung</code></td><td>transaction</td><td>Invoice number – no fixed meaning, typically extracted from the payment reference by <code>meta_regex</code>.</td></tr>
+<tr><td><code>ustva</code></td><td>transaction</td><td>Quarter that a payment to or refund from the tax office relates to, e.g. <code>"2025-Q4"</code> – set by a rule.</td></tr>
+<tr><td><code>ustva_abschluss</code></td><td>transaction</td><td>Identifier of the VAT closing entry, e.g. <code>"2026-Q4"</code>. This is how Belegbar knows that the quarter has been closed.</td></tr>
+<tr><td><code>ustva_korrektur</code></td><td>transaction</td><td>Sequence number of a VAT correction entry after closing (<code>"1"</code>, <code>"2"</code>, …).</td></tr>
+<tr><td><code>ust</code></td><td><code>open</code></td><td>VAT rate of a revenue account for the advance VAT return: <code>"19"</code> (Kz 81), <code>"7"</code> (Kz 86) or <code>"0"</code>/<code>"frei"</code> (exempt). Required for every <code>Income</code> account with transactions as soon as a VAT return is calculated.</td></tr>
 <tr><td><code>skr04</code></td><td><code>open</code></td><td>Account number in SKR04, the standard German chart of accounts; shown in the balances.</td></tr>
 <tr><td><code>name</code></td><td><code>open</code></td><td>Readable account name for balances and the web UI.</td></tr>
 </tbody></table></div>
@@ -86,7 +86,7 @@
 <p>Every monthly file ends with a <code>document</code> for the statement and a <code>balance</code> with the bank’s closing balance on the following day. Every later check therefore verifies again that the journal and the bank agree.</p>
 
 <h2 id="klaerungen">Decisions: klaerungen.toml</h2>
-<p>When you answer <b class="ui" lang="de">Wofür war das?</b> (“What was this for?”) for a booking (<a href="receipts.html#klaeren">how that works</a>), Belegbar changes only that booking’s lines in the journal. So that a repeated import gives the same result, the outcome is also stored in <code>journal/&lt;year&gt;/klaerungen.toml</code>:</p>
+<p>When you answer <b class="ui">What was this for?</b> for a transaction (<a href="receipts.html#klaeren">how that works</a>), Belegbar changes only that transaction’s lines in the journal. So that a repeated import gives the same result, the outcome is also stored in <code>journal/&lt;year&gt;/klaerungen.toml</code>:</p>
 <pre aria-label="Entry in klaerungen.toml"><code>version = 1
 
 [[klaerung]]
@@ -97,7 +97,7 @@ posten = [
   { konto = "Expenses:Buerobedarf", betrag = "2.52" },
   { konto = "Assets:Vorsteuer:Satz19", betrag = "0.48" },
 ]</code></pre>
-<p><code>buchung</code> consists of the date, the bank amount and a checksum of the bank’s text; identical bookings on the same day get <code>#2</code>, <code>#3</code>, …. During an import this entry takes precedence, followed by the first matching rule. If a rule already produces the same result, the entry is dropped. Beancount does not read this file; the journal remains authoritative.</p>
+<p><code>buchung</code> consists of the date, the bank amount and a checksum of the bank’s text; identical transactions on the same day get <code>#2</code>, <code>#3</code>, …. During an import this entry takes precedence, followed by the first matching rule. If a rule already produces the same result, the entry is dropped. Beancount does not read this file; the journal remains authoritative.</p>
 
 <h2 id="gegenpruefen">Cross-checking with Beancount</h2>
 <p>Because the format is a subset, you can run <code>bean-check main.beancount</code> on the same journal or open it in Fava. Belegbar contains no Beancount code and does not need Beancount.</p>

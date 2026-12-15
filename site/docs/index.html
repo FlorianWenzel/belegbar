@@ -28,7 +28,7 @@
 <div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Documentation</h2><ul><li><a href="./" aria-current="page">Overview</a></li><li><a href="quickstart.html">Quick start</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="journal-format.html">Journal format</a></li><li><a href="import.html">Import &amp; rules</a></li><li><a href="receipts.html">Receipts</a></li><li><a href="vat-return.html">VAT return (UStVA)</a></li><li><a href="git.html">Git &amp; sync</a></li><li><a href="mcp.html">MCP</a></li><li><a href="commands.html">Commands &amp; REST API</a></li><li><a href="gobd.html">GoBD notes</a></li><li><a href="faq.html">FAQ</a></li></ul></nav><article class="prose">
 <h1>Documentation</h1>
 <p class="lead">Belegbar is a small, local bookkeeping program for exactly one German limited company: a GmbH (or UG). The journal is plain text in Beancount format; the program and your company data live in separate directories.</p>
-<div class="note"><p>The user interface, the command names and the configuration keys are currently in German. This documentation gives each label as it appears on screen, followed by a translation. The <a href="#begriffe">most important German terms</a> are explained below.</p></div>
+<div class="note"><p>The app starts in German; switch to English during setup or under <b class="ui">Einstellungen → Sprache / Language</b>. The command names, the configuration keys and the texts in your books stay in German in either language. The <a href="#begriffe">most important German terms</a> are explained below.</p></div>
 
 <h2 id="seiten">Contents</h2>
 <dl>
@@ -36,7 +36,7 @@
 <dt><a href="configuration.html">Configuration</a></dt><dd>Every key in <code>belegbar.toml</code>: <code>[firma]</code>, <code>[konten]</code>, <code>[git]</code>, <code>[[regel]]</code>.</dd>
 <dt><a href="journal-format.html">Journal format</a></dt><dd>The supported subset of Beancount and the metadata Belegbar writes.</dd>
 <dt><a href="import.html">Import &amp; rules</a></dt><dd>How bank statements are read, verified and assigned to accounts by rules.</dd>
-<dt><a href="receipts.html">Receipts</a></dt><dd>File invoices, read e-invoices, match them to bookings, record private expenses.</dd>
+<dt><a href="receipts.html">Receipts</a></dt><dd>File invoices, read e-invoices, match them to transactions, record private expenses.</dd>
 <dt><a href="vat-return.html">VAT return (UStVA)</a></dt><dd>The figures for the advance VAT return and the closing entry.</dd>
 <dt><a href="git.html">Git &amp; sync</a></dt><dd>One commit per change, <code>sync</code>, deploy keys, signed commits.</dd>
 <dt><a href="mcp.html">MCP</a></dt><dd>Using Belegbar with Claude Code and other MCP clients; all tools.</dd>
@@ -48,7 +48,7 @@
 <h2 id="begriffe">German terms</h2>
 <dl>
 <dt>GmbH, UG</dt><dd>German limited companies. The UG (haftungsbeschränkt) is the GmbH’s low-capital variant. Both must keep double-entry books.</dd>
-<dt><span lang="de">Beleg</span></dt><dd>Receipt or source document: the invoice, till receipt or bank statement behind a booking.</dd>
+<dt><span lang="de">Beleg</span></dt><dd>Receipt or source document: the invoice, till receipt or bank statement behind a transaction.</dd>
 <dt><span lang="de">Kontoauszug</span></dt><dd>Bank statement.</dd>
 <dt>UStVA (<span lang="de">Umsatzsteuer-Voranmeldung</span>)</dt><dd>Advance VAT return, filed quarterly or monthly. Its boxes are numbered; <em>Kz</em> (<span lang="de">Kennzahl</span>) 66 is box 66.</dd>
 <dt><span lang="de">Umsatzsteuer</span>, <span lang="de">Vorsteuer</span></dt><dd>VAT on your sales (output VAT) and the VAT on your purchases that you can reclaim (input VAT).</dd>
@@ -66,7 +66,7 @@
 </ul>
 
 <h2 id="aufbau">Layout of the data directory</h2>
-<pre aria-label="Directory structure"><code>belegbar.toml                 company, account roles, booking rules
+<pre aria-label="Directory structure"><code>belegbar.toml                 company, account roles, rules
 main.beancount                options and includes
 konten.beancount              chart of accounts (open directives, metadata skr04 and name)
 journal/&lt;year&gt;/
