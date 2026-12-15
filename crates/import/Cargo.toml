@@ -12,6 +12,7 @@ publish = false
 anyhow = "1.0.105"
 belegbar-core = { version = "0.1.0", path = "../core" }
 chrono = "0.4.46"
+pdf-extract = "0.12"
 regex = "1.13.2"
 rust_decimal = "1.43.0"
 serde = { version = "1.0.230", features = ["derive"] }

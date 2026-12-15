@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { api, fehlerText, istOffline, type GitStatus, type Status } from './api'
+import { api, appApi, fehlerText, istOffline, type AppZustand, type GitStatus, type Status } from './api'
 
 /** App-wide status (shared by navigation badges, Übersicht and Import). */
 export const statusStore = reactive({
@@ -60,4 +60,25 @@ export function gitLaden(): Promise<void> {
 /** Reload journal status and git status after a write. */
 export function allesLaden(): Promise<unknown> {
   return Promise.all([statusLaden(), gitLaden()])
+}
+
+/** Desktop/Android app state; `app` stays null in the browser (`belegbar serve`). */
+export const appStore = reactive({
+  app: null as AppZustand | null,
+  geladen: false,
+})
+
+export async function appLaden(): Promise<AppZustand | null> {
+  try {
+    appStore.app = await appApi.zustand()
+  } catch {
+    appStore.app = null
+  }
+  appStore.geladen = true
+  return appStore.app
+}
+
+/** Inside the app without a data directory: only the setup screen makes sense. */
+export function einrichtungNoetig(): boolean {
+  return !!appStore.app && !appStore.app.eingerichtet
 }

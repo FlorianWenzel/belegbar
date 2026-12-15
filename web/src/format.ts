@@ -73,3 +73,30 @@ export function datumZeit(iso: string | null | undefined): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? iso : zeitpunkt.format(d)
 }
+
+/** Copy text to the clipboard (falls back to execCommand where the Clipboard API is missing). */
+export async function kopieren(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // fall through
+  }
+  const feld = document.createElement('textarea')
+  feld.value = text
+  feld.setAttribute('readonly', '')
+  feld.style.position = 'fixed'
+  feld.style.opacity = '0'
+  document.body.appendChild(feld)
+  feld.select()
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  }
+  document.body.removeChild(feld)
+  return ok
+}

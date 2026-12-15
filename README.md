@@ -9,8 +9,9 @@ recorded as exactly one (optionally signed) commit.* — [belegbar.dev](https://
 
 ## Funktionen
 
-- **Import von Kontoauszügen** (PDF, derzeit FYRST; per `pdftotext`): jeder Auszug wird gegen alten und
-  neuen Saldo geprüft und als Monatsdatei `journal/<jahr>/<jahr>-<monat>.beancount` geschrieben.
+- **Import von Kontoauszügen** (PDF, derzeit FYRST; per `pdftotext`, ohne poppler mit eingebauter
+  Textextraktion): jeder Auszug wird gegen alten und neuen Saldo geprüft und als Monatsdatei
+  `journal/<jahr>/<jahr>-<monat>.beancount` geschrieben.
 - **Buchungsregeln** in `belegbar.toml`: Gegenkonto, Payee, Buchungstext, 19 % Vorsteuer-Aufteilung und
   Metadaten (z. B. Rechnungsnummern) – ohne Code zu ändern. Nicht erkannte Umsätze landen mit `!` auf
   einem Sammelkonto.
@@ -22,13 +23,15 @@ recorded as exactly one (optionally signed) commit.* — [belegbar.dev](https://
   eingerichtet ist (Nachvollziehbarkeit nach GoBD). Dazu `sync`, Status und Verlauf.
 - **Web-Oberfläche** (Vue 3 + PrimeVue), **REST-API** und **MCP-Server** (stdio über `belegbar mcp` oder
   HTTP unter `/mcp`), nur lokal.
+- **App für Desktop und Android** (Tauri 2): dieselbe Oberfläche, Einrichtung per SSH-Deploy-Key, git
+  auch ohne installiertes git (libgit2) und mit SSH-signierten Commits.
 - **Beancount-kompatibel**: die Journale sind eine Teilmenge des Beancount-Formats und lassen sich mit
   Beancount/Fava unabhängig gegenprüfen.
 
 ## Schnellstart
 
-Voraussetzungen: Rust (Edition 2024), Node.js (für die Oberfläche), `pdftotext` aus poppler
-(`brew install poppler`).
+Voraussetzungen: Rust (Edition 2024), Node.js (für die Oberfläche); empfohlen `pdftotext` aus poppler
+(`brew install poppler`) – fehlt es, liest Belegbar die PDFs mit der eingebauten Textextraktion.
 
 ```sh
 cargo build --release
@@ -117,11 +120,30 @@ Vollständig kommentiertes Beispiel: [`beispiel/belegbar.toml`](beispiel/belegba
 | `[konten] ungeklaert` | Sammelkonto für nicht erkannte Umsätze | `Expenses:Ungeklaert` |
 
 | `[git] aktiv` | Änderungen committen | `true`, wenn das Datenverzeichnis in einem git-Repository liegt |
+| `[git] backend` | `"cli"` (git-Programm des Systems) oder `"libgit2"` (eingebaut) | Android `libgit2`, sonst `cli` |
 | `[git] remote` | Remote für `sync` und Push | `"origin"` |
 | `[git] branch` | Branch, auf dem gearbeitet wird; auf einem anderen verweigert Belegbar Schreiben und `sync` | der ausgecheckte |
 | `[git] deploy_key` | privater SSH-Schlüssel für fetch/push (`~` erlaubt, relativ = ab Datenverzeichnis) | – (SSH-Standard) |
+| `[git] known_hosts` | known_hosts-Datei; unbekannte Hosts werden beim ersten Kontakt eingetragen, geänderte Schlüssel abgelehnt | – (SSH-Standard) |
+| `[git] signieren` | Commits signieren: libgit2 SSH-Signatur mit `signatur_key`/`deploy_key`; cli `commit.gpgsign` (mit `gpg.format=ssh` und dem Schlüssel, falls gesetzt) bzw. `false` ausdrücklich aus | libgit2: aus; cli: wie git-Konfiguration |
+| `[git] signatur_key` | privater SSH-Schlüssel zum Signieren | `deploy_key` |
 | `[git] auto_push` | nach jedem Commit von Belegbar pushen | `false` |
 | `[git] autor_name`, `autor_email` | Autor (und Committer) der Commits | `user.name`/`user.email` aus git |
+
+**Lokale Einstellungen einer Arbeitskopie:** `belegbar.toml` ist versioniert und gilt auf allen Geräten.
+Was nur auf einem Gerät gilt (Pfad zum Deploy-Key, known_hosts, Umsetzung, Signieren, Autor, `auto_push`),
+steht in `<git-dir>/belegbar-lokal.toml` (also `.git/belegbar-lokal.toml`, nie committet) im Abschnitt
+`[git]` und überschreibt die Werte aus `belegbar.toml`. Die App legt diese Datei beim Klonen an.
+
+```toml
+# .git/belegbar-lokal.toml
+[git]
+backend = "libgit2"
+deploy_key = "/pfad/zum/id_ed25519"
+known_hosts = "/pfad/zu/known_hosts"
+signieren = true
+auto_push = true
+```
 
 ### Buchungsregeln (`[[regel]]`)
 
@@ -173,10 +195,17 @@ Liegt das Datenverzeichnis in einem git-Repository, hält Belegbar jede Änderun
   `Belegbar-Version: <version>`. Andere geänderte oder vorgemerkte Dateien bleiben unberührt.
 - **Keine überschriebenen Handarbeiten**: hat eine der Zieldateien nicht committete Änderungen, bricht
   Belegbar vor dem Schreiben mit einer Meldung ab.
-- Belegbar ruft das **`git` des Systems** auf. Damit gelten die eigenen Einstellungen – insbesondere
-  signierte Commits (`git config commit.gpgsign true`, `gpg.format ssh`, `user.signingkey …`) – und jeder
-  Git-Host über SSH oder HTTPS. Fehlt git, meldet Belegbar das; abschalten mit `[git] aktiv = false` oder
-  einmalig mit `--kein-commit`.
+- Standardmäßig ruft Belegbar das **`git` des Systems** auf (`[git] backend = "cli"`). Damit gelten die
+  eigenen Einstellungen – insbesondere signierte Commits (`git config commit.gpgsign true`, `gpg.format ssh`,
+  `user.signingkey …`) – und jeder Git-Host über SSH oder HTTPS. Fehlt git, meldet Belegbar das; abschalten
+  mit `[git] aktiv = false` oder einmalig mit `--kein-commit`.
+- Alternativ **eingebaut** (`[git] backend = "libgit2"`, Standard auf Android): libgit2 mit libssh2 und
+  OpenSSL, mitkompiliert. SSH mit `deploy_key` (sonst ssh-agent bzw. `~/.ssh/id_ed25519`), Host-Prüfung
+  gegen `known_hosts`. Mit `signieren = true` signiert Belegbar die Commits selbst im SSH-Format
+  (`sshsig`, Namensraum `git`, wie `gpg.format = ssh`); GitHub/GitLab zeigen sie als verifiziert, sobald der
+  öffentliche Schlüssel dort als *Signing Key* eingetragen ist. Im Verlauf: `G` = gültig und Schlüssel
+  bekannt (eigener Signaturschlüssel oder `gpg.ssh.allowedSignersFile`), `U` = gültig, Schlüssel unbekannt,
+  `B` = ungültig, `E` = nicht prüfbar (z. B. OpenPGP). Beide Umsetzungen bestehen dieselben Tests.
 - Mit `[git] auto_push = true` wird nach jedem Commit gepusht. Schlägt der Push fehl, bleibt der Commit
   erhalten; die Antwort enthält `push_fehler` (später `belegbar sync`).
 - Mit `[git] deploy_key = "~/.ssh/buchhaltung_deploy"` laufen fetch und push mit
@@ -186,7 +215,11 @@ Liegt das Datenverzeichnis in einem git-Repository, hält Belegbar jede Änderun
 `belegbar sync` holt den Stand des Remotes (`git fetch`) und gleicht ab: ist nur das Remote weiter →
 fast-forward; ist nur lokal weiter → push; haben beide neue Commits → Rebase der lokalen Commits und
 push. Bei Konflikten wird der Rebase abgebrochen und die betroffenen Dateien werden genannt – Belegbar
-löst Konflikte nie automatisch. Nach übernommenen Commits wird das Journal neu geprüft.
+löst Konflikte nie automatisch. Nach übernommenen Commits wird das Journal neu geprüft. Mit libgit2 ist
+der „Rebase" ein Nachspielen der lokalen Commits per 3-Wege-Cherry-Pick im Speicher (Merge-Commits und
+leer gewordene Commits entfallen wie bei `git rebase`); Arbeitskopie und Branch werden erst umgestellt,
+wenn alle Commits konfliktfrei übertragen sind – sonst bleibt alles unverändert und die Konflikt-Dateien
+werden gemeldet.
 
 `belegbar git status` zeigt Branch, Remote (ohne Zugangsdaten), ↑ahead/↓behind (Stand des letzten fetch),
 geänderte Dateien und den letzten Commit mit Signaturstatus; `belegbar verlauf -n 20` die letzten Commits
@@ -218,6 +251,99 @@ Werkzeuge: `status`, `buchungen`, `salden`, `ustva`, `git_status`, `verlauf` (le
 `sync` (git: holt, rebased und pusht). Die Anleitung des Servers nennt die Firma und die Konten aus
 `belegbar.toml` und dass jede Änderung ein git-Commit wird.
 
+## PDF-Text ohne poppler
+
+Der FYRST-Import braucht den Text im Layout von `pdftotext -layout`. Ist poppler nicht installiert (z. B.
+auf Android), nimmt Belegbar die eingebaute Extraktion in reinem Rust (`crates/import/src/pdftext.rs`,
+auf Basis von `pdf-extract`): Glyphen nach Grundlinie zu Zeilen, Lücken bis 1 em als Leerzeichen, größere
+als Spaltenabstand (mindestens zwei Leerzeichen), gedrehter Text (die senkrechte Fußzeile der Auszüge)
+nach seiner Oberkante einsortiert wie bei pdftotext. Erzwingen mit `BELEGBAR_PDFTEXT=intern` bzw.
+`BELEGBAR_PDFTEXT=pdftotext`. Vergleich beider Wege an eigenen Auszügen (Datum, Beträge, Texte, Salden):
+
+```sh
+cargo run -p belegbar-import --example pdftext_vergleich -- ~/Buchhaltung/belege/bank/2026
+```
+
+## App (Desktop und Android)
+
+`crates/app` ist eine Tauri-2-App („Belegbar", `dev.belegbar.app`). Sie startet den bekannten Server
+eingebettet auf `127.0.0.1` und zeigt dieselbe Oberfläche aus `web/` (in das Programm eingebettet). Auf dem
+Desktop lauscht sie auf Port 7347 (belegt → zufällig); solange die App läuft, ist also auch der
+MCP-Endpunkt `http://127.0.0.1:7347/mcp` erreichbar (Adresse unter „Einstellungen").
+
+Beim ersten Start fragt die App nach dem Datenverzeichnis:
+
+- **Repository klonen** (jeder Git-Host über SSH): Die App erzeugt einen ed25519-Schlüssel im
+  App-Verzeichnis und zeigt den öffentlichen Teil zum Kopieren – bei GitHub/GitLab/Gitea als Deploy-Key mit
+  Schreibzugriff eintragen, dann die SSH-Adresse angeben. Der Klon landet im App-Verzeichnis; die App
+  schreibt `.git/belegbar-lokal.toml` (Deploy-Key, known_hosts, `auto_push = true`, optional Signieren und
+  Autor).
+- **Vorhandenen Ordner wählen** (nur Desktop): z. B. eine bestehende Arbeitskopie; dann gelten die eigenen
+  git-Einstellungen.
+
+Unter „Einstellungen": Datenverzeichnis, Remote, git-Umsetzung, Fingerabdruck und öffentlicher Schlüssel,
+Signieren/Auto-Push, Wechseln bzw. Löschen der lokalen Kopie, MCP-Adresse. Die zusätzlichen Endpunkte der
+App liegen unter `/api/app/*` (`zustand`, `schluessel`, `klonen`, `ordner`, `git`, `zuruecksetzen`).
+Ein leeres Repository kann die App (noch) nicht anlegen – das Datenverzeichnis zuerst am Rechner einrichten.
+
+Desktop (macOS) bauen:
+
+```sh
+cargo install tauri-cli --locked --version "^2"
+(cd web && npm install && npm run build)
+cd crates/app
+cargo tauri build --debug --bundles app      # → target/debug/bundle/macos/Belegbar.app
+cargo tauri build --bundles app,dmg          # Release (dmg braucht eine grafische Sitzung)
+```
+
+## Android
+
+Voraussetzungen: Android-SDK mit NDK (getestet mit NDK 29, Plattform 36), JDK 17, die Rust-Ziele und
+tauri-cli:
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+cargo install tauri-cli --locked --version "^2"
+```
+
+Bauen (Debug-APK für arm64, mit `~/.android/debug.keystore` signiert) – das Skript setzt `JAVA_HOME`,
+`ANDROID_HOME` und `NDK_HOME` (Standard: Homebrew-Pfade), baut die Oberfläche und die APK:
+
+```sh
+scripts/android-build.sh                     # → crates/app/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+ZIELE="aarch64 x86_64" scripts/android-build.sh
+scripts/android-build.sh --install           # zusätzlich per adb installieren und starten
+```
+
+Von Hand (entspricht dem Skript):
+
+```sh
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+export NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+# openssl-src braucht llvm-ranlib (NDK ≥ r23 hat kein aarch64-linux-android-ranlib mehr)
+export RANLIB_aarch64_linux_android=$(ls $NDK_HOME/toolchains/llvm/prebuilt/*/bin/llvm-ranlib)
+(cd web && npm run build)
+cd crates/app && cargo tauri android build --debug --apk --ci --target aarch64
+adb install -r gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+adb shell am start -n dev.belegbar.app/.MainActivity
+```
+
+Im Emulator (ohne Fenster):
+
+```sh
+avdmanager create avd -n belegbar_test -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_6
+emulator -avd belegbar_test -no-window -no-audio -no-snapshot &
+adb wait-for-device && adb install -r <apk> && adb shell am start -n dev.belegbar.app/.MainActivity
+adb exec-out screencap -p > belegbar.png
+```
+
+Hinweise: Das Android-Projekt liegt in `crates/app/gen/android` (von `cargo tauri android init` erzeugt,
+angepasst: `compileSdk`/`targetSdk` 36 und `res/xml/network_security_config.xml`, die Klartext-HTTP nur für
+`127.0.0.1` erlaubt). Auf Android gibt es weder `git` noch `pdftotext`: git läuft über libgit2, PDFs über
+die eingebaute Extraktion. Kontoauszüge wählt man im Import über die Dateiauswahl von Android.
+
 ## REST-API
 
 `GET /api/status`, `GET /api/konfig`, `GET /api/buchungen?jahr=&monat=&suche=`,
@@ -235,12 +361,16 @@ cargo test                        # nutzt die erfundenen Daten in testdaten/ und
 cd web && npm run dev             # Vite-Dev-Server, Proxy auf BELEGBAR_BACKEND (Standard :7337)
 ```
 
-Aufbau: `crates/core` (Parser, Prüfungen, UStVA, Konfiguration, git), `crates/import` (Kontoauszug-Parser,
-Regeln, Ausgabe), `crates/server` (axum, REST, MCP über HTTP und stdio), `crates/cli` (Programm `belegbar`), `web/`
-(Oberfläche).
+Aufbau: `crates/core` (Parser, Prüfungen, UStVA, Konfiguration, git mit den Umsetzungen cli und libgit2,
+SSH-Schlüssel und -Signaturen), `crates/import` (Kontoauszug-Parser, PDF-Text, Regeln, Ausgabe),
+`crates/server` (axum, REST, MCP über HTTP und stdio), `crates/cli` (Programm `belegbar`), `crates/app`
+(Tauri-App für Desktop und Android), `web/` (Oberfläche).
+
+Die git-Integrationstests (`crates/server/tests/git.rs`) laufen je einmal mit dem git-Programm (`cli::…`)
+und mit libgit2 (`libgit2::…`).
 
 ## Lizenz
 
-Lizenziert nach Wahl unter [MIT](LICENSE-MIT) oder [Apache-2.0](LICENSE-APACHE).
+Lizenziert unter der [MIT-Lizenz](LICENSE).
 
 Das Journalformat ist mit [Beancount](https://github.com/beancount/beancount) kompatibel; Belegbar enthält aber keinen Beancount-Code und ist davon unabhängig.

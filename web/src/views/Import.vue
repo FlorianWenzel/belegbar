@@ -100,8 +100,9 @@ const zeitFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '
       <template #empty>
         <div class="dropzone">
           <i class="pi pi-cloud-upload" aria-hidden="true" />
-          <p>Kontoauszüge hierher ziehen</p>
-          <p class="leise klein">oder über „PDFs auswählen“ hinzufügen</p>
+          <p class="nur-maus">Kontoauszüge hierher ziehen</p>
+          <p class="leise klein nur-maus">oder über „PDFs auswählen“ hinzufügen</p>
+          <p class="nur-touch">Kontoauszüge über „PDFs auswählen“ hinzufügen</p>
         </div>
       </template>
     </FileUpload>
@@ -152,4 +153,11 @@ const zeitFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '
 .datei { flex: 1; min-width: 10rem; word-break: break-all; }
 .tags { display: flex; gap: 0.35rem; flex-wrap: wrap; }
 :deep(.p-fileupload-header) { flex-wrap: wrap; }
+/* nur PDFs: keine (kaputte) Bildvorschau */
+:deep(.p-fileupload-file-thumbnail) { display: none; }
+.nur-touch { display: none; }
+@media (pointer: coarse) {
+  .nur-maus { display: none; }
+  .nur-touch { display: block; }
+}
 </style>

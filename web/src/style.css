@@ -88,19 +88,36 @@ code {
 
 .inhalt { padding: 2rem clamp(1rem, 3vw, 2.5rem) 4rem; max-width: 1200px; width: 100%; min-width: 0; }
 
+/* App setup screen: no navigation */
+.layout.ohne-nav { grid-template-columns: minmax(0, 1fr); }
+.layout.ohne-nav .inhalt { margin: 0 auto; padding-top: calc(2rem + env(safe-area-inset-top)); }
+
+/* Phones: navigation as bottom bar, respecting the safe areas (notch, gesture bar) */
 @media (max-width: 760px) {
-  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
   .seitenleiste {
-    position: sticky; top: 0; z-index: 10; height: auto;
-    flex-direction: row; align-items: center; gap: 0.5rem;
-    padding: 0.5rem 0.75rem; border-right: 0; border-bottom: 1px solid var(--rand);
+    position: fixed; top: auto; bottom: 0; left: 0; right: 0; z-index: 20; height: auto;
+    flex-direction: row; align-items: stretch; gap: 0;
+    padding: 0.2rem calc(0.25rem + env(safe-area-inset-right)) calc(0.2rem + env(safe-area-inset-bottom)) calc(0.25rem + env(safe-area-inset-left));
+    border-right: 0; border-top: 1px solid var(--rand);
+    box-shadow: 0 -2px 12px color-mix(in srgb, var(--text) 6%, transparent);
   }
-  .marke-text, .server-status, .git-status { display: none; }
-  .marke { padding: 0; }
-  .hauptnav { flex-direction: row; flex: 1; justify-content: space-around; }
-  .nav-link { flex-direction: column; gap: 0.1rem; padding: 0.35rem 0.5rem; font-size: 0.75rem; position: relative; }
-  .nav-badge { position: absolute; top: 0; right: 0; font-size: 0.65rem; min-width: 1.1rem; }
-  .inhalt { padding: 1.25rem 0.75rem 3rem; }
+  .marke, .server-status, .git-status { display: none; }
+  .hauptnav { flex-direction: row; flex: 1; gap: 0; justify-content: space-around; }
+  .nav-link {
+    flex: 1 1 0; min-width: 0; flex-direction: column; align-items: center; gap: 0.15rem;
+    padding: 0.4rem 0.1rem; font-size: 0.66rem; position: relative; border-radius: 10px;
+  }
+  .nav-link i { width: auto; font-size: 1.15rem; }
+  .nav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav-badge { position: absolute; top: 0.1rem; right: calc(50% - 1.5rem); font-size: 0.62rem; min-width: 1.05rem; margin: 0; }
+  .inhalt {
+    padding: calc(1rem + env(safe-area-inset-top)) calc(0.75rem + env(safe-area-inset-right))
+      calc(5.5rem + env(safe-area-inset-bottom)) calc(0.75rem + env(safe-area-inset-left));
+  }
+  .layout.ohne-nav .inhalt { padding-bottom: calc(2rem + env(safe-area-inset-bottom)); }
+  .seitenkopf h1 { font-size: 1.3rem; }
+  .p-toast { max-width: calc(100vw - 1.5rem); }
 }
 
 /* ---------- Page elements ---------- */

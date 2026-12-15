@@ -1,23 +1,68 @@
 //! Versionierung des Datenverzeichnisses mit git.
 //!
-//! Belegbar ruft bewusst das `git`-Programm des Systems auf (keine eingebaute git-Bibliothek):
-//! So gelten die Einstellungen des Nutzers – insbesondere signierte Commits
-//! (`commit.gpgsign`, `gpg.format ssh`) für die Nachvollziehbarkeit nach GoBD – und jeder
-//! Git-Host über SSH funktioniert. Alles läuft über die kleine API dieses Moduls
-//! ([`Git`]), damit sich die Umsetzung später austauschen lässt.
+//! Alles läuft über die kleine API dieses Moduls ([`Git`], [`klonen`]); dahinter stehen zwei
+//! austauschbare Umsetzungen (`[git] backend`):
 //!
-//! Das Programm lässt sich mit der Umgebungsvariablen `BELEGBAR_GIT` ersetzen (Standard: `git`).
+//! - **`cli`** (Standard auf dem Desktop): ruft das `git`-Programm des Systems auf. So gelten die
+//!   Einstellungen des Nutzers – insbesondere signierte Commits (`commit.gpgsign`,
+//!   `gpg.format ssh`) für die Nachvollziehbarkeit nach GoBD – und jeder Git-Host über SSH
+//!   funktioniert. Das Programm lässt sich mit `BELEGBAR_GIT` ersetzen (Standard: `git`).
+//! - **`libgit2`** (Standard auf Android, wo es kein `git` gibt): eingebaute Bibliothek
+//!   (libgit2 + libssh2 + OpenSSL, mitkompiliert). Commits signiert sie auf Wunsch selbst im
+//!   SSH-Format (`sshsig`, Namensraum „git"), siehe [`ssh`].
+//!
+//! Beide verhalten sich gleich (dieselben Integrationstests laufen gegen beide). Unterschied
+//! beim Abgleich (`sync`) mit libgit2: statt `git rebase` werden die lokalen Commits per
+//! 3-Wege-Cherry-Pick im Speicher auf den Remote-Stand übertragen; bei einem Konflikt bleibt
+//! alles unverändert und die Dateien werden gemeldet – wie beim abgebrochenen Rebase.
+//!
+//! Neben `[git]` in `belegbar.toml` (versioniert, gilt für alle Rechner) gibt es lokale
+//! Einstellungen je Arbeitskopie in `<git-dir>/belegbar-lokal.toml` (nie versioniert), z. B. den
+//! Pfad zum Deploy-Key auf diesem Gerät. Sie überschreiben `[git]`, siehe [`GitLokal`].
+
+mod cli;
+#[cfg(feature = "libgit2")]
+mod lg2;
+pub mod ssh;
 
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::time::SystemTime;
 
-/// Umgebungsvariable mit dem git-Programm (Standard: `git` aus dem PATH)
-pub const PROGRAMM_UMGEBUNG: &str = "BELEGBAR_GIT";
+pub use cli::PROGRAMM_UMGEBUNG;
+
 /// Trailer in jeder Commit-Nachricht von Belegbar
 pub const TRAILER: &str = "Belegbar-Version";
+/// Lokale, nicht versionierte Einstellungen im git-Verzeichnis der Arbeitskopie
+pub const LOKAL_DATEI: &str = "belegbar-lokal.toml";
+
+/// Umsetzung der git-Zugriffe
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Backend {
+    /// `git`-Programm des Systems
+    Cli,
+    /// eingebaute libgit2
+    Libgit2,
+}
+
+impl Backend {
+    /// Standard der Plattform: libgit2 auf Android, sonst das `git`-Programm.
+    pub fn standard() -> Backend {
+        if cfg!(target_os = "android") { Backend::Libgit2 } else { Backend::Cli }
+    }
+}
+
+impl fmt::Display for Backend {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Backend::Cli => "cli",
+            Backend::Libgit2 => "libgit2",
+        })
+    }
+}
 
 /// Abschnitt `[git]` in `belegbar.toml`; alle Einträge sind optional.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -26,6 +71,9 @@ pub struct GitKonfig {
     /// Änderungen committen; Standard: ja, wenn das Datenverzeichnis in einem git-Repository liegt
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aktiv: Option<bool>,
+    /// Umsetzung: `cli` oder `libgit2`; Standard: libgit2 auf Android, sonst cli
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend: Option<Backend>,
     /// Remote für sync und Push; Standard: `origin`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote: Option<String>,
@@ -37,6 +85,18 @@ pub struct GitKonfig {
     /// relative Pfade gelten ab dem Datenverzeichnis
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deploy_key: Option<String>,
+    /// known_hosts-Datei für SSH; unbekannte Hosts werden beim ersten Kontakt eingetragen
+    /// (trust on first use), geänderte Host-Schlüssel abgelehnt. Standard: die von ssh/libssh2
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known_hosts: Option<String>,
+    /// Commits signieren. libgit2: SSH-Signatur mit `signatur_key` (sonst `deploy_key`);
+    /// cli: `commit.gpgsign` (mit `signatur_key`/`deploy_key` als SSH-Schlüssel, falls gesetzt).
+    /// Standard: libgit2 nicht signieren, cli wie in der git-Konfiguration
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signieren: Option<bool>,
+    /// Privater SSH-Schlüssel zum Signieren; Standard: `deploy_key`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signatur_key: Option<String>,
     /// nach jedem Commit von Belegbar sofort pushen
     #[serde(default)]
     pub auto_push: bool,
@@ -48,9 +108,107 @@ pub struct GitKonfig {
     pub autor_email: Option<String>,
 }
 
+/// Lokale Einstellungen einer Arbeitskopie (`<git-dir>/belegbar-lokal.toml`, Abschnitt `[git]`).
+/// Gesetzte Werte überschreiben die aus `belegbar.toml`. Gedacht für alles, was nur auf diesem
+/// Gerät gilt – die App trägt hier z. B. ihren Deploy-Key und ihre known_hosts-Datei ein.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GitLokal {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend: Option<Backend>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deploy_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known_hosts: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signieren: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signatur_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_push: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autor_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autor_email: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LokalDatei {
+    #[serde(default)]
+    git: GitLokal,
+}
+
+impl GitLokal {
+    /// Liest `<git-dir>/belegbar-lokal.toml` des Repositories, in dem `daten` liegt.
+    /// `Ok(None)`: kein Repository oder keine Datei.
+    pub fn laden(daten: &Path) -> Result<Option<GitLokal>, String> {
+        let Some(pfad) = git_verzeichnis(daten).map(|g| g.join(LOKAL_DATEI)) else {
+            return Ok(None);
+        };
+        match std::fs::read_to_string(&pfad) {
+            Ok(t) => toml::from_str::<LokalDatei>(&t).map(|d| Some(d.git)).map_err(|e| format!("{}: {e}", pfad.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{}: {e}", pfad.display())),
+        }
+    }
+
+    /// Schreibt die Datei ins git-Verzeichnis des Repositories von `daten`.
+    pub fn speichern(&self, daten: &Path) -> Result<(), String> {
+        let g = git_verzeichnis(daten).ok_or_else(|| format!("{} ist kein git-Repository", daten.display()))?;
+        let text = toml::to_string(&LokalDatei { git: self.clone() }).map_err(|e| e.to_string())?;
+        let kopf = "# Lokale Belegbar-Einstellungen dieser Arbeitskopie (nicht versioniert).\n\
+                    # Überschreiben [git] aus belegbar.toml.\n\n";
+        std::fs::write(g.join(LOKAL_DATEI), format!("{kopf}{text}")).map_err(|e| e.to_string())
+    }
+}
+
 impl GitKonfig {
     pub fn remote(&self) -> &str {
         self.remote.as_deref().filter(|r| !r.is_empty()).unwrap_or("origin")
+    }
+
+    /// Gewählte Umsetzung (Standard der Plattform, wenn nicht gesetzt)
+    pub fn backend(&self) -> Backend {
+        self.backend.unwrap_or_else(Backend::standard)
+    }
+
+    /// Überschreibt mit den gesetzten lokalen Einstellungen.
+    pub fn lokal_anwenden(&mut self, l: &GitLokal) {
+        fn setzen<T: Clone>(ziel: &mut Option<T>, wert: &Option<T>) {
+            if wert.is_some() {
+                *ziel = wert.clone();
+            }
+        }
+        setzen(&mut self.backend, &l.backend);
+        setzen(&mut self.deploy_key, &l.deploy_key);
+        setzen(&mut self.known_hosts, &l.known_hosts);
+        setzen(&mut self.signieren, &l.signieren);
+        setzen(&mut self.signatur_key, &l.signatur_key);
+        setzen(&mut self.autor_name, &l.autor_name);
+        setzen(&mut self.autor_email, &l.autor_email);
+        if let Some(a) = l.auto_push {
+            self.auto_push = a;
+        }
+    }
+
+    fn pfad(wert: &Option<String>, basis: &Path) -> Option<PathBuf> {
+        wert.as_deref().filter(|k| !k.trim().is_empty()).map(|k| pfad_aufloesen(k, basis))
+    }
+
+    /// Aufgelöster Pfad des Deploy-Keys
+    pub fn deploy_key_pfad(&self, basis: &Path) -> Option<PathBuf> {
+        Self::pfad(&self.deploy_key, basis)
+    }
+
+    /// Aufgelöster Pfad der known_hosts-Datei
+    pub fn known_hosts_pfad(&self, basis: &Path) -> Option<PathBuf> {
+        Self::pfad(&self.known_hosts, basis)
+    }
+
+    /// Schlüssel zum Signieren: `signatur_key`, sonst `deploy_key`
+    pub fn signatur_key_pfad(&self, basis: &Path) -> Option<PathBuf> {
+        Self::pfad(&self.signatur_key, basis).or_else(|| self.deploy_key_pfad(basis))
     }
 }
 
@@ -79,6 +237,10 @@ impl GitFehler {
     pub fn ist_konflikt(&self) -> bool {
         matches!(self, GitFehler::FalscherBranch { .. } | GitFehler::Unsauber(_) | GitFehler::Konflikt(_))
     }
+
+    pub(crate) fn befehl(befehl: impl Into<String>, meldung: impl fmt::Display) -> GitFehler {
+        GitFehler::Befehl { befehl: befehl.into(), meldung: meldung.to_string() }
+    }
 }
 
 impl fmt::Display for GitFehler {
@@ -86,7 +248,8 @@ impl fmt::Display for GitFehler {
         match self {
             GitFehler::NichtInstalliert(p) => write!(
                 f,
-                "git nicht gefunden ({p}) – bitte git installieren oder mit `[git] aktiv = false` in belegbar.toml abschalten"
+                "git nicht gefunden ({p}) – bitte git installieren, `[git] backend = \"libgit2\"` setzen oder mit \
+                 `[git] aktiv = false` in belegbar.toml abschalten"
             ),
             GitFehler::KeinRepo(p) => write!(
                 f,
@@ -150,12 +313,23 @@ pub struct CommitInfo {
     pub dateien: Vec<String>,
 }
 
+impl CommitInfo {
+    pub(crate) fn signatur_setzen(&mut self, sig: String) {
+        self.signiert = !sig.is_empty() && sig != "N";
+        self.signatur_gueltig = sig == "G" || sig == "U";
+        self.signatur = sig;
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct GitStatus {
     pub aktiv: bool,
     /// Grund, warum git nicht aktiv ist
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grund: Option<String>,
+    /// Umsetzung (`cli` oder `libgit2`)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backend: Option<Backend>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -186,6 +360,7 @@ impl GitStatus {
         GitStatus {
             aktiv: false,
             grund: Some(grund.into()),
+            backend: None,
             branch: None,
             remote: None,
             remote_url: None,
@@ -229,20 +404,21 @@ pub struct SyncErgebnis {
 
 /// Liegt `daten` in einem git-Repository (`.git` in diesem oder einem übergeordneten Verzeichnis)?
 pub fn ist_repo(daten: &Path) -> bool {
+    git_verzeichnis(daten).is_some()
+}
+
+/// git-Verzeichnis des Repositories, in dem `daten` liegt (`.git` bzw. bei `.git`-Datei das
+/// dort genannte Verzeichnis).
+pub fn git_verzeichnis(daten: &Path) -> Option<PathBuf> {
     let p = daten.canonicalize().unwrap_or_else(|_| daten.to_path_buf());
-    p.ancestors().any(|d| d.join(".git").exists())
-}
-
-fn programm() -> String {
-    std::env::var(PROGRAMM_UMGEBUNG).ok().filter(|p| !p.trim().is_empty()).unwrap_or_else(|| "git".into())
-}
-
-/// Text in einfachen Anführungszeichen für die Shell (GIT_SSH_COMMAND wird von einer Shell gelesen).
-fn shell_zitat(s: &str) -> String {
-    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"/._-+@%=:,".contains(&b)) {
-        return s.to_string();
+    let d = p.ancestors().map(|d| d.join(".git")).find(|g| g.exists())?;
+    if d.is_dir() {
+        return Some(d);
     }
-    format!("'{}'", s.replace('\'', r"'\''"))
+    let text = std::fs::read_to_string(&d).ok()?;
+    let ziel = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
+    let ziel = Path::new(ziel);
+    Some(if ziel.is_absolute() { ziel.to_path_buf() } else { d.parent()?.join(ziel) })
 }
 
 /// `~` bzw. `~/…` durch das Home-Verzeichnis ersetzen; relative Pfade ab `basis`.
@@ -275,19 +451,60 @@ pub fn url_ohne_zugangsdaten(url: &str) -> String {
     }
 }
 
-fn ausgabe_text(o: &Output) -> String {
-    let fehler = String::from_utf8_lossy(&o.stderr).trim().to_string();
-    if fehler.is_empty() { String::from_utf8_lossy(&o.stdout).trim().to_string() } else { fehler }
+fn zeit_text(z: SystemTime) -> String {
+    DateTime::<Local>::from(z).to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+}
+
+// ---------------------------------------------------------------- Umsetzungen
+
+/// Elementare Operationen einer Umsetzung. Pfade in Argumenten sind relativ zum
+/// Datenverzeichnis, in Ergebnissen relativ zum Repository (wie `git status --porcelain`).
+pub(crate) trait Umsetzung: fmt::Debug {
+    /// Aktuell ausgecheckter Branch; `None` bei detached HEAD.
+    fn aktueller_branch(&self) -> GitErgebnis<Option<String>>;
+    /// Dateien mit nicht committeten Änderungen; `unversioniert`: auch nicht verfolgte.
+    fn geaenderte(&self, pfade: &[&str], unversioniert: bool) -> GitErgebnis<Vec<String>>;
+    /// Committet genau diese Pfade (Nachricht aus Absätzen); `None` ohne Änderung.
+    fn commit(&self, pfade: &[&str], absaetze: &[&str]) -> GitErgebnis<Option<String>>;
+    fn remote_url(&self, remote: &str) -> GitErgebnis<Option<String>>;
+    /// Schiebt `refs/heads/<branch>` zum Remote.
+    fn push(&self, remote: &str, branch: &str) -> GitErgebnis<()>;
+    fn fetch(&self, remote: &str) -> GitErgebnis<()>;
+    fn hat_commits(&self) -> GitErgebnis<bool>;
+    /// Gibt es diese Referenz (z. B. `refs/remotes/origin/main`)?
+    fn ref_vorhanden(&self, name: &str) -> GitErgebnis<bool>;
+    fn anzahl_commits(&self) -> GitErgebnis<u32>;
+    /// (ahead, behind) gegenüber `upstream`; `None`, wenn es den nicht gibt.
+    fn abstand(&self, upstream: &str) -> GitErgebnis<Option<(u32, u32)>>;
+    fn letzter_fetch(&self) -> GitErgebnis<Option<SystemTime>>;
+    fn verlauf(&self, n: usize) -> GitErgebnis<Vec<CommitInfo>>;
+    /// fast-forward auf `upstream` (Arbeitskopie und Branch)
+    fn vorspulen(&self, upstream: &str) -> GitErgebnis<()>;
+    /// lokale Commits auf `upstream` neu anwenden; bei Konflikt unverändert lassen und
+    /// [`GitFehler::Konflikt`] melden
+    fn rebase(&self, upstream: &str) -> GitErgebnis<()>;
+}
+
+/// Klont `url` nach `ziel` (mit `deploy_key`/`known_hosts` aus `k`, Pfade ab `ziel`).
+pub fn klonen(url: &str, ziel: &Path, k: &GitKonfig) -> GitErgebnis<()> {
+    match k.backend() {
+        Backend::Cli => cli::klonen(url, ziel, k),
+        #[cfg(feature = "libgit2")]
+        Backend::Libgit2 => lg2::klonen(url, ziel, k),
+        #[cfg(not(feature = "libgit2"))]
+        Backend::Libgit2 => Err(GitFehler::befehl("git clone", "ohne libgit2 gebaut")),
+    }
 }
 
 // ---------------------------------------------------------------- Git
 
 /// Zugriff auf das git-Repository eines Datenverzeichnisses.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Git {
-    /// Datenverzeichnis; alle Befehle laufen hier, Pfade sind relativ dazu
+    /// Datenverzeichnis; Pfade sind relativ dazu
     verzeichnis: PathBuf,
     konfig: GitKonfig,
+    u: Box<dyn Umsetzung>,
 }
 
 impl Git {
@@ -300,85 +517,29 @@ impl Git {
             (Some(true), false) => return Err(GitFehler::KeinRepo(daten.to_path_buf())),
             _ => {}
         }
-        let git = Git { verzeichnis: daten.to_path_buf(), konfig: k.clone() };
-        git.lauf(&["rev-parse", "--show-toplevel"]).map_err(|e| match e {
-            GitFehler::Befehl { .. } => GitFehler::KeinRepo(daten.to_path_buf()),
-            e => e,
-        })?;
-        Ok(Some(git))
+        let u: Box<dyn Umsetzung> = match k.backend() {
+            Backend::Cli => Box::new(cli::CliGit::oeffnen(daten, k)?),
+            #[cfg(feature = "libgit2")]
+            Backend::Libgit2 => Box::new(lg2::Lg2Git::oeffnen(daten, k)?),
+            #[cfg(not(feature = "libgit2"))]
+            Backend::Libgit2 => return Err(GitFehler::befehl("git", "Belegbar wurde ohne libgit2 gebaut")),
+        };
+        Ok(Some(Git { verzeichnis: daten.to_path_buf(), konfig: k.clone(), u }))
     }
 
     pub fn konfig(&self) -> &GitKonfig {
         &self.konfig
     }
 
-    /// Umgebungsvariablen für Netzwerkzugriffe: mit `deploy_key` ein passendes
-    /// `GIT_SSH_COMMAND`, damit nur dieser Schlüssel benutzt wird.
+    /// Umgebungsvariablen des `git`-Programms für Netzwerkzugriffe: mit `deploy_key` (und
+    /// `known_hosts`) ein passendes `GIT_SSH_COMMAND`.
     pub fn netz_umgebung(&self) -> Vec<(String, String)> {
-        match self.konfig.deploy_key.as_deref().filter(|k| !k.trim().is_empty()) {
-            Some(k) => {
-                let pfad = pfad_aufloesen(k, &self.verzeichnis);
-                vec![(
-                    "GIT_SSH_COMMAND".into(),
-                    format!("ssh -i {} -o IdentitiesOnly=yes", shell_zitat(&pfad.to_string_lossy())),
-                )]
-            }
-            None => Vec::new(),
-        }
-    }
-
-    fn befehl(&self, args: &[&str], netz: bool) -> Command {
-        let mut c = Command::new(programm());
-        c.current_dir(&self.verzeichnis)
-            .stdin(Stdio::null())
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_LITERAL_PATHSPECS", "1")
-            .args(["-c", "core.quotepath=off"]);
-        if let Some(n) = self.konfig.autor_name.as_deref().filter(|n| !n.is_empty()) {
-            c.arg("-c").arg(format!("user.name={n}"));
-        }
-        if let Some(m) = self.konfig.autor_email.as_deref().filter(|m| !m.is_empty()) {
-            c.arg("-c").arg(format!("user.email={m}"));
-        }
-        if netz {
-            c.envs(self.netz_umgebung());
-        }
-        c.args(args);
-        c
-    }
-
-    fn ausfuehren(&self, args: &[&str], netz: bool) -> GitErgebnis<Output> {
-        self.befehl(args, netz).output().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                GitFehler::NichtInstalliert(programm())
-            } else {
-                GitFehler::Befehl { befehl: format!("git {}", args.join(" ")), meldung: e.to_string() }
-            }
-        })
-    }
-
-    /// Führt git aus; Fehler bei Exit-Code ≠ 0. Liefert stdout.
-    fn lauf_mit(&self, args: &[&str], netz: bool) -> GitErgebnis<String> {
-        let o = self.ausfuehren(args, netz)?;
-        if !o.status.success() {
-            return Err(GitFehler::Befehl { befehl: format!("git {}", args.join(" ")), meldung: ausgabe_text(&o) });
-        }
-        Ok(String::from_utf8_lossy(&o.stdout).into_owned())
-    }
-
-    fn lauf(&self, args: &[&str]) -> GitErgebnis<String> {
-        self.lauf_mit(args, false)
-    }
-
-    /// Wie `lauf`, aber Exit-Code ≠ 0 ergibt `None` (für Abfragen wie `rev-parse --verify`).
-    fn versuch(&self, args: &[&str]) -> GitErgebnis<Option<String>> {
-        let o = self.ausfuehren(args, false)?;
-        Ok(o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim().to_string()))
+        cli::netz_umgebung(&self.konfig, &self.verzeichnis)
     }
 
     /// Aktuell ausgecheckter Branch; `None` bei detached HEAD.
     pub fn aktueller_branch(&self) -> GitErgebnis<Option<String>> {
-        Ok(self.versuch(&["symbolic-ref", "--short", "-q", "HEAD"])?.filter(|b| !b.is_empty()))
+        self.u.aktueller_branch()
     }
 
     /// Branch, auf dem gearbeitet wird: aktueller Branch, der zu `[git] branch` passen muss.
@@ -388,32 +549,8 @@ impl Git {
             (Some(soll), Some(ist)) if soll.is_empty() || *soll == ist => Ok(ist),
             (Some(soll), ist) if !soll.is_empty() => Err(GitFehler::FalscherBranch { aktuell: ist, erwartet: soll.clone() }),
             (_, Some(ist)) => Ok(ist),
-            (_, None) => Err(GitFehler::Befehl {
-                befehl: "git symbolic-ref HEAD".into(),
-                meldung: "kein Branch ausgecheckt (detached HEAD)".into(),
-            }),
+            (_, None) => Err(GitFehler::befehl("git symbolic-ref HEAD", "kein Branch ausgecheckt (detached HEAD)")),
         }
-    }
-
-    /// Dateien mit nicht committeten Änderungen (auch neue, nicht verfolgte), relativ zum Repository.
-    fn geaenderte(&self, pfade: &[&str]) -> GitErgebnis<Vec<String>> {
-        let mut args = vec!["status", "--porcelain=v1", "-z"];
-        if !pfade.is_empty() {
-            args.push("--");
-            args.extend_from_slice(pfade);
-        }
-        let aus = self.lauf(&args)?;
-        let mut dateien = Vec::new();
-        let mut teile = aus.split('\0').filter(|t| !t.is_empty());
-        while let Some(eintrag) = teile.next() {
-            let (xy, pfad) = eintrag.split_at(eintrag.len().min(3));
-            dateien.push(pfad.to_string());
-            // Umbenennung/Kopie: danach folgt der alte Pfad
-            if xy.starts_with('R') || xy.starts_with('C') {
-                teile.next();
-            }
-        }
-        Ok(dateien)
     }
 
     /// Vor einem Schreibvorgang: richtiger Branch und keine nicht committeten Änderungen an
@@ -427,7 +564,7 @@ impl Git {
             return Ok(());
         }
         let p: Vec<&str> = pfade.iter().map(String::as_str).collect();
-        let d = self.geaenderte(&p)?;
+        let d = self.u.geaenderte(&p, true)?;
         if d.is_empty() { Ok(()) } else { Err(GitFehler::Unsauber(d)) }
     }
 
@@ -439,60 +576,23 @@ impl Git {
             return Ok(None);
         }
         let p: Vec<&str> = pfade.iter().map(String::as_str).collect();
-        let mut args = vec!["add", "--"];
-        args.extend_from_slice(&p);
-        self.lauf(&args)?;
-        let mut args = vec!["diff", "--cached", "--quiet", "--"];
-        args.extend_from_slice(&p);
-        if self.versuch(&args)?.is_some() {
-            return Ok(None); // keine Änderung
-        }
         let trailer = format!("{TRAILER}: {}", env!("CARGO_PKG_VERSION"));
-        let mut args = vec!["commit", "--quiet", "-m", betreff];
+        let mut absaetze = vec![betreff];
         if !text.trim().is_empty() {
-            args.extend_from_slice(&["-m", text.trim()]);
+            absaetze.push(text.trim());
         }
-        args.extend_from_slice(&["-m", &trailer, "--only", "--"]);
-        args.extend_from_slice(&p);
-        self.lauf(&args)?;
-        let hash = self.lauf(&["rev-parse", "HEAD"])?.trim().to_string();
-        Ok(Some(Commit { hash, nachricht: betreff.to_string() }))
-    }
-
-    fn remote_url(&self) -> GitErgebnis<Option<String>> {
-        self.versuch(&["remote", "get-url", self.konfig.remote()])
+        absaetze.push(&trailer);
+        Ok(self.u.commit(&p, &absaetze)?.map(|hash| Commit { hash, nachricht: betreff.to_string() }))
     }
 
     /// Schiebt den Arbeits-Branch zum Remote.
     pub fn push(&self) -> GitErgebnis<()> {
         let branch = self.arbeits_branch()?;
         let remote = self.konfig.remote();
-        if self.remote_url()?.is_none() {
+        if self.u.remote_url(remote)?.is_none() {
             return Err(GitFehler::KeinRemote(remote.into()));
         }
-        self.lauf_mit(&["push", "--quiet", remote, &format!("HEAD:refs/heads/{branch}")], true)?;
-        Ok(())
-    }
-
-    /// (ahead, behind) gegenüber `refs/remotes/<remote>/<branch>`; `None`, wenn es den nicht gibt.
-    fn abstand(&self, remote: &str, branch: &str) -> GitErgebnis<Option<(u32, u32)>> {
-        let upstream = format!("refs/remotes/{remote}/{branch}");
-        if self.versuch(&["rev-parse", "--verify", "-q", &upstream])?.is_none() || !self.hat_commits()? {
-            return Ok(None);
-        }
-        let aus = self.lauf(&["rev-list", "--left-right", "--count", &format!("HEAD...{upstream}")])?;
-        let mut z = aus.split_whitespace().map(|t| t.parse::<u32>().unwrap_or(0));
-        Ok(Some((z.next().unwrap_or(0), z.next().unwrap_or(0))))
-    }
-
-    fn hat_commits(&self) -> GitErgebnis<bool> {
-        Ok(self.versuch(&["rev-parse", "--verify", "-q", "HEAD"])?.is_some())
-    }
-
-    fn letzter_fetch(&self) -> GitErgebnis<Option<String>> {
-        let git_dir = self.lauf(&["rev-parse", "--absolute-git-dir"])?;
-        let zeit = std::fs::metadata(Path::new(git_dir.trim()).join("FETCH_HEAD")).and_then(|m| m.modified()).ok();
-        Ok(zeit.map(|z| DateTime::<Local>::from(z).to_rfc3339_opts(chrono::SecondsFormat::Secs, false)))
+        self.u.push(remote, &branch)
     }
 
     /// Branch, Remote, ahead/behind (Stand des letzten fetch – es wird nicht gefetcht),
@@ -500,21 +600,25 @@ impl Git {
     pub fn status(&self) -> GitErgebnis<GitStatus> {
         let branch = self.aktueller_branch()?;
         let remote = self.konfig.remote().to_string();
-        let remote_url = self.remote_url()?.map(|u| url_ohne_zugangsdaten(&u));
+        let remote_url = self.u.remote_url(&remote)?.map(|u| url_ohne_zugangsdaten(&u));
         let abstand = match (&branch, &remote_url) {
-            (Some(b), Some(_)) => self.abstand(&remote, self.konfig.branch.as_deref().filter(|s| !s.is_empty()).unwrap_or(b))?,
+            (Some(b), Some(_)) => {
+                let b = self.konfig.branch.as_deref().filter(|s| !s.is_empty()).unwrap_or(b);
+                self.u.abstand(&format!("refs/remotes/{remote}/{b}"))?
+            }
             _ => None,
         };
         Ok(GitStatus {
             aktiv: true,
             grund: None,
+            backend: Some(self.konfig.backend()),
             branch,
             remote: remote_url.is_some().then_some(remote),
             remote_url,
             ahead: abstand.map(|a| a.0),
             behind: abstand.map(|a| a.1),
-            letzter_fetch: self.letzter_fetch()?,
-            geaendert: Some(self.geaenderte(&[])?),
+            letzter_fetch: self.u.letzter_fetch()?.map(zeit_text),
+            geaendert: Some(self.u.geaenderte(&[], true)?),
             letzter_commit: self.verlauf(1)?.into_iter().next(),
             auto_push: Some(self.konfig.auto_push),
         })
@@ -522,41 +626,10 @@ impl Git {
 
     /// Die letzten `n` Commits mit Signaturstatus und geänderten Dateien.
     pub fn verlauf(&self, n: usize) -> GitErgebnis<Vec<CommitInfo>> {
-        if n == 0 || !self.hat_commits()? {
+        if n == 0 || !self.u.hat_commits()? {
             return Ok(Vec::new());
         }
-        let anzahl = format!("-n{n}");
-        let aus = self.lauf(&[
-            "log",
-            &anzahl,
-            "--no-color",
-            "--name-only",
-            "--format=%x1e%H%x1f%h%x1f%aI%x1f%an%x1f%ae%x1f%G?%x1f%s",
-        ])?;
-        Ok(aus
-            .split('\x1e')
-            .filter(|t| !t.trim().is_empty())
-            .filter_map(|block| {
-                let mut zeilen = block.lines();
-                let f: Vec<&str> = zeilen.next()?.split('\x1f').collect();
-                if f.len() < 7 {
-                    return None;
-                }
-                let sig = f[5].to_string();
-                Some(CommitInfo {
-                    hash: f[0].into(),
-                    kurz: f[1].into(),
-                    datum: f[2].into(),
-                    autor: f[3].into(),
-                    email: f[4].into(),
-                    betreff: f[6..].join("\x1f"),
-                    signiert: !sig.is_empty() && sig != "N",
-                    signatur_gueltig: sig == "G" || sig == "U",
-                    signatur: sig,
-                    dateien: zeilen.map(str::trim).filter(|z| !z.is_empty()).map(String::from).collect(),
-                })
-            })
-            .collect())
+        self.u.verlauf(n)
     }
 
     /// Abgleich mit dem Remote: fetch; nur hinten → fast-forward; nur vorne → push;
@@ -565,10 +638,10 @@ impl Git {
     pub fn sync(&self) -> GitErgebnis<SyncErgebnis> {
         let branch = self.arbeits_branch()?;
         let remote = self.konfig.remote().to_string();
-        if self.remote_url()?.is_none() {
+        if self.u.remote_url(&remote)?.is_none() {
             return Err(GitFehler::KeinRemote(remote));
         }
-        self.lauf_mit(&["fetch", "--quiet", "--prune", &remote], true)?;
+        self.u.fetch(&remote)?;
         let upstream = format!("refs/remotes/{remote}/{branch}");
         let ergebnis = |aktion, geholt, gepusht, meldung: String| SyncErgebnis {
             aktion,
@@ -579,12 +652,18 @@ impl Git {
             meldung,
         };
 
-        let Some((ahead, behind)) = self.abstand(&remote, &branch)? else {
-            // Branch gibt es auf dem Remote noch nicht
-            if !self.hat_commits()? {
+        if !self.u.hat_commits()? {
+            // frisch geklontes oder angelegtes Repository ohne Commits
+            if !self.u.ref_vorhanden(&upstream)? {
                 return Ok(ergebnis(SyncAktion::Aktuell, 0, 0, "Noch keine Commits – nichts zu tun.".into()));
             }
-            let n: u32 = self.lauf(&["rev-list", "--count", "HEAD"])?.trim().parse().unwrap_or(0);
+            self.u.vorspulen(&upstream)?;
+            let n = self.u.anzahl_commits()?;
+            return Ok(ergebnis(SyncAktion::Vorgespult, n, 0, format!("{n} Commit(s) von {remote}/{branch} übernommen.")));
+        }
+        let Some((ahead, behind)) = self.u.abstand(&upstream)? else {
+            // Branch gibt es auf dem Remote noch nicht
+            let n = self.u.anzahl_commits()?;
             self.push()?;
             return Ok(ergebnis(SyncAktion::Gepusht, 0, n, format!("Branch {branch} neu auf {remote} angelegt ({n} Commits).")));
         };
@@ -592,7 +671,7 @@ impl Git {
         match (ahead, behind) {
             (0, 0) => Ok(ergebnis(SyncAktion::Aktuell, 0, 0, format!("Bereits aktuell mit {remote}/{branch}."))),
             (0, b) => {
-                self.lauf(&["merge", "--ff-only", "--quiet", &upstream])?;
+                self.u.vorspulen(&upstream)?;
                 Ok(ergebnis(SyncAktion::Vorgespult, b, 0, format!("{b} Commit(s) von {remote}/{branch} übernommen.")))
             }
             (a, 0) => {
@@ -601,31 +680,11 @@ impl Git {
             }
             (a, b) => {
                 // Rebase braucht eine saubere Arbeitskopie (nicht verfolgte Dateien stören nicht)
-                let unsauber: Vec<String> = self
-                    .lauf(&["status", "--porcelain=v1", "-z", "--untracked-files=no"])?
-                    .split('\0')
-                    .filter(|t| t.len() > 3)
-                    .map(|t| t[3..].to_string())
-                    .collect();
+                let unsauber = self.u.geaenderte(&[], false)?;
                 if !unsauber.is_empty() {
                     return Err(GitFehler::Unsauber(unsauber));
                 }
-                let o = self.ausfuehren(&["rebase", "--quiet", &upstream], false)?;
-                if !o.status.success() {
-                    let konflikte: Vec<String> = self
-                        .lauf(&["diff", "--name-only", "--diff-filter=U"])
-                        .unwrap_or_default()
-                        .lines()
-                        .filter(|z| !z.is_empty())
-                        .map(String::from)
-                        .collect();
-                    let _ = self.ausfuehren(&["rebase", "--abort"], false);
-                    return Err(if konflikte.is_empty() {
-                        GitFehler::Befehl { befehl: format!("git rebase {upstream}"), meldung: ausgabe_text(&o) }
-                    } else {
-                        GitFehler::Konflikt(konflikte)
-                    });
-                }
+                self.u.rebase(&upstream)?;
                 self.push()?;
                 Ok(ergebnis(
                     SyncAktion::Rebase,
@@ -654,31 +713,6 @@ mod tests {
     }
 
     #[test]
-    fn deploy_key_setzt_ssh_befehl() {
-        let home = std::env::var("HOME").unwrap();
-        let mut k = GitKonfig { deploy_key: Some("~/.ssh/deploy_buchhaltung".into()), ..Default::default() };
-        let g = Git { verzeichnis: PathBuf::from("/daten"), konfig: k.clone() };
-        assert_eq!(
-            g.netz_umgebung(),
-            vec![("GIT_SSH_COMMAND".to_string(), format!("ssh -i {} -o IdentitiesOnly=yes", shell_zitat(&format!("{home}/.ssh/deploy_buchhaltung"))))]
-        );
-        k.deploy_key = Some("schluessel/mit leer'zeichen".into());
-        let g = Git { verzeichnis: PathBuf::from("/daten"), konfig: k.clone() };
-        assert_eq!(g.netz_umgebung()[0].1, r"ssh -i '/daten/schluessel/mit leer'\''zeichen' -o IdentitiesOnly=yes");
-        k.deploy_key = Some("/abs/key".into());
-        let g = Git { verzeichnis: PathBuf::from("/daten"), konfig: k.clone() };
-        assert_eq!(g.netz_umgebung()[0].1, "ssh -i /abs/key -o IdentitiesOnly=yes");
-        // auch im tatsächlich gebauten Befehl, aber nur für Netzwerkzugriffe
-        let c = g.befehl(&["fetch"], true);
-        assert!(c.get_envs().any(|(n, v)| n == "GIT_SSH_COMMAND" && v == Some("ssh -i /abs/key -o IdentitiesOnly=yes".as_ref())));
-        let c = g.befehl(&["status"], false);
-        assert!(!c.get_envs().any(|(n, _)| n == "GIT_SSH_COMMAND"));
-        k.deploy_key = None;
-        let g = Git { verzeichnis: PathBuf::from("/daten"), konfig: k };
-        assert!(g.netz_umgebung().is_empty());
-    }
-
-    #[test]
     fn tilde_und_relativ() {
         let home = PathBuf::from(std::env::var("HOME").unwrap());
         assert_eq!(pfad_aufloesen("~", Path::new("/d")), home);
@@ -693,5 +727,32 @@ mod tests {
         assert_eq!(k.remote(), "origin");
         assert!(!k.auto_push);
         assert_eq!(k.aktiv, None);
+        assert_eq!(k.backend(), if cfg!(target_os = "android") { Backend::Libgit2 } else { Backend::Cli });
+    }
+
+    #[test]
+    fn lokale_einstellungen_ueberschreiben() {
+        let mut k = GitKonfig { deploy_key: Some("a".into()), autor_name: Some("X".into()), ..Default::default() };
+        k.lokal_anwenden(&GitLokal {
+            backend: Some(Backend::Libgit2),
+            deploy_key: Some("/app/key".into()),
+            auto_push: Some(true),
+            ..Default::default()
+        });
+        assert_eq!(k.backend(), Backend::Libgit2);
+        assert_eq!(k.deploy_key.as_deref(), Some("/app/key"));
+        assert_eq!(k.autor_name.as_deref(), Some("X"));
+        assert!(k.auto_push);
+        assert_eq!(k.signatur_key_pfad(Path::new("/d")), Some(PathBuf::from("/app/key")));
+
+        let tmp = std::env::temp_dir().join(format!("belegbar-lokal-{}", std::process::id()));
+        std::fs::create_dir_all(tmp.join(".git")).unwrap();
+        assert_eq!(GitLokal::laden(&tmp).unwrap(), None);
+        let l = GitLokal { signieren: Some(true), known_hosts: Some("/app/kh".into()), ..Default::default() };
+        l.speichern(&tmp).unwrap();
+        assert_eq!(GitLokal::laden(&tmp).unwrap(), Some(l));
+        std::fs::write(tmp.join(".git").join(LOKAL_DATEI), "[git]\nunbekannt = 1\n").unwrap();
+        assert!(GitLokal::laden(&tmp).is_err());
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 }

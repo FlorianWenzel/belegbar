@@ -1,5 +1,6 @@
 //! git-Integration: Testrepositories mit einem lokalen Bare-Repository als Remote.
 //! Die Repositories setzen `commit.gpgsign=false` lokal, damit keine Schlüssel nötig sind.
+//! Jeder Test läuft zweimal: mit dem `git`-Programm (`cli::…`) und mit libgit2 (`libgit2::…`).
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -7,6 +8,7 @@ use belegbar_core::git::SyncAktion;
 use belegbar_server::dienste;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use tower::ServiceExt;
 
 mod gemeinsam;
@@ -40,7 +42,6 @@ fn pdfs(u: &Umgebung, monate: &[u32]) -> Vec<(PathBuf, String)> {
 
 // ---------------------------------------------------------------- Schreiben → Commit
 
-#[test]
 fn import_ergibt_genau_einen_commit_mit_den_dateien() {
     let u = Umgebung::neu("");
     let vorher = u.anzahl_commits();
@@ -73,7 +74,6 @@ fn import_ergibt_genau_einen_commit_mit_den_dateien() {
     assert!(std::fs::read_to_string(u.daten.join("journal/2026/manuell.beancount")).unwrap().ends_with("; von Hand\n"));
 }
 
-#[test]
 fn mehrere_auszuege_ein_commit() {
     let u = Umgebung::neu("");
     let vorher = u.anzahl_commits();
@@ -94,7 +94,6 @@ fn mehrere_auszuege_ein_commit() {
     assert_eq!(u.anzahl_commits(), vorher + 1);
 }
 
-#[test]
 fn ustva_buchen_ergibt_commit() {
     let u = Umgebung::neu("");
     let g = dienste::ustva_buchen(&u.daten, 2026, 1, true).unwrap();
@@ -106,7 +105,6 @@ fn ustva_buchen_ergibt_commit() {
     assert_eq!(git(&u.daten, &["status", "--porcelain"]), "");
 }
 
-#[test]
 fn verweigert_bei_geaenderter_zieldatei() {
     let u = Umgebung::neu("");
     dienste::importieren(&u.daten, &pdfs(&u, &[3]), false, true).unwrap();
@@ -136,7 +134,6 @@ fn verweigert_bei_geaenderter_zieldatei() {
     assert!(!u.daten.join("belege/bank/2026/Kontoauszug_2026-03_FYRST.pdf").exists());
 }
 
-#[test]
 fn kein_commit_schreibt_nur() {
     let u = Umgebung::neu("");
     let vorher = u.anzahl_commits();
@@ -147,7 +144,6 @@ fn kein_commit_schreibt_nur() {
     assert!(git(&u.daten, &["status", "--porcelain"]).contains("journal/"));
 }
 
-#[test]
 fn auto_push_und_push_fehler() {
     let u = Umgebung::neu("\n[git]\nauto_push = true\n");
     let e = dienste::importieren(&u.daten, &pdfs(&u, &[3]), false, true).unwrap();
@@ -163,7 +159,6 @@ fn auto_push_und_push_fehler() {
     assert!(g.versioniert.push_fehler.as_deref().unwrap().contains("git push"), "{:?}", g.versioniert.push_fehler);
 }
 
-#[test]
 fn deploy_key_wird_fuer_netzwerk_genutzt() {
     // Lokales Remote braucht kein SSH; der Schlüssel darf den Ablauf also nicht stören,
     // und die gebaute Umgebung wird im Modultest von belegbar-core geprüft.
@@ -179,7 +174,6 @@ fn deploy_key_wird_fuer_netzwerk_genutzt() {
     assert!(e.versioniert.push_fehler.is_none());
 }
 
-#[test]
 fn falscher_branch_wird_verweigert() {
     let u = Umgebung::neu("\n[git]\nbranch = \"main\"\n");
     git(&u.daten, &["checkout", "--quiet", "-b", "versuch"]);
@@ -191,7 +185,6 @@ fn falscher_branch_wird_verweigert() {
 
 // ---------------------------------------------------------------- sync
 
-#[test]
 fn sync_fast_forward_und_pruefung() {
     let u = Umgebung::neu("");
     let b = u.klon("rechner-b");
@@ -214,7 +207,6 @@ fn sync_fast_forward_und_pruefung() {
     assert!(s.pruefung.is_none());
 }
 
-#[test]
 fn sync_meldet_fehler_im_geholten_journal() {
     let u = Umgebung::neu("");
     let b = u.klon("rechner-b");
@@ -230,7 +222,6 @@ fn sync_meldet_fehler_im_geholten_journal() {
     assert_eq!(p.fehler[0].datei, "journal/2026/manuell.beancount");
 }
 
-#[test]
 fn sync_pusht_wenn_nur_lokal_neu() {
     let u = Umgebung::neu("");
     let c = dienste::importieren(&u.daten, &pdfs(&u, &[3]), false, true).unwrap().versioniert.commit.unwrap();
@@ -244,7 +235,6 @@ fn sync_pusht_wenn_nur_lokal_neu() {
     assert_eq!(u.remote_main(), c.hash);
 }
 
-#[test]
 fn sync_rebase_bei_abweichung() {
     let u = Umgebung::neu("");
     let b = u.klon("rechner-b");
@@ -263,7 +253,6 @@ fn sync_rebase_bei_abweichung() {
     assert_eq!(git(&u.daten, &["log", "-1", "--format=%s"]), "Import Kontoauszug 2026-03 (2 Buchungen)");
 }
 
-#[test]
 fn sync_konflikt_wird_abgebrochen_und_gemeldet() {
     let u = Umgebung::neu("");
     let b = u.klon("rechner-b");
@@ -288,13 +277,15 @@ fn sync_konflikt_wird_abgebrochen_und_gemeldet() {
 
 // ---------------------------------------------------------------- Status, Verlauf, REST
 
-#[test]
 fn status_und_verlauf() {
     let u = Umgebung::neu("");
     dienste::importieren(&u.daten, &pdfs(&u, &[3]), false, true).unwrap();
     std::fs::write(u.daten.join("notiz.txt"), "x").unwrap();
     let s = dienste::git_status(&u.daten).unwrap();
     assert!(s.aktiv);
+    if let Some(b) = backend() {
+        assert_eq!(s.backend.map(|x| x.to_string()).as_deref(), Some(b));
+    }
     assert_eq!(s.branch.as_deref(), Some("main"));
     assert_eq!(s.remote.as_deref(), Some("origin"));
     assert_eq!(s.remote_url.as_deref(), u.remote.to_str());
@@ -312,14 +303,12 @@ fn status_und_verlauf() {
     assert_eq!(dienste::verlauf(&u.daten, 1).unwrap().len(), 1);
 }
 
-#[test]
 fn autor_aus_konfig() {
     let u = Umgebung::neu("\n[git]\nautor_name = \"Belegbar Bot\"\nautor_email = \"bot@example.org\"\n");
     dienste::ustva_buchen(&u.daten, 2026, 1, true).unwrap();
     assert_eq!(git(&u.daten, &["log", "-1", "--format=%an <%ae>"]), "Belegbar Bot <bot@example.org>");
 }
 
-#[test]
 fn ohne_repository() {
     let tmp = tempfile::tempdir().unwrap();
     kopieren(&testdaten(), tmp.path());
@@ -336,7 +325,6 @@ fn ohne_repository() {
     assert!(f.meldung.contains("kein git-Repository"), "{}", f.meldung);
 }
 
-#[test]
 fn abgeschaltet_trotz_repository() {
     let u = Umgebung::neu("\n[git]\naktiv = false\n");
     let vorher = u.anzahl_commits();
@@ -353,7 +341,6 @@ async fn rest(app: &axum::Router, methode: &str, uri: &str) -> (StatusCode, Valu
     (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
 }
 
-#[tokio::test]
 async fn rest_endpunkte() {
     let u = Umgebung::neu("");
     let app = belegbar_server::router(u.daten.clone(), u.daten.join("web-dist"));
@@ -394,7 +381,6 @@ async fn rest_endpunkte() {
     assert_eq!(liste[0]["betreff"], "UStVA Q1/2026 verbucht (Kz 66: 3,80 €)");
 }
 
-#[tokio::test]
 async fn rest_ohne_git() {
     let tmp = tempfile::tempdir().unwrap();
     kopieren(&testdaten(), tmp.path());
@@ -408,3 +394,200 @@ async fn rest_ohne_git() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(v["commit"], Value::Null);
 }
+
+
+// ---------------------------------------------------------------- Signatur, Klonen
+
+/// Commits mit SSH-Signatur (Deploy-Key): git selbst muss sie mit allowed_signers als gültig
+/// erkennen, Belegbar im Verlauf ebenso.
+fn signierte_commits() {
+    if Command::new("ssh-keygen").arg("-?").output().is_err() {
+        eprintln!("ssh-keygen fehlt – übersprungen");
+        return;
+    }
+    let u = Umgebung::neu("");
+    let schluessel = u.tmp.path().join("schluessel/id_ed25519");
+    let o = belegbar_core::git::ssh::schluessel_erzeugen(&schluessel, "belegbar@test").unwrap();
+    let lokal = belegbar_core::git::GitLokal {
+        backend: backend().map(|b| if b == "cli" { belegbar_core::git::Backend::Cli } else { belegbar_core::git::Backend::Libgit2 }),
+        deploy_key: Some(schluessel.to_string_lossy().into()),
+        signieren: Some(true),
+        ..Default::default()
+    };
+    lokal.speichern(&u.daten).unwrap();
+    let c = dienste::ustva_buchen(&u.daten, 2026, 1, true).unwrap().versioniert.commit.unwrap();
+    let erlaubt = u.tmp.path().join("allowed_signers");
+    std::fs::write(&erlaubt, format!("test@example.org {}\n", o.schluessel)).unwrap();
+    let erlaubt_opt = format!("gpg.ssh.allowedSignersFile={}", erlaubt.display());
+    assert_eq!(git(&u.daten, &["-c", &erlaubt_opt, "log", "-1", "--format=%G?", &c.hash]), "G");
+    let v = dienste::verlauf(&u.daten, 2).unwrap();
+    assert!(v[0].signiert && v[0].signatur_gueltig, "{:?}", v[0]);
+    assert!(!v[1].signiert);
+    if backend() == Some("libgit2") {
+        // eigener Schlüssel gilt als vertraut
+        assert_eq!(v[0].signatur, "G");
+    }
+}
+
+/// Klonen (wie die App bei der Einrichtung), dann Import und Sync aus dem Klon.
+fn klonen_und_sync() {
+    let u = Umgebung::neu("");
+    let ziel = u.tmp.path().join("klon");
+    let k = belegbar_core::git::GitKonfig {
+        backend: backend().map(|b| if b == "cli" { belegbar_core::git::Backend::Cli } else { belegbar_core::git::Backend::Libgit2 }),
+        ..Default::default()
+    };
+    belegbar_core::git::klonen(u.remote.to_str().unwrap(), &ziel, &k).unwrap();
+    assert!(ziel.join("main.beancount").is_file());
+    einrichten(&ziel);
+    belegbar_core::git::GitLokal { backend: k.backend, auto_push: Some(true), ..Default::default() }.speichern(&ziel).unwrap();
+    let e = dienste::importieren(&ziel, &pdfs(&u, &[3]), false, true).unwrap();
+    assert!(e.versioniert.push_fehler.is_none());
+    assert_eq!(u.remote_main(), e.versioniert.commit.unwrap().hash);
+    assert_eq!(dienste::sync(&u.daten).unwrap().sync.aktion, SyncAktion::Vorgespult);
+}
+
+/// Leeres Remote klonen (neues Datenverzeichnis), dann erster Commit und Sync legt den Branch an.
+fn leeres_remote_klonen() {
+    let tmp = tempfile::tempdir().unwrap();
+    let remote = tmp.path().join("leer.git");
+    std::fs::create_dir_all(&remote).unwrap();
+    git(&remote, &["init", "--quiet", "--bare", "-b", "main"]);
+    let ziel = tmp.path().join("klon");
+    let k = belegbar_core::git::GitKonfig {
+        backend: backend().map(|b| if b == "cli" { belegbar_core::git::Backend::Cli } else { belegbar_core::git::Backend::Libgit2 }),
+        ..Default::default()
+    };
+    belegbar_core::git::klonen(remote.to_str().unwrap(), &ziel, &k).unwrap();
+    einrichten(&ziel);
+    belegbar_core::git::GitLokal { backend: k.backend, ..Default::default() }.speichern(&ziel).unwrap();
+    assert_eq!(dienste::sync(&ziel).unwrap().sync.aktion, SyncAktion::Aktuell);
+    kopieren(&testdaten(), &ziel);
+    git(&ziel, &["add", "-A"]);
+    git(&ziel, &["commit", "--quiet", "-m", "Anfang"]);
+    let s = dienste::sync(&ziel).unwrap();
+    assert_eq!(s.sync.aktion, SyncAktion::Gepusht);
+    assert_eq!(git(&remote, &["rev-parse", "main"]), head(&ziel));
+}
+
+// ---------------------------------------------------------------- beide Umsetzungen
+
+macro_rules! fuer_beide {
+    ($modul:ident, $backend:literal) => {
+        mod $modul {
+            #[test]
+            fn leeres_remote_klonen() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::leeres_remote_klonen()
+            }
+            #[test]
+            fn klonen_und_sync() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::klonen_und_sync()
+            }
+            #[test]
+            fn signierte_commits() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::signierte_commits()
+            }
+            #[test]
+            fn import_ergibt_genau_einen_commit_mit_den_dateien() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::import_ergibt_genau_einen_commit_mit_den_dateien()
+            }
+            #[test]
+            fn mehrere_auszuege_ein_commit() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::mehrere_auszuege_ein_commit()
+            }
+            #[test]
+            fn ustva_buchen_ergibt_commit() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::ustva_buchen_ergibt_commit()
+            }
+            #[test]
+            fn verweigert_bei_geaenderter_zieldatei() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::verweigert_bei_geaenderter_zieldatei()
+            }
+            #[test]
+            fn kein_commit_schreibt_nur() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::kein_commit_schreibt_nur()
+            }
+            #[test]
+            fn auto_push_und_push_fehler() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::auto_push_und_push_fehler()
+            }
+            #[test]
+            fn deploy_key_wird_fuer_netzwerk_genutzt() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::deploy_key_wird_fuer_netzwerk_genutzt()
+            }
+            #[test]
+            fn falscher_branch_wird_verweigert() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::falscher_branch_wird_verweigert()
+            }
+            #[test]
+            fn sync_fast_forward_und_pruefung() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::sync_fast_forward_und_pruefung()
+            }
+            #[test]
+            fn sync_meldet_fehler_im_geholten_journal() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::sync_meldet_fehler_im_geholten_journal()
+            }
+            #[test]
+            fn sync_pusht_wenn_nur_lokal_neu() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::sync_pusht_wenn_nur_lokal_neu()
+            }
+            #[test]
+            fn sync_rebase_bei_abweichung() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::sync_rebase_bei_abweichung()
+            }
+            #[test]
+            fn sync_konflikt_wird_abgebrochen_und_gemeldet() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::sync_konflikt_wird_abgebrochen_und_gemeldet()
+            }
+            #[test]
+            fn status_und_verlauf() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::status_und_verlauf()
+            }
+            #[test]
+            fn autor_aus_konfig() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::autor_aus_konfig()
+            }
+            #[test]
+            fn ohne_repository() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::ohne_repository()
+            }
+            #[test]
+            fn abgeschaltet_trotz_repository() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::abgeschaltet_trotz_repository()
+            }
+            #[tokio::test]
+            async fn rest_endpunkte() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::rest_endpunkte().await
+            }
+            #[tokio::test]
+            async fn rest_ohne_git() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::rest_ohne_git().await
+            }
+        }
+    };
+}
+
+fuer_beide!(cli, "cli");
+fuer_beide!(libgit2, "libgit2");

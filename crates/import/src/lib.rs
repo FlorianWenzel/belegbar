@@ -1,6 +1,7 @@
 //! Import von Bankdaten: FYRST-Kontoauszüge (PDF) → Buchungen im Beancount-Format.
 
 pub mod fyrst;
+pub mod pdftext;
 pub mod regeln;
 pub mod render;
 

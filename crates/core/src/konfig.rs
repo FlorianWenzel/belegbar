@@ -131,6 +131,16 @@ impl Konfig {
     /// Liest `belegbar.toml` im Datenverzeichnis. Fehlt die Datei, gelten Standardwerte
     /// (Firmenname = Name des Verzeichnisses, keine Regeln).
     pub fn laden(daten: &Path) -> Result<Konfig, String> {
+        let mut k = Konfig::laden_ohne_lokal(daten)?;
+        if let Some(l) = crate::git::GitLokal::laden(daten)? {
+            k.git.lokal_anwenden(&l);
+        }
+        Ok(k)
+    }
+
+    /// Nur `belegbar.toml`, ohne die lokalen Einstellungen der Arbeitskopie
+    /// (`<git-dir>/belegbar-lokal.toml`).
+    pub fn laden_ohne_lokal(daten: &Path) -> Result<Konfig, String> {
         let pfad = daten.join(DATEINAME);
         match std::fs::read_to_string(&pfad) {
             Ok(text) => Konfig::aus_text(&text).map_err(|e| format!("{}: {e}", pfad.display())),

@@ -71,17 +71,46 @@ fn datum(t: &str, m: &str, j: &str) -> Result<NaiveDate> {
     NaiveDate::from_ymd_opt(j.parse()?, m.parse()?, t.parse()?).ok_or_else(|| anyhow!("ungültiges Datum {t}.{m}.{j}"))
 }
 
+/// Umgebungsvariable für die Textextraktion: `pdftotext` (nur poppler), `intern` (nur die
+/// eingebaute Extraktion in Rust) oder leer/`auto` (pdftotext, falls installiert, sonst intern).
+pub const EXTRAKTION_UMGEBUNG: &str = "BELEGBAR_PDFTEXT";
+
+/// Text des PDFs im Layout von `pdftotext -layout`. Ist poppler nicht installiert (z. B. auf
+/// Android), übernimmt die eingebaute Extraktion ([`crate::pdftext`]).
 pub fn pdf_text(pfad: &Path) -> Result<String> {
-    let out = Command::new("pdftotext")
-        .args(["-layout"])
-        .arg(pfad)
-        .arg("-")
-        .output()
-        .context("pdftotext nicht gefunden – `brew install poppler`")?;
+    let modus = std::env::var(EXTRAKTION_UMGEBUNG).unwrap_or_default();
+    match modus.trim() {
+        "intern" => return pdf_text_intern(pfad),
+        "pdftotext" => return pdftotext(pfad)?.ok_or_else(|| anyhow!("pdftotext nicht gefunden – `brew install poppler`")),
+        _ => {}
+    }
+    match pdftotext(pfad)? {
+        Some(t) => Ok(t),
+        None => pdf_text_intern(pfad),
+    }
+}
+
+/// Eingebaute Extraktion (reines Rust, ohne poppler).
+pub fn pdf_text_intern(pfad: &Path) -> Result<String> {
+    let daten = std::fs::read(pfad).with_context(|| format!("{} nicht lesbar", pfad.display()))?;
+    crate::pdftext::layout_text(&daten)
+}
+
+/// `pdftotext -layout`; `Ok(None)`, wenn das Programm nicht installiert ist.
+pub fn pdftotext(pfad: &Path) -> Result<Option<String>> {
+    if cfg!(target_os = "android") {
+        return Ok(None); // gibt es dort nicht
+    }
+    let out = match Command::new("pdftotext").args(["-layout"]).arg(pfad).arg("-").output() {
+        Ok(o) => o,
+        // nicht installiert (oder ein PATH-Eintrag ist nicht lesbar, z. B. auf Android)
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied) => return Ok(None),
+        Err(e) => return Err(anyhow!("pdftotext: {e}")),
+    };
     if !out.status.success() {
         bail!("pdftotext: {}", String::from_utf8_lossy(&out.stderr));
     }
-    Ok(String::from_utf8(out.stdout)?)
+    Ok(Some(String::from_utf8(out.stdout)?))
 }
 
 pub fn lesen(pfad: &Path) -> Result<Auszug> {

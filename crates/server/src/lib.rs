@@ -95,9 +95,33 @@ pub fn router(root: PathBuf, web: PathBuf) -> Router {
     router_mit(Zustand::neu(root, true), web)
 }
 
+/// Eine Datei der Oberfläche: Inhalt und MIME-Typ
+pub type WebDatei = (Vec<u8>, String);
+
+/// Woher die gebaute Oberfläche kommt.
+#[derive(Clone)]
+pub enum Web {
+    /// Verzeichnis mit `index.html` (z. B. `web/dist`)
+    Verzeichnis(PathBuf),
+    /// eingebettet, z. B. in der App: Pfad (ohne führenden `/`) → Datei
+    Eingebettet(Arc<dyn Fn(&str) -> Option<WebDatei> + Send + Sync>),
+}
+
+/// Liefert eine eingebettete Datei; unbekannte Pfade bekommen `index.html` (Single-Page-App).
+pub async fn eingebettet_ausliefern(quelle: Arc<dyn Fn(&str) -> Option<WebDatei> + Send + Sync>, req: Request) -> Response {
+    let pfad = req.uri().path().trim_start_matches('/').to_string();
+    let datei = if pfad.is_empty() { None } else { quelle(&pfad) };
+    match datei.or_else(|| quelle("index.html")) {
+        Some((inhalt, mime)) => ([(header::CONTENT_TYPE, mime)], inhalt).into_response(),
+        None => fehler(StatusCode::NOT_FOUND, "Oberfläche nicht eingebettet"),
+    }
+}
+
 pub fn router_mit(zustand: Zustand, web: PathBuf) -> Router {
-    let dist = web;
-    let spa = ServeDir::new(&dist).fallback(ServeFile::new(dist.join("index.html")));
+    router_mit_web(zustand, Web::Verzeichnis(web))
+}
+
+pub fn router_mit_web(zustand: Zustand, web: Web) -> Router {
     let root = zustand.root.clone();
     let zustand = Arc::new(zustand);
 
@@ -117,7 +141,11 @@ pub fn router_mit(zustand: Zustand, web: PathBuf) -> Router {
         .layer(middleware::from_fn(herkunft_pruefen))
         .with_state(zustand);
 
-    api.nest_service("/belege", ServeDir::new(root.join("belege"))).fallback_service(spa)
+    let r = api.nest_service("/belege", ServeDir::new(root.join("belege")));
+    match web {
+        Web::Verzeichnis(dist) => r.fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(dist.join("index.html")))),
+        Web::Eingebettet(quelle) => r.fallback(move |req: Request| eingebettet_ausliefern(quelle.clone(), req)),
+    }
 }
 
 // ---------------------------------------------------------------- Hilfen

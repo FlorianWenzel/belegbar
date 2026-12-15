@@ -131,6 +131,8 @@ export interface CommitInfo {
 
 export interface GitStatus {
   aktiv: boolean
+  /** git implementation: system git program or built-in libgit2 */
+  backend?: 'cli' | 'libgit2'
   /** why git is inactive */
   grund?: string
   branch?: string
@@ -154,6 +156,42 @@ export interface SyncErgebnis {
   meldung: string
   /** journal check after pulling commits */
   pruefung?: { buchungen: number; fehler: StatusFehler[] }
+}
+
+/** Public part of the app's SSH deploy key */
+export interface Schluessel {
+  /** OpenSSH line, e.g. "ssh-ed25519 AAAA… belegbar@android" */
+  schluessel: string
+  /** "SHA256:…" */
+  fingerabdruck: string
+}
+
+/** State of the desktop/Android app (only present when running inside the app). */
+export interface AppZustand {
+  app: true
+  /** "macos", "android", "linux", "windows" */
+  plattform: string
+  desktop: boolean
+  eingerichtet: boolean
+  daten?: string
+  /** data directory was cloned by the app (lives in app storage) */
+  app_klon: boolean
+  /** why the stored data directory could not be opened */
+  fehler?: string
+  remote_url?: string
+  backend?: 'cli' | 'libgit2'
+  schluessel?: Schluessel
+  signieren: boolean
+  auto_push: boolean
+  /** MCP endpoint while the app runs */
+  mcp_url: string
+}
+
+export interface KlonAnfrage {
+  url: string
+  autor_name?: string
+  autor_email?: string
+  signieren: boolean
 }
 
 /** Error thrown for every failed API call. `offline` = server not reachable. */
@@ -228,6 +266,31 @@ export const api = {
   sync: () => request<SyncErgebnis>('/api/git/sync', { method: 'POST' }),
 
   verlauf: (n = 20) => request<CommitInfo[]>(`/api/verlauf?n=${n}`),
+}
+
+const json = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+/** Setup endpoints of the app (`/api/app/*`); absent when served by `belegbar serve`. */
+export const appApi = {
+  /** null: not running inside the app */
+  zustand: async (): Promise<AppZustand | null> => {
+    try {
+      return await request<AppZustand>('/api/app/zustand')
+    } catch (e) {
+      if (e instanceof ApiError && !e.offline) return null
+      throw e
+    }
+  },
+  schluessel: (neu = false) => request<Schluessel>('/api/app/schluessel', json({ neu })),
+  klonen: (a: KlonAnfrage) => request<AppZustand>('/api/app/klonen', json(a)),
+  /** without path: native folder dialog (desktop) */
+  ordner: (pfad?: string) => request<AppZustand>('/api/app/ordner', json({ pfad })),
+  git: (e: { signieren?: boolean; auto_push?: boolean }) => request<AppZustand>('/api/app/git', json(e)),
+  zuruecksetzen: (loeschen = false) => request<AppZustand>('/api/app/zuruecksetzen', json({ loeschen })),
 }
 
 /** Short hash for toasts: "Commit a1b2c3d" */

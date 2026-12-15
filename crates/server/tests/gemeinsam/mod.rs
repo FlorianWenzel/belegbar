@@ -2,8 +2,24 @@
 //! Testrepositories mit lokalem Bare-Remote und erfundene Kontoauszüge als echte Text-PDFs.
 #![allow(dead_code)]
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+thread_local! {
+    /// git-Umsetzung für die Umgebungen dieses Tests (`None`: Standard der Plattform)
+    static BACKEND: Cell<Option<&'static str>> = const { Cell::new(None) };
+}
+
+/// Wählt die git-Umsetzung (`cli`/`libgit2`) für die folgenden [`Umgebung`]en dieses Threads.
+pub fn backend_setzen(b: Option<&'static str>) {
+    BACKEND.with(|c| c.set(b));
+}
+
+/// Gewählte git-Umsetzung dieses Threads
+pub fn backend() -> Option<&'static str> {
+    BACKEND.with(Cell::get)
+}
 
 pub fn testdaten() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdaten")
@@ -60,6 +76,10 @@ impl Umgebung {
         }
         git(&daten, &["init", "--quiet", "-b", "main"]);
         einrichten(&daten);
+        if let Some(b) = BACKEND.with(Cell::get) {
+            // lokale Einstellung der Arbeitskopie (nicht versioniert)
+            std::fs::write(daten.join(".git/belegbar-lokal.toml"), format!("[git]\nbackend = \"{b}\"\n")).unwrap();
+        }
         git(&daten, &["add", "-A"]);
         git(&daten, &["commit", "--quiet", "-m", "Anfang"]);
         git(&daten, &["remote", "add", "origin", remote.to_str().unwrap()]);

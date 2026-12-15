@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
 import Button from 'primevue/button'
-import { statusStore, statusLaden, gitStore, gitLaden } from './store'
+import { statusStore, statusLaden, gitStore, gitLaden, appLaden, appStore, einrichtungNoetig } from './store'
 import { useSync } from './git'
 import { datumZeit } from './format'
 
@@ -14,14 +14,25 @@ const nav = [
   { to: '/import', label: 'Import', icon: 'pi pi-upload' },
   { to: '/ustva', label: 'UStVA', icon: 'pi pi-percentage' },
   { to: '/verlauf', label: 'Verlauf', icon: 'pi pi-history' },
+  { to: '/einstellungen', label: 'Einstellungen', icon: 'pi pi-cog' },
 ]
+
+const route = useRoute()
+
+// Setup screen of the app: no navigation
+const ohneNavigation = computed(() => !!route.meta.ohneNavigation || einrichtungNoetig())
+
+// Phones: navigation as bottom bar, toasts at the top so they do not cover it
+const schmal = window.matchMedia('(max-width: 760px)')
+const istSchmal = ref(schmal.matches)
+const schmalGeaendert = (e: MediaQueryListEvent) => (istSchmal.value = e.matches)
+const toastPosition = computed(() => (istSchmal.value ? 'top-center' : 'bottom-right'))
 
 const anzahlFehler = computed(() => statusStore.status?.fehler.length ?? 0)
 const anzahlOffen = computed(() => statusStore.status?.offen.length ?? 0)
 const firma = computed(() => statusStore.status?.firma ?? null)
 
 // Browser title: "<page> · <company> · Belegbar" (company from belegbar.toml once loaded)
-const route = useRoute()
 watchEffect(() => {
   const seite = route.meta.titel as string | undefined
   document.title = [seite, firma.value?.kurzname, 'Belegbar'].filter(Boolean).join(' · ')
@@ -49,17 +60,30 @@ const gitTooltip = computed(() => {
 })
 const { laeuft: syncLaeuft, synchronisieren } = useSync()
 
-onMounted(() => {
-  statusLaden()
-  gitLaden()
-  window.addEventListener('focus', gitLaden)
+function gitWennEingerichtet() {
+  if (!einrichtungNoetig()) gitLaden()
+}
+
+onMounted(async () => {
+  schmal.addEventListener('change', schmalGeaendert)
+  if (!appStore.geladen) await appLaden()
+  // Android: Klasse für plattformspezifische Abstände (Statusleiste)
+  if (appStore.app) document.documentElement.classList.add(`plattform-${appStore.app.plattform}`)
+  if (!einrichtungNoetig()) {
+    statusLaden()
+    gitLaden()
+  }
+  window.addEventListener('focus', gitWennEingerichtet)
 })
-onBeforeUnmount(() => window.removeEventListener('focus', gitLaden))
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', gitWennEingerichtet)
+  schmal.removeEventListener('change', schmalGeaendert)
+})
 </script>
 
 <template>
-  <div class="layout">
-    <aside class="seitenleiste">
+  <div class="layout" :class="{ 'ohne-nav': ohneNavigation }">
+    <aside v-if="!ohneNavigation" class="seitenleiste">
       <div class="marke">
         <span class="marke-logo" aria-hidden="true">B</span>
         <div class="marke-text">
@@ -98,7 +122,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', gitLaden))
       </div>
       <div class="server-status" :class="{ offline: statusStore.offline }">
         <i class="pi pi-circle-fill" aria-hidden="true" />
-        <span>{{ statusStore.offline ? 'Server offline' : statusStore.status ? 'Verbunden' : '…' }}</span>
+        <span>{{ statusStore.offline ? (appStore.app ? 'Verbindung unterbrochen' : 'Server offline') : statusStore.status ? 'Verbunden' : '…' }}</span>
       </div>
     </aside>
 
@@ -106,7 +130,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', gitLaden))
       <RouterView />
     </main>
 
-    <Toast position="bottom-right" />
+    <Toast :position="toastPosition" />
     <ConfirmDialog :style="{ width: 'min(32rem, 94vw)' }" />
   </div>
 </template>

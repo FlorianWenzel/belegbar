@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Die App lädt ihre Oberfläche vom eingebetteten Belegbar-Server auf 127.0.0.1 (HTTP).
+     Klartext ist nur dafür erlaubt; alles andere (z. B. git über SSH) ist davon nicht betroffen. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>
