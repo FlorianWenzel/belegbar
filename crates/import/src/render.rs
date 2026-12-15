@@ -37,31 +37,44 @@ pub fn monatsdatei_mit(a: &Auszug, beleg_rel: &str, regeln: &Regelwerk, bank: &s
         String::new(),
     ];
     for (i, b) in a.bewegungen.iter().enumerate() {
-        let mut v = regeln.vorschlag(b);
-        if let Some(k) = klaerungen.get(i).and_then(Option::as_ref) {
-            v.payee = k.payee.clone();
-            v.text = k.text.clone();
-            v.buchungen = k.posten.iter().map(|p| Gegenbuchung { konto: p.konto.clone(), betrag: p.betrag }).collect();
-            v.sicher = !k.offen;
-        }
-        let flag = if v.sicher { "*" } else { "!" };
-        out.push(format!("{} {flag} {} {}", b.datum, quote(&v.payee), quote(&v.text)));
-        out.push(format!("  beleg: {}", quote(beleg_rel)));
-        out.push(format!("  bank: {}", quote(&bank_text(b))));
-        for (k, val) in &v.meta {
-            out.push(format!("  {k}: {}", quote(val)));
-        }
-        for g in &v.buchungen {
-            out.push(posting_zeile(&g.konto, g.betrag));
-        }
-        out.push(posting_zeile(bank, b.betrag));
-        out.push(String::new());
+        out.extend(buchung_zeilen(b, &bank_text(b), &[], beleg_rel, regeln, bank, klaerungen.get(i).and_then(Option::as_ref)));
     }
     // document-Pfade löst Beancount relativ zur Journaldatei auf (journal/<jahr>/ → zwei Ebenen hoch)
     out.push(format!("{} document {bank} {}", a.bis, quote(&format!("../../{beleg_rel}"))));
     out.push(format!("{} balance {bank} {}", a.bis.succ_opt().unwrap(), eur(a.neuer_saldo)));
     out.push(String::new());
     out.join("\n")
+}
+
+/// Eine Buchung mit Leerzeile danach. `zusatz` sind Metadaten, die nicht aus den Regeln stammen.
+pub(crate) fn buchung_zeilen(
+    b: &Bewegung,
+    banktext: &str,
+    zusatz: &[(String, String)],
+    beleg_rel: &str,
+    regeln: &Regelwerk,
+    bank: &str,
+    klaerung: Option<&Klaerung>,
+) -> Vec<String> {
+    let mut v = regeln.vorschlag(b);
+    if let Some(k) = klaerung {
+        v.payee = k.payee.clone();
+        v.text = k.text.clone();
+        v.buchungen = k.posten.iter().map(|p| Gegenbuchung { konto: p.konto.clone(), betrag: p.betrag }).collect();
+        v.sicher = !k.offen;
+    }
+    let flag = if v.sicher { "*" } else { "!" };
+    let mut out = vec![
+        format!("{} {flag} {} {}", b.datum, quote(&v.payee), quote(&v.text)),
+        format!("  beleg: {}", quote(beleg_rel)),
+        format!("  bank: {}", quote(banktext)),
+    ];
+    let eigene = zusatz.iter().filter(|(k, _)| !v.meta.iter().any(|(n, _)| n == k));
+    out.extend(v.meta.iter().chain(eigene).map(|(k, val)| format!("  {k}: {}", quote(val))));
+    out.extend(v.buchungen.iter().map(|g| posting_zeile(&g.konto, g.betrag)));
+    out.push(posting_zeile(bank, b.betrag));
+    out.push(String::new());
+    out
 }
 
 #[cfg(test)]

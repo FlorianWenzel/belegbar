@@ -6,6 +6,7 @@
 use crate::{belege, klaeren};
 use crate::dienste::{self, DienstFehler, Filter};
 use crate::Zustand;
+use belegbar_import::Optionen;
 use chrono::NaiveDate;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -35,12 +36,12 @@ nicht committet. git_status, verlauf und sync stehen trotzdem zur Verfügung."
     };
     format!(
         "Belegbar: Buchhaltung {firma}. Das Journal liegt im Beancount-Format vor (nur EUR, Kontonummern als \
-Metadatum `skr04`); die Buchungen stammen überwiegend aus Kontoauszügen (PDF), die importiert, per Regeln \
+Metadatum `skr04`); die Buchungen stammen überwiegend aus Kontoauszügen (PDF, CAMT.053, MT940, CSV), die importiert, per Regeln \
 aus belegbar.toml zugeordnet und gegen die Auszugssalden geprüft werden. Bankkonto: {bank}. Mit `!` \
 markierte Buchungen und Buchungen auf {ungeklaert} sind noch ungeklärt (status: `offen`); buchung_klaeren hält fest, wofür sie waren – den \
 Zweck und den Steuersatz nennt der Nutzer, nicht raten. Beträge sind Strings mit zwei \
 Nachkommastellen; Vorzeichen nach Beancount (Soll positiv, Haben negativ). Rechnungen und Quittungen liegen im Eingang, bis sie einer Buchung zugeordnet sind \
-(belege_offen). Lesen: status, buchungen, salden, ustva, belege_offen, git_status, verlauf. Schreiben (nur nach \
+(belege_offen). Lesen: status, buchungen, salden, ustva, import_vorschau, belege_offen, git_status, verlauf. Schreiben (nur nach \
 Rückfrage beim Nutzer): ustva_buchen, importieren, beleg_hinzufuegen, beleg_zuordnen, buchung_klaeren, auslage_buchen, sync. {git}",
         bank = konten.bank,
         ungeklaert = konten.ungeklaert,
@@ -165,12 +166,15 @@ wenn das Journal fehlerfrei ist und etwas zu verbuchen ist. Vorher mit `ustva` p
         {
             "name": "importieren",
             "title": "Kontoauszüge importieren",
-            "description": "SCHREIBT INS DATENVERZEICHNIS: liest FYRST-Kontoauszüge (PDF) ein, prüft sie gegen alten und neuen \
-Saldo, ordnet die Umsätze per Regeln aus belegbar.toml zu, legt das PDF unter belege/bank/<jahr>/ ab und schreibt journal/<jahr>/<jahr>-<monat>.beancount (ein weiterer \
-Auszug desselben Monats: <jahr>-<monat>-b.beancount; überschneidende Zeiträume sind ein Fehler). Ein schon \
-importierter Auszug wird nur mit force=true samt PDF ersetzt (dabei gehen Änderungen von Hand in \
-dieser Datei verloren; Klärungen und Belege bleiben). Erst wenn alle PDFs gültig sind, wird geschrieben; bei aktivem git entsteht genau ein \
-Commit mit den geschriebenen Dateien. Ergebnis: `importiert` (je Auszug), `commit` (hash, nachricht oder null), \
+            "description": "SCHREIBT INS DATENVERZEICHNIS: liest Kontoauszüge ein – FYRST als PDF, andere Banken als CAMT.053 (XML oder \
+ZIP), MT940 oder CSV (diese drei experimentell); das Format wird am Inhalt erkannt. Prüft sie gegen alten und neuen \
+Saldo, ordnet die Umsätze per Regeln aus belegbar.toml zu, legt die Datei unter belege/bank/<jahr>/ ab und schreibt journal/<jahr>/<jahr>-<monat>.beancount (ein weiterer \
+Auszug desselben Monats: <jahr>-<monat>-b.beancount; überschneidende PDF-Zeiträume sind ein Fehler, bei den anderen Formaten werden schon gebuchte \
+Umsätze ausgelassen, siehe `doppelt`). Eine schon \
+importierte Datei wird nur mit force=true ersetzt (dabei gehen Änderungen von Hand in \
+dieser Datei verloren; Klärungen und Belege bleiben). Erst wenn alle Dateien gültig sind, wird geschrieben; bei aktivem git entsteht genau ein \
+Commit mit den geschriebenen Dateien. CSV: vorher import_vorschau aufrufen; unbekannte Formate brauchen `zuordnung`, Dateien ohne Kontostand \
+`schlusssaldo` (vom Nutzer, nicht raten) oder `ohne_saldo`. Ergebnis: `importiert` (je Monatsdatei), `commit` (hash, nachricht oder null), \
 ggf. `push_fehler`.",
             "inputSchema": {
                 "type": "object",
@@ -179,14 +183,36 @@ ggf. `push_fehler`.",
                         "type": "array",
                         "items": { "type": "string" },
                         "minItems": 1,
-                        "description": "absolute Pfade der PDF-Dateien auf diesem Rechner"
+                        "description": "absolute Pfade der Dateien auf diesem Rechner"
                     },
-                    "force": { "type": "boolean", "default": false, "description": "schon importierten Auszug (Monatsdatei und PDF) ersetzen" }
+                    "force": { "type": "boolean", "default": false, "description": "schon importierte Datei ersetzen" },
+                    "zuordnung": { "type": "object", "description": "nur CSV, nur eine Datei: `csv.format` aus import_vorschau, vom Nutzer bestätigt; wird in belegbar.toml gespeichert" },
+                    "schlusssaldo": { "type": "string", "description": "Kontostand nach dem letzten Umsatz, wenn die Datei keinen nennt, z. B. \"1234.56\"" },
+                    "ohne_saldo": { "type": "boolean", "default": false, "description": "ohne Kontostand importieren: keine Saldenprüfung; nur nach Rückfrage" },
+                    "auszug_pdf": { "type": "string", "description": "absoluter Pfad des PDF-Auszugs, der dazugelegt wird" }
                 },
                 "required": ["pfade"],
                 "additionalProperties": false
             },
             "annotations": { "readOnlyHint": false, "destructiveHint": true }
+        },
+        {
+            "name": "import_vorschau",
+            "title": "Import ansehen",
+            "description": "Zeigt, was `importieren` mit einer CAMT.053-, MT940- oder CSV-Datei täte: Format, Zeitraum, Summen, Salden, die ersten \
+Umsätze, wie viele schon gebucht sind (`doppelt`) und was noch fehlt (`fehler`, `saldo_fehlt`). Bei einer unbekannten CSV enthält `csv.format` eine \
+geratene Zuordnung der Spalten (`csv.spalten`, Beispielzeilen in `csv.beispiel`): dem Nutzer zeigen und bestätigen lassen. Nur lesend.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "pfad": { "type": "string", "description": "absoluter Pfad der Datei auf diesem Rechner" },
+                    "zuordnung": { "type": "object", "description": "geänderte Zuordnung, Felder wie `csv.format`" },
+                    "schlusssaldo": { "type": "string" }
+                },
+                "required": ["pfad"],
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": true }
         },
         {
             "name": "belege_offen",
@@ -357,6 +383,29 @@ fn entnehmen(args: &mut Value, name: &str) -> Result<Option<String>, String> {
     Ok(wert)
 }
 
+/// Vorhandene Datei mit absolutem Pfad
+fn pfad_pruefen(p: &str) -> Result<PathBuf, String> {
+    let pfad = PathBuf::from(p);
+    if !pfad.is_absolute() {
+        return Err(format!("Pfad muss absolut sein: {p}"));
+    }
+    if !pfad.is_file() {
+        return Err(format!("Datei nicht gefunden: {p}"));
+    }
+    Ok(pfad)
+}
+
+fn import_optionen(args: &Value) -> Result<Optionen, String> {
+    let saldo: Option<String> = arg(args, "schlusssaldo")?;
+    Ok(Optionen {
+        force: arg(args, "force")?.unwrap_or(false),
+        csv: arg(args, "zuordnung")?,
+        schlusssaldo: saldo.map(|s| belegbar_import::csv::eingabe(&s)).transpose().map_err(|e| e.to_string())?,
+        ohne_saldo: arg(args, "ohne_saldo")?.unwrap_or(false),
+        auszug_pdf: None,
+    })
+}
+
 /// Belegdatei von der Platte; nur absolute Pfade, und nichts Übergroßes in den Speicher laden.
 fn datei_lesen(p: &str) -> Result<belege::Datei, String> {
     let pfad = PathBuf::from(p);
@@ -399,20 +448,16 @@ fn werkzeug_aufrufen(z: &Zustand, name: &str, args: &Value) -> Result<Value, Str
         }
         "importieren" => {
             let pfade: Vec<String> = pflicht(args, "pfade")?;
-            let force = arg(args, "force")?.unwrap_or(false);
-            let mut pdfs = Vec::new();
-            for p in pfade {
-                let pfad = PathBuf::from(&p);
-                if !pfad.is_absolute() {
-                    return Err(format!("Pfad muss absolut sein: {p}"));
-                }
-                if !pfad.is_file() {
-                    return Err(format!("Datei nicht gefunden: {p}"));
-                }
-                pdfs.push((pfad, p));
-            }
+            let mut o = import_optionen(args)?;
+            o.auszug_pdf = arg::<String>(args, "auszug_pdf")?.map(|p| datei_lesen(&p)).transpose()?.map(|d| d.daten);
+            let pdfs = pfade.into_iter().map(|p| Ok((pfad_pruefen(&p)?, p))).collect::<Result<Vec<_>, String>>()?;
             let _sperre = z.sperre();
-            dienst(dienste::importieren(root, &pdfs, force, z.commit).map(|i| ok_ergebnis(&i)))
+            dienst(dienste::importieren_mit(root, &pdfs, &o, z.commit).map(|i| ok_ergebnis(&i)))
+        }
+        "import_vorschau" => {
+            let p: String = pflicht(args, "pfad")?;
+            let pfad = pfad_pruefen(&p)?;
+            dienst(dienste::import_vorschau(root, (&pfad, &p), &Default::default(), &import_optionen(args)?).map(|v| ok_ergebnis(&v)))
         }
         "belege_offen" => dienst(belege::uebersicht(root).map(|u| ok_ergebnis(&u))),
         "beleg_hinzufuegen" => {

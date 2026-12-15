@@ -56,6 +56,8 @@ impl Bewegung {
 #[derive(Debug, Clone)]
 pub struct Auszug {
     pub pfad: PathBuf,
+    /// IBAN laut Kopf, wenn sie dort lesbar (und gültig) steht
+    pub iban: Option<String>,
     pub von: NaiveDate,
     pub bis: NaiveDate,
     pub alter_saldo: Decimal,
@@ -159,7 +161,10 @@ pub fn lesen(pfad: &Path) -> Result<Auszug> {
 pub fn parse_text(text: &str, pfad: &Path) -> Result<Auszug> {
     let zeilen: Vec<&str> = text.lines().collect();
 
-    let z = zeilen.iter().find_map(|l| ZEITRAUM.captures(l)).ok_or_else(|| anyhow!(t!("Zeitraum nicht gefunden", "no statement period found (is this a FYRST bank statement?)")))?;
+    let z = zeilen.iter().find_map(|l| ZEITRAUM.captures(l)).ok_or_else(|| anyhow!(t!(
+        "Zeitraum nicht gefunden – als PDF liest Belegbar nur Kontoauszüge von FYRST; bei anderen Banken bitte CAMT.053, MT940 oder CSV exportieren",
+        "no statement period found – Belegbar only reads PDF statements from FYRST; with other banks please export CAMT.053, MT940 or CSV"
+    )))?;
     let von = datum(&z[1], &z[2], &z[3])?;
     let bis = datum(&z[4], &z[5], &z[6])?;
 
@@ -239,7 +244,8 @@ pub fn parse_text(text: &str, pfad: &Path) -> Result<Auszug> {
             || format!("opening balance {} + transactions {} ≠ closing balance {}", Eur(alter_saldo), Eur(summe), Eur(neuer_saldo)),
         ));
     }
-    Ok(Auszug { pfad: pfad.to_path_buf(), von, bis, alter_saldo, neuer_saldo, bewegungen })
+    let iban = zeilen.get(i + 1).and_then(|z| crate::bankdatei::ibans(z).into_iter().next());
+    Ok(Auszug { pfad: pfad.to_path_buf(), iban, von, bis, alter_saldo, neuer_saldo, bewegungen })
 }
 
 /// Erfundener Auszug im Layout von `pdftotext -layout` (keine echten Daten), mit Seitenumbruch.
@@ -359,6 +365,13 @@ mod tests {
         // ohne Jahr, aber Tag weit außerhalb
         let e = parse_text(&ohne_jahr.replace("10.02.        10.02.", "10.06.        10.06."), Path::new("a.pdf")).unwrap_err();
         assert!(e.to_string().contains("außerhalb des Auszugszeitraums"), "{e}");
+    }
+
+    #[test]
+    fn iban_aus_dem_kopf() {
+        assert_eq!(parse_text(BEISPIEL, Path::new("a.pdf")).unwrap().iban, None, "ungültige Prüfziffer");
+        let a = parse_text(&BEISPIEL.replace("DE00 0000 0000 0000 0000 00", "DE39 9999 9999 0012 3456 78"), Path::new("a.pdf")).unwrap();
+        assert_eq!(a.iban.as_deref(), Some("DE39999999990012345678"));
     }
 
     #[test]

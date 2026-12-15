@@ -4,6 +4,8 @@ use anyhow::{Context, Result, anyhow, bail};
 use belegbar_core::konfig::{self, Konfig};
 use belegbar_core::git::CommitInfo;
 use belegbar_core::{Direktive, Ledger, ustva};
+use belegbar_import::Optionen;
+use belegbar_import::bankdatei::Format;
 use belegbar_server::{belege, klaeren};
 use belegbar_server::dienste::{self, DienstFehler, Versioniert};
 use chrono::NaiveDate;
@@ -37,14 +39,11 @@ struct Daten {
 
 #[derive(Subcommand)]
 enum Befehl {
-    /// FYRST-Kontoauszüge (PDF) einlesen → journal/<jahr>/<jahr>-<monat>.beancount
-    /// (weiterer Auszug desselben Monats → <jahr>-<monat>-b.beancount)
-    Import {
-        pdf: Vec<PathBuf>,
-        /// schon importierten Auszug (Monatsdatei und PDF) ersetzen
-        #[arg(long)]
-        force: bool,
-    },
+    /// Kontoauszüge einlesen → journal/<jahr>/<jahr>-<monat>.beancount
+    ///
+    /// FYRST als PDF, andere Banken als CAMT.053 (XML oder ZIP), MT940 oder CSV (experimentell). Das Format wird am Inhalt
+    /// erkannt. Ein weiterer Auszug desselben Monats → <jahr>-<monat>-b.beancount; schon gebuchte Umsätze werden ausgelassen.
+    Import(ImportArgumente),
     /// Journal prüfen: Soll = Haben, Salden laut Auszug, ungeklärte Buchungen
     Pruefen,
     /// „Wofür war das?" – ungeklärte Buchungen auflisten und klären (auch schon geklärte ändern)
@@ -90,6 +89,30 @@ enum Befehl {
         #[arg(long, value_name = "TOKEN")]
         token: Option<String>,
     },
+}
+
+#[derive(clap::Args)]
+struct ImportArgumente {
+    #[arg(value_name = "DATEI")]
+    dateien: Vec<PathBuf>,
+    /// schon importierte Datei (Monatsdateien und abgelegte Datei) ersetzen
+    #[arg(long)]
+    force: bool,
+    /// Kontostand nach dem letzten Umsatz, wenn eine CSV-Datei keinen nennt, z. B. 1234,56
+    #[arg(long, value_name = "BETRAG", allow_hyphen_values = true, conflicts_with = "ohne_saldo")]
+    schlusssaldo: Option<String>,
+    /// CSV ohne Kontostand importieren: keine Saldenprüfung
+    #[arg(long)]
+    ohne_saldo: bool,
+    /// PDF-Auszug, der zu einer CAMT-, MT940- oder CSV-Datei dazugelegt wird
+    #[arg(long, value_name = "PDF")]
+    auszug_pdf: Option<PathBuf>,
+    /// nichts schreiben: zeigen, wie die Datei gelesen würde (bei CSV mit Zuordnung der Spalten)
+    #[arg(long)]
+    vorschau: bool,
+    /// vorgeschlagene Zuordnung einer unbekannten CSV übernehmen und in belegbar.toml speichern (vorher --vorschau ansehen)
+    #[arg(long)]
+    csv_merken: bool,
 }
 
 #[derive(clap::Args)]
@@ -244,22 +267,90 @@ fn sync(d: &Daten) -> Result<bool> {
     Ok(true)
 }
 
-fn import(d: &Daten, pdfs: &[PathBuf], force: bool) -> Result<()> {
-    if pdfs.is_empty() {
-        bail!("kein PDF angegeben");
+fn import_vorschau(d: &Daten, pfad: &Path, o: &Optionen) -> Result<bool> {
+    let v = dienst(dienste::import_vorschau(&d.root, (pfad, &pfad.display().to_string()), &Default::default(), o))?;
+    println!("{}: {}{}", pfad.display(), v.format.kuerzel(), if v.experimentell { " (experimentell)" } else { "" });
+    if v.format == Format::Pdf {
+        println!("Für PDF-Auszüge gibt es keine Vorschau.");
+        return Ok(true);
     }
-    let liste: Vec<(PathBuf, String)> = pdfs.iter().map(|p| (p.clone(), p.display().to_string())).collect();
-    let e = dienst(dienste::importieren(&d.root, &liste, force, d.commit))?;
+    if let Some(c) = &v.csv {
+        println!("{}", if c.bekannt { "CSV-Format bekannt:" } else { "CSV-Format unbekannt, Vorschlag für belegbar.toml (mit --csv-merken übernehmen oder angepasst eintragen):" });
+        println!("\n[[import.csv]]\n{}", c.vorschlag.format.als_toml());
+    }
+    if let (Some(von), Some(bis)) = (v.von, v.bis) {
+        println!("{} Umsätze {} – {}, Eingänge {} €, Ausgänge {} €", v.anzahl, von.format("%d.%m.%Y"), bis.format("%d.%m.%Y"), de(v.eingaenge), de(v.ausgaenge));
+    }
+    if let (Some(a), Some(n)) = (&v.alter_saldo, &v.neuer_saldo) {
+        println!("Alter Saldo {a}, neuer Saldo {n}");
+    }
+    for u in &v.umsaetze {
+        println!("  {} {:>12} €  {} — {}", u.datum, de(u.betrag), u.gegenpartei, u.text);
+    }
+    if v.anzahl > v.umsaetze.len() {
+        println!("  … und {} weitere", v.anzahl - v.umsaetze.len());
+    }
+    if v.doppelt > 0 {
+        println!("{} davon schon gebucht", v.doppelt);
+    }
+    for h in &v.hinweise {
+        println!("Hinweis: {h}");
+    }
+    if v.saldo_fehlt && v.neuer_saldo.is_none() {
+        println!("Die Datei nennt keinen Kontostand: beim Import --schlusssaldo <betrag> oder --ohne-saldo angeben.");
+    }
+    if let Some(f) = &v.fehler {
+        println!("FEHLER {f}");
+    }
+    Ok(v.fehler.is_none())
+}
+
+fn import(d: &Daten, a: ImportArgumente) -> Result<bool> {
+    if a.dateien.is_empty() {
+        bail!("keine Datei angegeben");
+    }
+    let mut o = Optionen {
+        force: a.force,
+        csv: None,
+        schlusssaldo: a.schlusssaldo.as_deref().map(belegbar_import::csv::eingabe).transpose().map_err(|e| anyhow!(e))?,
+        ohne_saldo: a.ohne_saldo,
+        auszug_pdf: a.auszug_pdf.map(|p| std::fs::read(&p).with_context(|| p.display().to_string())).transpose()?,
+    };
+    if a.vorschau {
+        return a.dateien.iter().try_fold(true, |ok, p| Ok(import_vorschau(d, p, &o)? && ok));
+    }
+    if a.csv_merken {
+        let [p] = a.dateien.as_slice() else { bail!("--csv-merken gilt für genau eine Datei") };
+        let v = dienst(dienste::import_vorschau(&d.root, (p, &p.display().to_string()), &Default::default(), &o))?;
+        if let Some(f) = v.fehler {
+            bail!("{}: {f}", p.display());
+        }
+        o.csv = v.csv.filter(|c| !c.bekannt).map(|c| c.vorschlag.format);
+    }
+    let liste: Vec<(PathBuf, String)> = a.dateien.iter().map(|p| (p.clone(), p.display().to_string())).collect();
+    let e = dienst(dienste::importieren_mit(&d.root, &liste, &o, d.commit))?;
     for i in &e.importiert {
         if i.uebersprungen {
             println!("übersprungen (existiert schon): {}", i.datei);
-            continue;
+        } else {
+            let mut hinweis = if i.offen > 0 { format!(", {} ungeklärt", i.offen) } else { String::new() };
+            if i.doppelt > 0 {
+                hinweis.push_str(&format!(", {} waren schon gebucht", i.doppelt));
+            }
+            if i.format.experimentell() {
+                hinweis.push_str(&format!(", {}: experimentell", i.format.kuerzel()));
+            }
+            println!("importiert: {} ({} Buchungen{hinweis})", i.datei, i.buchungen);
         }
-        let hinweis = if i.offen > 0 { format!(", {} ungeklärt", i.offen) } else { String::new() };
-        println!("importiert: {} ({} Buchungen{hinweis})", i.datei, i.buchungen);
+        for h in &i.hinweise {
+            println!("Hinweis: {h}");
+        }
+    }
+    if e.importiert.iter().any(|i| i.ohne_saldo && !i.uebersprungen) {
+        println!("Achtung: ohne Kontostand importiert – diese Umsätze sind nicht gegen einen Saldo geprüft.");
     }
     versioniert_melden(d, &e.versioniert);
-    Ok(())
+    Ok(true)
 }
 
 fn pruefen(d: &Daten) -> Result<bool> {
@@ -486,7 +577,7 @@ fn serve(d: Daten, port: u16, web: Option<PathBuf>, token: Option<String>) -> Re
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let ergebnis = daten(cli.daten.as_deref(), !cli.kein_commit).and_then(|d| match cli.befehl {
-        Befehl::Import { pdf, force } => import(&d, &pdf, force).map(|_| true),
+        Befehl::Import(a) => import(&d, a),
         Befehl::Pruefen => pruefen(&d),
         Befehl::Klaeren(x) => klaeren(&d, x),
         Befehl::Saldo { datum } => saldo(&d.root, datum),

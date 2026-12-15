@@ -22,6 +22,8 @@ pub struct Ledger {
     /// Kontoname → (Eröffnungsdatum, Metadaten wie `skr04`)
     pub konten: BTreeMap<String, (NaiveDate, Meta)>,
     includes: Vec<String>,
+    /// Anzahl der Zeilen, die sich nicht lesen ließen (dann fehlen womöglich Buchungen)
+    pub lesefehler: usize,
 }
 
 impl Ledger {
@@ -29,6 +31,7 @@ impl Ledger {
         let mut erg = parse::Ergebnis::default();
         parse::datei(haupt, &mut erg);
         let mut l = Ledger {
+            lesefehler: erg.fehler.len(),
             direktiven: erg.direktiven,
             fehler: erg
                 .fehler

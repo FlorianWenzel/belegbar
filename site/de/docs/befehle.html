@@ -38,7 +38,7 @@
 <div class="table-scroll"><table>
 <thead><tr><th scope="col">Befehl</th><th scope="col">Was er tut</th></tr></thead>
 <tbody>
-<tr><td><code>import &lt;pdf&gt;… [--force]</code></td><td>FYRST-Kontoauszüge einlesen → <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;.beancount</code> (ein weiterer Auszug desselben Monats → <code>…-b.beancount</code>); <code>--force</code> ersetzt einen schon importierten Auszug samt PDF</td></tr>
+<tr><td><code>import &lt;datei&gt;… [--force]</code></td><td>Kontoauszüge einlesen (FYRST-PDF; <a href="import.html#andere">CAMT.053, MT940, CSV</a> experimentell) → <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;.beancount</code> (ein weiterer Auszug desselben Monats → <code>…-b.beancount</code>); <code>--force</code> ersetzt einen schon importierten Auszug samt abgelegter Datei; <code>--vorschau</code> zeigt nur, was gelesen würde; für CSV <code>--csv-merken</code>, <code>--schlusssaldo &lt;betrag&gt;</code> oder <code>--ohne-saldo</code>; <code>--auszug-pdf &lt;pdf&gt;</code> legt ein PDF dazu</td></tr>
 <tr><td><code>pruefen</code></td><td>Journal prüfen; Exit-Code 0 nur ohne Fehler und ohne ungeklärte Buchungen. Warnt zusätzlich bei UStVA-Nachträgen nach dem Abschluss und bei einem detached HEAD</td></tr>
 <tr><td><code>klaeren [schlüssel] [--konto &lt;konto&gt;] [--ust 19|7|0]</code></td><td><a href="belege.html#klaeren">„Wofür war das?"</a> Ohne Schlüssel: Liste der ungeklärten Buchungen; nur mit Schlüssel: Konten und Vorschläge. <code>--konto</code> nimmt Kontoname, SKR04-Nummer oder Name; weitere Optionen: <code>--text</code>, <code>--beleg &lt;datei&gt;</code> (im selben Commit zuordnen), <code>--neues-konto &lt;name&gt; [--skr04 &lt;nummer&gt;]</code>, <code>--immer</code>, <code>--auch-gleiche</code>, <code>--passt</code>, <code>--zuruecksetzen</code>, <code>--nachtrag</code>, <code>--nur-pruefen</code></td></tr>
 <tr><td><code>saldo [datum]</code></td><td>Kontensalden mit SKR04-Nummern zu Beginn eines Tages (Standard: heute); <code>2027-01-01</code> = Stand zum 31.12.2026</td></tr>
@@ -64,7 +64,8 @@
 <tr><td><code>GET /api/salden?datum=JJJJ-MM-TT</code></td><td>Salden zu Beginn des Tages</td></tr>
 <tr><td><code>GET /api/ustva/&lt;jahr&gt;/&lt;quartal&gt;</code></td><td>UStVA-Kennzahlen</td></tr>
 <tr><td><code>POST /api/ustva/&lt;jahr&gt;/&lt;quartal&gt;/buchen</code></td><td>Abschlussbuchung bzw. Korrektur schreiben</td></tr>
-<tr><td><code>POST /api/import</code></td><td>Multipart, Felder <code>pdf</code>, optional <code>force=true</code>; Antwort <code>{importiert: […], commit, push_fehler?}</code></td></tr>
+<tr><td><code>POST /api/import</code></td><td>Multipart, Felder <code>datei</code> (oder <code>pdf</code>), optional <code>force=true</code>; bei einer einzelnen Datei auch <code>zuordnung</code> (JSON, CSV-Spalten), <code>schlusssaldo</code> oder <code>ohne_saldo=true</code>, <code>auszug_pdf</code>; Antwort <code>{importiert: […], commit, push_fehler?}</code></td></tr>
+<tr><td><code>POST /api/import/vorschau</code></td><td>Dieselben Felder für eine Datei, dazu <code>lesen</code> (JSON: <code>trennzeichen</code>, <code>zeichensatz</code>, <code>kopfzeile</code>); schreibt nichts, liefert vorgeschlagene CSV-Spalten, Summen, Salden und die Zahl der schon gebuchten Umsätze</td></tr>
 <tr><td><code>GET /api/belege</code></td><td>Eingang mit Vorschlägen, Buchungen ohne Beleg</td></tr>
 <tr><td><code>POST /api/belege</code></td><td>Multipart, Felder <code>datei</code>, bei einer Datei auch die Angaben (<code>datum</code>, <code>betrag</code>, …)</td></tr>
 <tr><td><code>POST /api/belege/zuordnen</code></td><td><code>{datei, buchung, klaerung?}</code>; <code>klaerung</code> mit den Angaben wie bei <code>klaeren</code></td></tr>

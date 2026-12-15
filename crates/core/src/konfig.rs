@@ -33,6 +33,149 @@ pub struct Konfig {
     /// Fristen und Erinnerungen (`[fristen]`)
     #[serde(default)]
     pub fristen: FristenKonfig,
+    /// Import von Kontoumsätzen (`[import]`)
+    #[serde(default, skip_serializing_if = "ImportKonfig::ist_leer")]
+    pub import: ImportKonfig,
+}
+
+/// `[import]`: eigenes Konto und einmal zugeordnete CSV-Formate (`[[import.csv]]`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ImportKonfig {
+    /// IBAN des Bankkontos; Dateien eines anderen Kontos werden abgelehnt
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
+    /// CSV-Formate, erkannt an ihrer Kopfzeile
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub csv: Vec<CsvFormat>,
+}
+
+impl ImportKonfig {
+    fn ist_leer(&self) -> bool {
+        *self == ImportKonfig::default()
+    }
+}
+
+/// Wie Belegbar die CSV-Datei einer Bank liest. Spalten heißen wie in der Kopfzeile; kommt ein Name mehrfach vor,
+/// heißt die zweite Spalte `Name (2)`, eine Spalte ohne Namen `Spalte 5`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct CsvFormat {
+    /// Bezeichnung, z. B. der Name der Bank
+    pub name: String,
+    /// Kopfzeile der Datei; daran wird das Format erkannt
+    pub kopf: Vec<String>,
+    /// `;`, `,`, `|` oder Tabulator
+    pub trennzeichen: String,
+    pub zeichensatz: Zeichensatz,
+    pub datumsformat: Datumsformat,
+    pub dezimal: Dezimal,
+    /// Buchungsdatum
+    pub datum: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub valuta: Option<String>,
+    /// Betrag mit Vorzeichen – oder `soll` und `haben`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub betrag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub soll: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub haben: Option<String>,
+    /// Spalte mit S/H (Soll/Haben), wenn `betrag` kein Vorzeichen hat
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub soll_haben: Option<String>,
+    /// Kontostand nach der Buchung
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saldo: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gegenpartei: Option<String>,
+    /// statt `gegenpartei`, wenn Zahler und Empfänger in zwei Spalten stehen
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zahler: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub empfaenger: Option<String>,
+    /// Verwendungszweck, auch aus mehreren Spalten
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub zweck: Vec<String>,
+    /// Art der Buchung, z. B. „Lastschrift"
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vorgang: Option<String>,
+    /// Ende-zu-Ende-Referenz
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub referenz: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waehrung: Option<String>,
+    /// gebucht oder vorgemerkt; Vorgemerktes wird nicht importiert
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// eigenes Konto (IBAN), zum Vergleich mit `[import] iban`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub konto: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Zeichensatz {
+    #[default]
+    #[serde(rename = "utf-8")]
+    Utf8,
+    /// auch für ISO-8859-1
+    #[serde(rename = "windows-1252")]
+    Windows1252,
+    #[serde(rename = "utf-16")]
+    Utf16,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Datumsformat {
+    /// `31.12.2026`, auch `31.12.26`
+    #[default]
+    #[serde(rename = "TT.MM.JJJJ")]
+    Punkt,
+    #[serde(rename = "JJJJ-MM-TT")]
+    Iso,
+    #[serde(rename = "TT/MM/JJJJ")]
+    TagMonat,
+    #[serde(rename = "MM/TT/JJJJ")]
+    MonatTag,
+    #[serde(rename = "JJJJMMTT")]
+    Kompakt,
+}
+
+/// Dezimaltrennzeichen
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Dezimal {
+    /// `1.234,56`
+    #[default]
+    Komma,
+    /// `1,234.56`
+    Punkt,
+}
+
+/// Höchstlänge einer IBAN
+const IBAN_ZEICHEN: std::ops::RangeInclusive<usize> = 15..=34;
+
+/// IBAN ohne Leerzeichen in Großbuchstaben; `None`, wenn der Text nicht wie eine IBAN aussieht. Die Prüfziffer
+/// zählt hier nicht (siehe [`iban_gueltig`]).
+pub fn iban_normal(s: &str) -> Option<String> {
+    let t: String = s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_uppercase();
+    let b = t.as_bytes();
+    (IBAN_ZEICHEN.contains(&b.len())
+        && b[..2].iter().all(u8::is_ascii_uppercase)
+        && b[2..4].iter().all(u8::is_ascii_digit)
+        && b[4..].iter().all(u8::is_ascii_alphanumeric)
+        && (!t.starts_with("DE") || (b.len() == 22 && b[2..].iter().all(u8::is_ascii_digit))))
+    .then_some(t)
+}
+
+/// Prüfziffer nach ISO 7064 (mod 97)
+pub fn iban_gueltig(s: &str) -> bool {
+    let Some(t) = iban_normal(s) else { return false };
+    let rest = t[4..].bytes().chain(t[..4].bytes()).fold(0u32, |r, b| match b {
+        b'0'..=b'9' => (r * 10 + (b - b'0') as u32) % 97,
+        b => (r * 100 + (b - b'A') as u32 + 10) % 97,
+    });
+    rest == 1
 }
 
 /// `[belege]`: Zeitfenster für Zuordnungsvorschläge (Buchungsdatum relativ zum Belegdatum).
@@ -319,7 +462,67 @@ impl Konfig {
                 _ => {}
             }
         }
+        if let Some(i) = &k.import.iban
+            && !iban_gueltig(i)
+        {
+            return Err(t!("[import] iban: „{i}\" ist keine gültige IBAN", "[import] iban: “{i}” is not a valid IBAN"));
+        }
+        for f in &k.import.csv {
+            f.pruefen().map_err(|e| t!("[[import.csv]] „{}\": {e}", "[[import.csv]] “{}”: {e}", f.name))?;
+        }
         Ok(k)
+    }
+}
+
+impl CsvFormat {
+    /// Schlüssel und Werte, wie sie unter `[[import.csv]]` stehen
+    pub fn als_toml(&self) -> String {
+        toml::to_string(self).expect("CSV-Format serialisierbar")
+    }
+
+    /// Alle benutzten Spalten
+    pub fn spalten(&self) -> Vec<&str> {
+        let einzeln = [
+            &self.valuta, &self.betrag, &self.soll, &self.haben, &self.soll_haben, &self.saldo, &self.gegenpartei, &self.zahler,
+            &self.empfaenger, &self.vorgang, &self.referenz, &self.waehrung, &self.status, &self.konto,
+        ];
+        let mut v = vec![self.datum.as_str()];
+        v.extend(einzeln.into_iter().filter_map(|s| s.as_deref()));
+        v.extend(self.zweck.iter().map(String::as_str));
+        v
+    }
+
+    /// Vollständig und widerspruchsfrei?
+    pub fn pruefen(&self) -> Result<(), Text> {
+        if !matches!(self.trennzeichen.as_str(), ";" | "," | "|" | "\t") {
+            return Err(t!("Trennzeichen muss ; , | oder Tabulator sein", "the separator must be ; , | or a tab"));
+        }
+        if self.kopf.iter().filter(|k| !k.trim().is_empty()).count() < 2 {
+            return Err(t!("die Kopfzeile fehlt", "the header row is missing"));
+        }
+        if self.datum.is_empty() {
+            return Err(t!("die Spalte mit dem Buchungsdatum fehlt", "the column with the booking date is missing"));
+        }
+        match (&self.betrag, &self.soll, &self.haben) {
+            (Some(_), None, None) => {}
+            (None, Some(_), Some(_)) if self.soll_haben.is_none() => {}
+            _ => {
+                return Err(t!(
+                    "entweder eine Spalte mit dem Betrag oder je eine für Soll und Haben angeben",
+                    "choose either one column with the amount or one each for debit and credit"
+                ));
+            }
+        }
+        if self.gegenpartei.is_some() && (self.zahler.is_some() || self.empfaenger.is_some()) {
+            return Err(t!("entweder `gegenpartei` oder `zahler` und `empfaenger`", "use either `gegenpartei`, or `zahler` and `empfaenger`"));
+        }
+        let mut geld: Vec<&str> = [&self.betrag, &self.soll, &self.haben, &self.saldo].into_iter().filter_map(|s| s.as_deref()).collect();
+        geld.push(&self.datum);
+        geld.sort();
+        if geld.windows(2).any(|w| w[0] == w[1]) {
+            return Err(t!("dieselbe Spalte ist zweimal zugeordnet", "the same column is used twice"));
+        }
+        Ok(())
     }
 }
 
@@ -408,6 +611,18 @@ konto = "Expenses:Bankgebuehren"
         assert_eq!(k.belege, BelegeKonfig { tage_vorher: 10, tage_nachher: 30 });
         assert_eq!(k.konten.gesellschafter_verrechnung, "Liabilities:Gesellschafter:Verrechnung");
         assert!(k.fristen.ustva);
+    }
+
+    #[test]
+    fn import_iban_und_csv() {
+        assert!(iban_gueltig("DE02 1203 0000 0000 2020 51") && iban_gueltig("de02120300000000202051"));
+        assert!(!iban_gueltig("DE03120300000000202051") && !iban_gueltig("DE0212030000000020205") && !iban_gueltig("ÄÖ02"));
+        let k = Konfig::aus_text("[import]\niban = \"DE02 1203 0000 0000 2020 51\"\n\n[[import.csv]]\nname = \"B\"\nkopf = [\"Datum\", \"Betrag\"]\ntrennzeichen = \";\"\ndatumsformat = \"JJJJ-MM-TT\"\ndatum = \"Datum\"\nbetrag = \"Betrag\"").unwrap();
+        assert_eq!((k.import.csv[0].datumsformat, k.import.csv[0].dezimal), (Datumsformat::Iso, Dezimal::Komma));
+        assert!(Konfig::aus_text("[import]\niban = \"DE00\"").unwrap_err().contains("keine gültige IBAN"));
+        let e = Konfig::aus_text("[[import.csv]]\nname = \"B\"\nkopf = [\"Datum\", \"Soll\"]\ntrennzeichen = \";\"\ndatum = \"Datum\"\nsoll = \"Soll\"").unwrap_err();
+        assert!(e.contains("Soll und Haben"), "{e}");
+        assert!(Konfig::aus_text("[import]\nibann = \"x\"").is_err());
     }
 
     #[test]

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Import &amp; Regeln · Belegbar</title>
-<meta name="description" content="Kontoauszüge (PDF) importieren: Saldenprüfung, Ablage, Monatsdateien, Buchungsregeln und erneuter Import.">
+<meta name="description" content="Kontoauszüge (PDF, CAMT.053, MT940, CSV) importieren: Saldenprüfung, Ablage, Monatsdateien, Buchungsregeln und erneuter Import.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
@@ -27,26 +27,47 @@
 <main id="inhalt" tabindex="-1">
 <div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html" aria-current="page">Import &amp; Regeln</a></li><li><a href="../docs/belege.html">Belege</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git &amp; Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle &amp; REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
 <h1>Import &amp; Regeln</h1>
-<p class="lead">Kontoauszüge als PDF rein, geprüfte Buchungen mit Beleg raus.</p>
+<p class="lead">Kontoauszüge rein, geprüfte Buchungen mit Beleg raus.</p>
 
-<h2 id="bank">Unterstützte Bank</h2>
-<p>Derzeit gibt es einen Importer: <strong>FYRST</strong>-Kontoauszüge als PDF. Die Auszüge sind Text-PDFs; Belegbar liest sie mit <code>pdftotext -layout</code> aus poppler oder, wenn es fehlt und unter Windows, mit der eingebauten Textextraktion. Gescannte Auszüge (Bilder) funktionieren nicht. Andere Banken sind möglich, aber noch nicht umgesetzt.</p>
+<h2 id="bank">Unterstützte Formate</h2>
+<p><strong>FYRST</strong>-Kontoauszüge als PDF. Die Auszüge sind Text-PDFs; Belegbar liest sie mit <code>pdftotext -layout</code> aus poppler oder, wenn es fehlt und unter Windows, mit der eingebauten Textextraktion. Gescannte Auszüge (Bilder) funktionieren nicht.</p>
+<p>Andere Banken, experimentell:</p>
+<ul>
+<li><strong>CAMT.053</strong> (XML, auch mehrere Dateien in einem ZIP). Die beste Wahl, wenn Ihre Bank es anbietet. Zwischenberichte (CAMT.052) und Umsatzanzeigen (CAMT.054) werden abgelehnt, weil ihnen ein verlässlicher Schlusssaldo fehlt.</li>
+<li><strong>MT940</strong> (oft <code>.sta</code>).</li>
+<li><strong>CSV</strong>, nachdem Sie einmal die <a href="#csv">Spalten zugeordnet</a> haben.</li>
+</ul>
+<div class="note"><p><strong>Experimentell</strong> heißt: nach den Formatbeschreibungen gebaut und mit erfundenen Daten getestet, aber noch von niemandem mit echten Bankexporten erprobt. Vergleichen Sie das Ergebnis mit Ihrem Kontoauszug.</p></div>
+<p>Das Format erkennt Belegbar am Inhalt der Datei. Gebucht werden nur Euro-Konten.</p>
 
 <h2 id="ablauf">Was beim Import passiert</h2>
 <ol>
 <li>Jeder Auszug wird gelesen: Zeitraum, alter Saldo, Bewegungen, neuer Saldo. <strong>Alter Saldo + Bewegungen muss den neuen Saldo ergeben</strong> – sonst bricht der Import ab. Das Jahr einer Buchung kommt aus der Jahreszeile unter der Buchung; fehlt sie, aus dem Auszugszeitraum (auch über den Jahreswechsel). Liegt eine Buchung nicht zwischen 7&nbsp;Tagen vor Beginn und dem Ende des Zeitraums, bricht der Import mit einer Fehlermeldung ab.</li>
 <li>Jede Bewegung läuft durch die <a href="#regeln">Regeln</a>. Erkannte Bewegungen bekommen Flag <code>*</code>, unerkannte bleiben <a href="belege.html#klaeren">ungeklärt</a>: <code>!</code> und das Sammelkonto.</li>
-<li>Erst wenn <em>alle</em> angegebenen PDFs gültig sind, wird geschrieben: das PDF nach <code>belege/bank/&lt;jahr&gt;/</code>, die Buchungen nach <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;.beancount</code>, jeweils mit <code>beleg</code>, <code>bank</code>, <code>document</code> und <code>balance</code>.</li>
+<li>Erst wenn <em>alle</em> angegebenen Dateien gültig sind, wird geschrieben: die Originaldatei nach <code>belege/bank/&lt;jahr&gt;/</code>, die Buchungen nach <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;.beancount</code>, jeweils mit <code>beleg</code>, <code>bank</code>, <code>document</code> und <code>balance</code>.</li>
 <li>Bei aktivem Git entsteht genau ein Commit mit genau diesen Dateien, z.&nbsp;B. <code>Import Kontoauszug 2026-07 (3 Buchungen)</code>.</li>
 </ol>
 <pre><code>belegbar import ~/Downloads/Kontoauszug_2026-0*.pdf</code></pre>
-<p>In der Oberfläche geht dasselbe über die Seite <em>Import</em> (PDFs auswählen, „Importieren"), per MCP mit dem Werkzeug <code>importieren</code>.</p>
+<p>In der Oberfläche geht dasselbe über die Seite <em>Import</em> (Dateien auswählen, „Importieren"), per MCP mit dem Werkzeug <code>importieren</code>.</p>
 
 <h2 id="mehrere">Mehrere Auszüge in einem Monat</h2>
-<p>Der Dateiname richtet sich nach dem Monat des Auszugsendes. Welcher Auszug in einer Datei steht, erkennt Belegbar am Zeitraum in ihrer Kopfzeile (<code>; FYRST-Kontoauszug 01.03.2026–15.03.2026</code>). Kommt ein <em>weiterer</em> Auszug für denselben Monat hinzu, schreibt Belegbar ihn nach <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;-b.beancount</code> (dann <code>-c</code>, …) und legt sein PDF als <code>Kontoauszug_&lt;von&gt;_bis_&lt;bis&gt;_FYRST.pdf</code> ab, etwa <code>Kontoauszug_2026-03-16_bis_2026-03-31_FYRST.pdf</code>. Das <code>include "journal/*/[0-9]*.beancount"</code> in <code>main.beancount</code> erfasst auch diese Dateien. Überschneidet sich der Zeitraum mit einem schon importierten Auszug, bricht der Import ab – dieselben Buchungen stünden sonst doppelt im Journal.</p>
+<p>Der Dateiname richtet sich nach dem Monat des Auszugsendes. Welcher Auszug in einer Datei steht, erkennt Belegbar am Zeitraum in ihrer Kopfzeile (<code>; FYRST-Kontoauszug 01.03.2026–15.03.2026</code>). Kommt ein <em>weiterer</em> Auszug für denselben Monat hinzu, schreibt Belegbar ihn nach <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;-b.beancount</code> (dann <code>-c</code>, …) und legt sein PDF als <code>Kontoauszug_&lt;von&gt;_bis_&lt;bis&gt;_FYRST.pdf</code> ab, etwa <code>Kontoauszug_2026-03-16_bis_2026-03-31_FYRST.pdf</code>. Das <code>include "journal/*/[0-9]*.beancount"</code> in <code>main.beancount</code> erfasst auch diese Dateien. Überschneidet sich der Zeitraum eines PDFs mit einem schon importierten PDF, bricht der Import ab – dieselben Buchungen stünden sonst doppelt im Journal.</p>
+
+<h2 id="andere">Überschneidungen bei CAMT.053, MT940 und CSV</h2>
+<p>Diese Exporte haben beliebige Zeiträume und dürfen sich überschneiden. Belegbar bucht nur, was noch fehlt; jeder Monat bekommt seine eigene Datei.</p>
+<ul>
+<li>Ein Kontoauszug nennt <em>alle</em> Umsätze eines Tages. Deshalb <strong>zählt</strong> Belegbar je Tag und Betrag: Nennt die Datei am 10.&nbsp;März zwei Zahlungen über 3,00&nbsp;€ und das Journal eine, ist genau eine neu. Zwei gleiche Zahlungen an einem Tag bleiben beide erhalten. Der Text zählt dabei nicht, denn PDF, CAMT, MT940 und CSV schreiben ihn verschieden.</li>
+<li>Steht im Journal innerhalb des Zeitraums ein Umsatz, den die Datei nicht kennt, bricht der Import ab, ohne etwas zu schreiben – etwa bei abweichenden Buchungstagen. Exportieren Sie dann nur die Tage nach dem letzten Import.</li>
+<li>Haben Sie mitten am Tag exportiert und es kommen noch Umsätze hinzu, ergänzt sie der nächste Export. Die frühere Saldenprüfung rückt auf den Beginn dieses Tages.</li>
+<li>Passt der Anfangssaldo nicht zum Journal, erscheint ein Hinweis: Vermutlich fehlt davor ein Auszug.</li>
+</ul>
+
+<h2 id="csv">CSV: einmal die Spalten zuordnen</h2>
+<p>Jede Bank schreibt CSV anders. Auf der Seite <em>Import</em> schlägt Belegbar vor, welche Spalte was bedeutet, und zeigt, wie es die Umsätze liest. Korrigieren Sie bei Bedarf; die Zuordnung steht danach in <a href="konfiguration.html#import"><code>belegbar.toml</code></a>, und die nächste Datei mit derselben Kopfzeile wird erkannt. Auf der Kommandozeile: <code>belegbar import --vorschau umsaetze.csv</code>, dann <code>--csv-merken</code>.</p>
+<p>Nennt die Datei keinen Kontostand, geben Sie den <strong>Schlusssaldo</strong> aus dem Online-Banking ein (<code>--schlusssaldo 1234,56</code>). Oder Sie importieren ausdrücklich ohne (<code>--ohne-saldo</code>): Dann prüft nichts, ob Umsätze fehlen; Übersicht und <code>belegbar pruefen</code> weisen darauf hin, bis ein Auszug mit Saldo folgt.</p>
 
 <h2 id="erneut">Erneut importieren</h2>
-<p>Ist derselbe Auszug (gleicher Zeitraum) schon importiert, wird er übersprungen. Mit <code>--force</code> werden seine Datei und sein PDF neu geschrieben – etwa nachdem Sie eine Regel ergänzt haben. Dabei gehen Änderungen von Hand <em>in dieser Datei</em> verloren. Belege und Antworten auf „Wofür war das?" bleiben: Sie stehen zusätzlich in <code>belege.beancount</code> und <a href="journalformat.html#klaerungen"><code>klaerungen.toml</code></a>. Hat die Datei nicht committete Änderungen, bricht Belegbar vorher ab; committen oder verwerfen Sie sie zuerst.</p>
+<p>Ist derselbe Auszug schon importiert (PDF: gleicher Zeitraum; andere Formate: alle Umsätze schon gebucht), wird er übersprungen. Mit <code>--force</code> werden seine Datei und sein PDF neu geschrieben – etwa nachdem Sie eine Regel ergänzt haben. Bei CAMT.053, MT940 und CSV geht das nur mit genau derselben Datei, z.&nbsp;B. der in <code>belege/bank/</code>. Dabei gehen Änderungen von Hand <em>in dieser Datei</em> verloren. Belege und Antworten auf „Wofür war das?" bleiben: Sie stehen zusätzlich in <code>belege.beancount</code> und <a href="journalformat.html#klaerungen"><code>klaerungen.toml</code></a>. Hat die Datei nicht committete Änderungen, bricht Belegbar vorher ab; committen oder verwerfen Sie sie zuerst.</p>
 <div class="note"><p>Handbuchungen gehören deshalb nach <code>journal/&lt;jahr&gt;/manuell.beancount</code>, nicht in die Monatsdateien.</p></div>
 
 <h2 id="regeln">Regeln schreiben</h2>

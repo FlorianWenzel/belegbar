@@ -5,10 +5,12 @@ use chrono::{Datelike, NaiveDate};
 use belegbar_core::git::{Commit, CommitInfo, Git, GitFehler, GitStatus, SyncErgebnis};
 use belegbar_core::belege as ablage;
 use belegbar_core::fristen::{self, Frist};
-use belegbar_core::sprache::{Eur, anzahl};
-use belegbar_core::{Flag, Konfig, Konten, Ledger, Meta, Text, geld, klaerung, t, ustva};
+use belegbar_core::sprache::{Eur, Tag, anzahl};
+use belegbar_core::{Direktive, Flag, Konfig, Konten, Ledger, Meta, Text, geld, klaerung, t, ustva};
 use crate::{belege, klaeren};
-use belegbar_import::{Importiert, Vorhaben};
+use belegbar_core::konfig::{CsvFormat, DATEINAME};
+use belegbar_import::bankdatei::{self, Art, Format};
+use belegbar_import::{Importiert, Optionen, Vorhaben, csv};
 use rust_decimal::Decimal;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -117,9 +119,27 @@ pub struct Status {
     pub fristen: Vec<Frist>,
 }
 
-/// Warnungen zum Journal: abgeschlossene Quartale, deren Steuerkonten wieder einen Rest haben.
+/// Ohne Kontostand importierte Zeiträume, die auch keine spätere Saldenprüfung abdeckt
+fn ungeprueft(l: &Ledger) -> impl Iterator<Item = Text> {
+    l.direktiven.iter().filter_map(|d| match d {
+        Direktive::Dokument { datum, konto, meta, quelle, .. } if meta.get("saldo").is_some_and(|s| s == "ungeprueft") => {
+            let spaeter = l.direktiven.iter().any(|s| matches!(s, Direktive::Saldo { datum: d, konto: k, .. } if d > datum && k == konto));
+            let datei = quelle.datei.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            (!spaeter).then(|| {
+                t!(
+                    "Die Umsätze in {datei} (bis {}) sind ohne Kontostand importiert und nicht gegen einen Saldo geprüft. Der nächste Auszug mit Saldo holt das nach.",
+                    "The transactions in {datei} (until {}) were imported without a balance and are not checked against one. The next statement with a balance will do that.",
+                    Tag(*datum)
+                )
+            })
+        }
+        _ => None,
+    })
+}
+
+/// Warnungen zum Journal: Umsätze ohne Saldenprüfung und abgeschlossene Quartale, deren Steuerkonten wieder einen Rest haben.
 pub fn warnungen(l: &Ledger, k: &Konfig) -> Vec<Text> {
-    ustva::offene_nachtraege(l, k)
+    let nachtraege = ustva::offene_nachtraege(l, k)
         .into_iter()
         .map(|(q, n)| {
             t!(
@@ -129,8 +149,8 @@ pub fn warnungen(l: &Ledger, k: &Konfig) -> Vec<Text> {
                  post the correction on the VAT return page or with `belegbar ustva {q} --buchen`",
                 Eur(n)
             )
-        })
-        .collect()
+        });
+    ungeprueft(l).chain(nachtraege).collect()
 }
 
 #[derive(Debug, Serialize)]
@@ -422,42 +442,278 @@ pub struct ImportErgebnis {
     pub versioniert: Versioniert,
 }
 
-/// Importiert Kontoauszüge. Alle PDFs werden zuerst gelesen und geprüft (Saldenabgleich);
+/// Importiert Kontoauszüge (PDF, CAMT.053, MT940, CSV mit gespeicherter Zuordnung) ohne weitere Angaben, siehe [`importieren_mit`].
+pub fn importieren(root: &Path, dateien: &[(PathBuf, String)], force: bool, commit: bool) -> Ergebnis<ImportErgebnis> {
+    importieren_mit(root, dateien, &Optionen { force, ..Default::default() }, commit)
+}
+
+/// Importiert Kontoauszüge. Alle Dateien werden zuerst gelesen und geprüft (Saldenabgleich);
 /// erst wenn alle in Ordnung sind und keine der Zieldateien nicht committete Änderungen hat,
 /// wird geschrieben – und bei aktivem git (und `commit`) genau ein Commit mit genau diesen
-/// Dateien angelegt. `namen` dient nur den Fehlermeldungen.
-pub fn importieren(root: &Path, pdfs: &[(PathBuf, String)], force: bool, commit: bool) -> Ergebnis<ImportErgebnis> {
-    if pdfs.is_empty() {
-        return Err(DienstFehler::ungueltig(t!("kein PDF angegeben", "no PDF given")));
+/// Dateien angelegt. Der Name neben dem Pfad dient nur den Fehlermeldungen. Eine Zuordnung in `o.csv` kommt im selben
+/// Commit nach `belegbar.toml`.
+pub fn importieren_mit(root: &Path, quellen: &[(PathBuf, String)], o: &Optionen, commit: bool) -> Ergebnis<ImportErgebnis> {
+    if quellen.is_empty() {
+        return Err(DienstFehler::ungueltig(t!("keine Datei angegeben", "no file given")));
+    }
+    if quellen.len() > 1 && (o.csv.is_some() || o.schlusssaldo.is_some() || o.auszug_pdf.is_some()) {
+        return Err(DienstFehler::ungueltig(t!(
+            "Zuordnung, Schlusssaldo und zusätzliches PDF gelten nur für eine einzelne Datei",
+            "column mapping, closing balance and an extra PDF only work with a single file"
+        )));
     }
     let k = konfig(root)?;
     belegbar_import::regeln::Regelwerk::neu(&k).map_err(|e| DienstFehler::intern(Text::beide(|| format!("belegbar.toml: {e}"))))?;
     let mut plaene: Vec<Vorhaben> = Vec::new();
-    for (pfad, name) in pdfs {
-        // derselbe Auszug mehrfach im selben Import: nur der erste zählt (planen_mit überspringt)
-        let v = belegbar_import::planen_mit(root, pfad, force, &k, &plaene)
-            .map_err(|e| DienstFehler::ungueltig(ohne_tmp(pfad, name, &e)))?;
-        plaene.push(v);
+    let mut aus: Vec<usize> = Vec::new();
+    for (i, (pfad, name)) in quellen.iter().enumerate() {
+        // dieselbe Datei mehrfach im selben Import: nur die erste zählt
+        let v = belegbar_import::planen_datei(root, pfad, o, &k, &plaene).map_err(|e| DienstFehler::ungueltig(ohne_tmp(pfad, name, &e)))?;
+        aus.extend(v.iter().map(|_| i));
+        plaene.extend(v);
     }
-    let dateien: Vec<String> = plaene.iter().flat_map(Vorhaben::dateien).collect();
+    let toml = match &o.csv {
+        Some(f) if !k.import.csv.contains(f) => Some(csv_merken(root, f)?),
+        _ => None,
+    };
+    let mut dateien: Vec<String> = Vec::new();
+    for d in plaene.iter().flat_map(Vorhaben::dateien).chain(toml.iter().map(|_| DATEINAME.to_string())) {
+        if !dateien.contains(&d) {
+            dateien.push(d);
+        }
+    }
     let git = git_zum_schreiben(root, &k, commit)?;
     if let Some(g) = &git {
         g.vor_schreiben_pruefen(&dateien)?;
     }
     let sicherung = Sicherung::anlegen(root, &dateien)?;
     let mut importiert = Vec::new();
-    for (v, (pfad, name)) in plaene.iter().zip(pdfs) {
+    for (v, i) in plaene.iter().zip(&aus) {
         match v.ausfuehren(root) {
-            Ok(i) => importiert.push(i),
+            Ok(e) => importiert.push(e),
             Err(e) => {
                 sicherung.wiederherstellen();
-                return Err(DienstFehler::intern(ohne_tmp(pfad, name, &e)));
+                return Err(DienstFehler::intern(ohne_tmp(&quellen[*i].0, &quellen[*i].1, &e)));
             }
         }
     }
-    let (betreff, text) = import_nachricht(&plaene, &importiert);
+    if let Some(t) = &toml
+        && let Err(e) = std::fs::write(root.join(DATEINAME), t)
+    {
+        sicherung.wiederherstellen();
+        return Err(DienstFehler::intern(Text::roh(format!("{DATEINAME}: {e}"))));
+    }
+    let (mut betreff, mut text) = import_nachricht(&plaene, &importiert);
+    if let (Some(f), true) = (&o.csv, toml.is_some()) {
+        let zeile = format!("CSV-Format „{}\" in {DATEINAME} gespeichert", f.name);
+        if betreff.is_empty() {
+            betreff = zeile;
+        } else {
+            text = format!("{text}\n- {zeile}").trim().to_string();
+        }
+    }
     let versioniert = festhalten(git.as_ref(), &dateien, &betreff, &text, &sicherung)?;
     Ok(ImportErgebnis { importiert, versioniert })
+}
+
+/// `belegbar.toml` mit der Zuordnung `f`; eine ältere mit derselben Kopfzeile wird ersetzt, alles andere (auch
+/// Kommentare) bleibt.
+fn csv_merken(root: &Path, f: &CsvFormat) -> Ergebnis<String> {
+    use toml_edit::{ArrayOfTables, DocumentMut, Item, Table};
+    let kaputt = |e: Text| DienstFehler::konflikt(Text::beide(|| format!("{DATEINAME}: {e}")));
+    let alt = match std::fs::read_to_string(root.join(DATEINAME)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(DienstFehler::intern(Text::roh(format!("{DATEINAME}: {e}")))),
+    };
+    let mut doc: DocumentMut = alt.parse().map_err(|e: toml_edit::TomlError| kaputt(Text::roh(e)))?;
+    let neu: DocumentMut = f.als_toml().parse().map_err(|e: toml_edit::TomlError| kaputt(Text::roh(e)))?;
+    let mut neu: Table = neu.as_table().clone();
+    neu.set_position(None);
+    let ende = doc.trailing().as_str().unwrap_or_default().to_string();
+    let anders = || kaputt(t!("`import.csv` steht nicht als [[import.csv]] in der Datei", "`import.csv` is not written as [[import.csv]] in the file"));
+    let import = doc.entry("import").or_insert_with(|| {
+        let mut t = Table::new();
+        t.set_implicit(true);
+        Item::Table(t)
+    });
+    let liste = import
+        .as_table_mut()
+        .ok_or_else(anders)?
+        .entry("csv")
+        .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()))
+        .as_array_of_tables_mut()
+        .ok_or_else(anders)?;
+    let kopf = |t: &Table| t.get("kopf").and_then(Item::as_array).map(|a| a.iter().filter_map(|w| w.as_str().map(str::to_string)).collect::<Vec<_>>());
+    match (0..liste.len()).find(|i| liste.get(*i).and_then(kopf).as_ref() == Some(&f.kopf)) {
+        Some(i) => {
+            let t = liste.get_mut(i).expect("gerade gefunden");
+            let weg: Vec<String> = t.iter().map(|(k, _)| k.to_string()).filter(|k| !neu.contains_key(k)).collect();
+            for k in weg {
+                t.remove(&k);
+            }
+            for (k, v) in neu.iter() {
+                match (t.get_mut(k).and_then(Item::as_value_mut), v.as_value()) {
+                    // Kommentare hinter dem Wert behalten
+                    (Some(a), Some(v)) => {
+                        let mut v = v.clone();
+                        *v.decor_mut() = a.decor().clone();
+                        *a = v;
+                    }
+                    _ => {
+                        t.insert(k, v.clone());
+                    }
+                }
+            }
+        }
+        None => {
+            // Kommentare am Dateiende bleiben über dem neuen Eintrag
+            neu.decor_mut().set_prefix(if alt.trim().is_empty() { String::new() } else { format!("{ende}\n") });
+            liste.push(neu);
+            doc.set_trailing("");
+        }
+    }
+    let text = doc.to_string();
+    Konfig::aus_text(&text).map_err(kaputt)?;
+    Ok(text)
+}
+
+// ---------------------------------------------------------------- Vorschau
+
+/// Was ein Import täte, ohne etwas zu schreiben. `fehler` sagt, was noch fehlt oder nicht passt.
+#[derive(Debug, Serialize)]
+pub struct ImportVorschau {
+    pub format: Format,
+    pub experimentell: bool,
+    /// nur bei CSV
+    pub csv: Option<CsvVorschau>,
+    /// die Datei nennt keinen Kontostand: Schlusssaldo angeben oder ausdrücklich ohne
+    pub saldo_fehlt: bool,
+    pub konto: Option<String>,
+    pub von: Option<NaiveDate>,
+    pub bis: Option<NaiveDate>,
+    pub anzahl: usize,
+    #[serde(serialize_with = "geld")]
+    pub eingaenge: Decimal,
+    #[serde(serialize_with = "geld")]
+    pub ausgaenge: Decimal,
+    pub alter_saldo: Option<String>,
+    pub neuer_saldo: Option<String>,
+    /// die ersten Umsätze
+    pub umsaetze: Vec<UmsatzDto>,
+    /// davon schon im Journal
+    pub doppelt: usize,
+    pub fehler: Option<Text>,
+    pub hinweise: Vec<Text>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CsvVorschau {
+    #[serde(flatten)]
+    pub vorschlag: csv::Vorschlag,
+    /// Zuordnung ist schon gespeichert
+    pub bekannt: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UmsatzDto {
+    pub datum: NaiveDate,
+    #[serde(serialize_with = "geld")]
+    pub betrag: Decimal,
+    pub gegenpartei: String,
+    pub text: String,
+}
+
+/// Umsätze in der Vorschau
+const VORSCHAU_UMSAETZE: usize = 8;
+
+/// Liest eine Datei und zeigt, was der Import täte. Bei CSV gilt `o.csv`, sonst die gespeicherte Zuordnung, sonst ein
+/// Vorschlag nach `l`.
+pub fn import_vorschau(root: &Path, (pfad, name): (&Path, &str), l: &csv::Leseart, o: &Optionen) -> Ergebnis<ImportVorschau> {
+    let k = konfig(root)?;
+    let ungueltig = |e: anyhow::Error| DienstFehler::ungueltig(ohne_tmp(pfad, name, &e));
+    let daten = std::fs::read(pfad).map_err(|e| DienstFehler::ungueltig(Text::roh(format!("{name}: {e}"))))?;
+    let art = bankdatei::erkennen(&daten).map_err(ungueltig)?;
+    let mut v = ImportVorschau {
+        format: match art {
+            Art::Pdf => Format::Pdf,
+            Art::Zip | Art::Xml => Format::Camt,
+            Art::Mt940 => Format::Mt940,
+            Art::Text => Format::Csv,
+        },
+        experimentell: art != Art::Pdf,
+        csv: None,
+        saldo_fehlt: false,
+        konto: None,
+        von: None,
+        bis: None,
+        anzahl: 0,
+        eingaenge: Decimal::ZERO,
+        ausgaenge: Decimal::ZERO,
+        alter_saldo: None,
+        neuer_saldo: None,
+        umsaetze: vec![],
+        doppelt: 0,
+        fehler: None,
+        hinweise: vec![],
+    };
+    let mut o = o.clone();
+    if art == Art::Text {
+        let geraten = l.trennzeichen.is_some() || l.zeichensatz.is_some() || l.kopfzeile.is_some();
+        let bekannt = if o.csv.is_none() && !geraten { csv::bekannt(&daten, &k.import.csv).cloned() } else { None };
+        let (vorschlag, bekannt) = match o.csv.as_ref().or(bekannt.as_ref()) {
+            Some(f) => (csv::beschreiben(&daten, f), bekannt.is_some()),
+            None => (csv::vorschlagen(&daten, l), false),
+        };
+        let vorschlag = vorschlag.map_err(ungueltig)?;
+        o.csv = Some(vorschlag.format.clone());
+        if vorschlag.datum_mehrdeutig {
+            v.fehler = Some(t!(
+                "Aus den Daten geht nicht hervor, ob zuerst der Tag oder der Monat steht. Bitte das Datumsformat wählen.",
+                "The dates don’t show whether the day or the month comes first. Please choose the date format."
+            ));
+        }
+        v.csv = Some(CsvVorschau { vorschlag, bekannt });
+    }
+    if art == Art::Pdf {
+        return Ok(v);
+    }
+    let fehler = |e: anyhow::Error| Text::beide(|| format!("{e:#}").replace(&pfad.display().to_string(), name));
+    let ohne = Optionen { ohne_saldo: true, schlusssaldo: None, ..o.clone() };
+    let a = match belegbar_import::umsaetze_lesen(&daten, art, &ohne, &k) {
+        Ok(a) => a,
+        Err(e) => {
+            v.fehler.get_or_insert(fehler(e));
+            return Ok(v);
+        }
+    };
+    v.saldo_fehlt = a.salden.is_none();
+    (v.konto, v.von, v.bis, v.anzahl) = (a.konto.clone(), Some(a.von), Some(a.bis), a.umsaetze.len());
+    for u in &a.umsaetze {
+        let b = u.b.betrag;
+        if b > Decimal::ZERO { v.eingaenge += b } else { v.ausgaenge += b }
+    }
+    v.umsaetze = a
+        .umsaetze
+        .iter()
+        .take(VORSCHAU_UMSAETZE)
+        .map(|u| UmsatzDto { datum: u.b.datum, betrag: u.b.betrag, gegenpartei: u.b.gegenpartei().to_string(), text: u.b.zeilen.iter().skip(1).cloned().collect::<Vec<_>>().join(" ") })
+        .collect();
+    let salden = a.salden.map(|s| (s.alt, s.neu)).or_else(|| o.schlusssaldo.map(|n| (n - a.summe(), n)));
+    v.alter_saldo = salden.map(|s| belegbar_core::geld_text(s.0));
+    v.neuer_saldo = salden.map(|s| belegbar_core::geld_text(s.1));
+    let o = if o.schlusssaldo.is_some() { o } else { ohne };
+    match belegbar_import::planen_datei(root, pfad, &o, &k, &[]) {
+        Ok(p) => {
+            v.doppelt = p.iter().map(Vorhaben::doppelt).sum();
+            v.hinweise = p.iter().flat_map(|p| p.hinweise().to_vec()).collect();
+        }
+        Err(e) => {
+            v.hinweise = a.hinweise;
+            v.fehler.get_or_insert(fehler(e));
+        }
+    }
+    Ok(v)
 }
 
 fn buchungen_text(n: usize) -> String {
@@ -470,13 +726,19 @@ fn import_nachricht(plaene: &[Vorhaben], importiert: &[Importiert]) -> (String, 
     let summe = buchungen_text(neu.iter().map(|i| i.buchungen).sum());
     let mut monate: Vec<&str> = neu.iter().map(|i| i.monat.as_str()).collect();
     monate.sort();
+    // eine Datei kann mehrere Monate ergeben
+    let mut quellen: Vec<&str> = neu.iter().map(|i| i.beleg.as_str()).collect();
+    quellen.sort();
+    quellen.dedup();
     let betreff = match monate.as_slice() {
         [] => {
             let belege: Vec<&str> = plaene.iter().filter(|p| p.beleg_kopieren).map(|p| p.monat.as_str()).collect();
-            format!("Kontoauszug abgelegt ({})", belege.join(", "))
+            if belege.is_empty() { String::new() } else { format!("Kontoauszug abgelegt ({})", belege.join(", ")) }
         }
         [m] => format!("Import Kontoauszug {m} ({summe})"),
-        [erster, .., letzter] => format!("Import {} Kontoauszüge {erster} bis {letzter} ({summe})", monate.len()),
+        [erster, .., letzter] if quellen.len() == 1 && erster != letzter => format!("Import Kontoauszug {erster} bis {letzter} ({summe})"),
+        [m, ..] if quellen.len() == 1 => format!("Import Kontoauszug {m} ({summe})"),
+        [erster, .., letzter] => format!("Import {} Kontoauszüge {erster} bis {letzter} ({summe})", quellen.len()),
     };
     let text = neu
         .iter()

@@ -220,7 +220,7 @@ async fn mcp_tools_list() {
     let tools = v["result"]["tools"].as_array().unwrap();
     let namen: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(namen, [
-        "status", "buchungen", "salden", "ustva", "ustva_buchen", "importieren", "belege_offen", "beleg_hinzufuegen", "beleg_zuordnen",
+        "status", "buchungen", "salden", "ustva", "ustva_buchen", "importieren", "import_vorschau", "belege_offen", "beleg_hinzufuegen", "beleg_zuordnen",
         "buchung_klaeren", "auslage_buchen", "git_status", "verlauf", "sync"
     ]);
     for t in tools {

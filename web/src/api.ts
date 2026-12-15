@@ -146,14 +146,95 @@ export interface UStVA {
 export interface ImportErgebnis {
   /** journal file, e.g. "journal/2026/2026-07.beancount" (a second statement of a month: "…-b.beancount") */
   datei: string
-  /** stored PDF */
+  /** stored original file */
   beleg: string
   /** month of the statement, e.g. "2026-07" */
   monat: string
   buchungen: number
   offen: number
-  /** month file existed and was not overwritten */
+  /** month file existed and was not overwritten (or everything was booked already) */
   uebersprungen: boolean
+  format: ImportFormat
+  /** transactions of the file that were already in the journal */
+  doppelt: number
+  /** imported without a balance: not checked against one */
+  ohne_saldo: boolean
+  hinweise: string[]
+}
+
+export type ImportFormat = 'pdf' | 'camt' | 'mt940' | 'csv'
+
+/** How to read the CSV file of a bank; `[[import.csv]]` in belegbar.toml. Columns are named as in the header row. */
+export interface CsvFormat {
+  name: string
+  kopf: string[]
+  trennzeichen: string
+  zeichensatz: 'utf-8' | 'windows-1252' | 'utf-16'
+  datumsformat: 'TT.MM.JJJJ' | 'JJJJ-MM-TT' | 'TT/MM/JJJJ' | 'MM/TT/JJJJ' | 'JJJJMMTT'
+  dezimal: 'komma' | 'punkt'
+  datum: string
+  valuta?: string
+  betrag?: string
+  soll?: string
+  haben?: string
+  soll_haben?: string
+  saldo?: string
+  gegenpartei?: string
+  zahler?: string
+  empfaenger?: string
+  zweck?: string[]
+  vorgang?: string
+  referenz?: string
+  waehrung?: string
+  status?: string
+  konto?: string
+}
+
+/** Overrides for guessing the layout of a CSV file */
+export interface CsvLeseart {
+  trennzeichen?: string
+  zeichensatz?: CsvFormat['zeichensatz']
+  /** line number of the header row */
+  kopfzeile?: number
+}
+
+/** What an import would do; nothing is written */
+export interface ImportVorschau {
+  format: ImportFormat
+  experimentell: boolean
+  csv: {
+    format: CsvFormat
+    kopfzeile: number
+    spalten: string[]
+    /** lines above the header row */
+    vorspann: string[]
+    beispiel: string[][]
+    datum_mehrdeutig: boolean
+    /** mapping is already saved */
+    bekannt: boolean
+  } | null
+  saldo_fehlt: boolean
+  konto: string | null
+  von: Datum | null
+  bis: Datum | null
+  anzahl: number
+  eingaenge: Dezimal
+  ausgaenge: Dezimal
+  alter_saldo: Dezimal | null
+  neuer_saldo: Dezimal | null
+  umsaetze: { datum: Datum; betrag: Dezimal; gegenpartei: string; text: string }[]
+  doppelt: number
+  fehler: string | null
+  hinweise: string[]
+}
+
+export interface ImportAngaben {
+  force?: boolean
+  zuordnung?: CsvFormat
+  lesen?: CsvLeseart
+  schlusssaldo?: Dezimal
+  ohne_saldo?: boolean
+  auszug_pdf?: File
 }
 
 /** The git commit a write operation created (null: git inactive or nothing to commit) */
@@ -485,12 +566,11 @@ export const api = {
   ustvaBuchen: (jahr: number, quartal: number) =>
     request<UStVAGebucht>(`/api/ustva/${jahr}/${quartal}/buchen`, { method: 'POST' }),
 
-  import: (dateien: File[], force = false) => {
-    const fd = new FormData()
-    for (const f of dateien) fd.append('pdf', f, f.name)
-    if (force) fd.append('force', 'true')
-    return request<ImportAntwort>('/api/import', { method: 'POST', body: fd })
-  },
+  import: (dateien: File[], a: ImportAngaben = {}) =>
+    request<ImportAntwort>('/api/import', { method: 'POST', body: importFormular(dateien, a) }),
+
+  importVorschau: (datei: File, a: ImportAngaben = {}) =>
+    request<ImportVorschau>('/api/import/vorschau', { method: 'POST', body: importFormular([datei], a) }),
 
   belege: () => request<BelegeUebersicht>('/api/belege'),
 
@@ -535,6 +615,16 @@ export const api = {
   sync: () => request<SyncErgebnis>('/api/git/sync', { method: 'POST' }),
 
   verlauf: (n = 20) => request<CommitInfo[]>(`/api/verlauf?n=${n}`),
+}
+
+function importFormular(dateien: File[], a: ImportAngaben): FormData {
+  const fd = new FormData()
+  for (const f of dateien) fd.append('datei', f, f.name)
+  for (const [k, v] of Object.entries(a)) {
+    if (v instanceof File) fd.append(k, v, v.name)
+    else if (v !== undefined && v !== false && v !== '') fd.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v))
+  }
+  return fd
 }
 
 const json = (body: unknown): RequestInit => ({

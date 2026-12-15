@@ -27,6 +27,7 @@ use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use belegbar_core::sprache::mit_programmen_in;
 use belegbar_core::{Text, t};
+use belegbar_import::{Optionen, csv};
 use chrono::NaiveDate;
 use dienste::{DienstFehler, Filter};
 use sprache::{antwort, fehler};
@@ -244,6 +245,7 @@ pub fn router_mit_web(zustand: Zustand, web: Web) -> Router {
         .route("/api/git/sync", post(git_sync))
         .route("/api/verlauf", get(verlauf))
         .route("/api/import", post(import).layer(DefaultBodyLimit::max(64 * 1024 * 1024)))
+        .route("/api/import/vorschau", post(import_vorschau).layer(DefaultBodyLimit::max(64 * 1024 * 1024)))
         .route("/api/belege", get(belege_liste).post(beleg_hinzufuegen).layer(DefaultBodyLimit::max(128 * 1024 * 1024)))
         .route("/api/belege/zuordnen", post(beleg_zuordnen))
         .route("/api/belege/loesen", post(beleg_loesen))
@@ -441,53 +443,81 @@ async fn ustva_buchen(State(z): Z, p: JahrQuartal) -> Response {
     }
 }
 
-/// `multipart/form-data`: ein oder mehrere Felder `pdf` (Dateien), optional `force=true`.
-async fn import(State(z): Z, mut mp: Multipart) -> Response {
-    let mut dateien: Vec<(tempfile::NamedTempFile, String)> = Vec::new();
-    let mut force = false;
-    loop {
-        let feld = match mp.next_field().await {
-            Ok(Some(f)) => f,
-            Ok(None) => break,
-            Err(e) => return fehler(StatusCode::BAD_REQUEST, t!("Upload fehlerhaft: {e}", "the upload failed: {e}")),
-        };
-        match feld.name() {
-            Some("pdf") => {
+/// Formular zum Import
+#[derive(Default)]
+struct ImportFormular {
+    dateien: Vec<(tempfile::NamedTempFile, String)>,
+    optionen: Optionen,
+    lesen: csv::Leseart,
+}
+
+async fn import_formular(mut mp: Multipart) -> Result<ImportFormular, Response> {
+    let schlecht = |m: Text| fehler(StatusCode::BAD_REQUEST, m);
+    let intern = |e: std::io::Error| fehler(StatusCode::INTERNAL_SERVER_ERROR, t!("Temporärdatei: {e}", "temporary file: {e}"));
+    let mut f = ImportFormular::default();
+    while let Some(feld) = mp.next_field().await.map_err(|e| schlecht(t!("Upload fehlerhaft: {e}", "the upload failed: {e}")))? {
+        let an = |w: &str| matches!(w.trim(), "true" | "1" | "on");
+        match feld.name().unwrap_or_default().to_string().as_str() {
+            // „pdf" heißt das Feld seit der ersten Fassung; es nimmt jedes Format
+            art @ ("pdf" | "datei" | "auszug_pdf") => {
                 let name = feld.file_name().unwrap_or("upload.pdf").to_string();
-                let daten = match feld.bytes().await {
-                    Ok(d) => d,
-                    Err(e) => return fehler(StatusCode::BAD_REQUEST, t!("{name}: Upload fehlerhaft: {e}", "{name}: the upload failed: {e}")),
-                };
-                let tmp = tempfile::Builder::new().prefix("belegbar-upload-").suffix(".pdf").tempfile();
-                let mut tmp = match tmp {
-                    Ok(t) => t,
-                    Err(e) => return fehler(StatusCode::INTERNAL_SERVER_ERROR, t!("Temporärdatei: {e}", "temporary file: {e}")),
-                };
-                if let Err(e) = tmp.write_all(&daten).and_then(|_| tmp.flush()) {
-                    return fehler(StatusCode::INTERNAL_SERVER_ERROR, t!("Temporärdatei: {e}", "temporary file: {e}"));
+                let daten = feld.bytes().await.map_err(|e| schlecht(t!("{name}: Upload fehlerhaft: {e}", "{name}: the upload failed: {e}")))?;
+                if art == "auszug_pdf" {
+                    f.optionen.auszug_pdf = Some(daten.to_vec());
+                    continue;
                 }
-                dateien.push((tmp, name));
+                let mut tmp = tempfile::Builder::new().prefix("belegbar-upload-").suffix(".datei").tempfile().map_err(intern)?;
+                tmp.write_all(&daten).and_then(|_| tmp.flush()).map_err(intern)?;
+                f.dateien.push((tmp, name));
             }
-            Some("force") => {
+            name => {
                 let wert = feld.text().await.unwrap_or_default();
-                force = matches!(wert.trim(), "true" | "1" | "on");
+                let json = |e: serde_json::Error| schlecht(t!("ungültige Angaben: {e}", "invalid values: {e}"));
+                match name {
+                    "force" => f.optionen.force = an(&wert),
+                    "ohne_saldo" => f.optionen.ohne_saldo = an(&wert),
+                    "schlusssaldo" if !wert.trim().is_empty() => f.optionen.schlusssaldo = Some(csv::eingabe(&wert).map_err(schlecht)?),
+                    "zuordnung" if !wert.trim().is_empty() => f.optionen.csv = Some(serde_json::from_str(&wert).map_err(json)?),
+                    "lesen" if !wert.trim().is_empty() => f.lesen = serde_json::from_str(&wert).map_err(json)?,
+                    _ => {}
+                }
             }
-            _ => {}
         }
     }
-    let r = blockierend(move || {
-        let pdfs: Vec<(PathBuf, String)> = dateien.iter().map(|(t, n)| (t.path().to_path_buf(), n.clone())).collect();
-        let _sperre = z.sperre();
-        let r = dienste::importieren(&z.root, &pdfs, force, z.commit);
-        drop(dateien);
-        r
-    })
-    .await;
-    match r {
-        Ok(Ok(i)) => antwort(i),
-        Ok(Err(e)) => e.into_response(),
-        Err(r) => r,
-    }
+    Ok(f)
+}
+
+/// `multipart/form-data`: ein oder mehrere Felder `datei` (oder `pdf`), optional `force=true`; zu einer einzelnen Datei
+/// auch `zuordnung` (JSON, CSV-Spalten), `schlusssaldo` oder `ohne_saldo=true` und `auszug_pdf` (PDF zum Ablegen).
+async fn import(State(z): Z, mp: Multipart) -> Response {
+    let f = match import_formular(mp).await {
+        Ok(f) => f,
+        Err(r) => return r,
+    };
+    json_antwort(
+        blockierend(move || {
+            let dateien: Vec<(PathBuf, String)> = f.dateien.iter().map(|(t, n)| (t.path().to_path_buf(), n.clone())).collect();
+            let _sperre = z.sperre();
+            dienste::importieren_mit(&z.root, &dateien, &f.optionen, z.commit)
+        })
+        .await,
+    )
+}
+
+/// Wie [`import`] für eine Datei, schreibt aber nichts. Bei CSV zusätzlich `lesen` (JSON: `trennzeichen`, `zeichensatz`,
+/// `kopfzeile`), um den Vorschlag zu steuern.
+async fn import_vorschau(State(z): Z, mp: Multipart) -> Response {
+    let f = match import_formular(mp).await {
+        Ok(f) => f,
+        Err(r) => return r,
+    };
+    json_antwort(
+        blockierend(move || match f.dateien.as_slice() {
+            [(t, n)] => dienste::import_vorschau(&z.root, (t.path(), n), &f.lesen, &f.optionen),
+            _ => Err(DienstFehler::ungueltig(t!("genau eine Datei angeben", "give exactly one file"))),
+        })
+        .await,
+    )
 }
 
 // ---------------------------------------------------------------- Belege

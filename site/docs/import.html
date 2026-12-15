@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Import &amp; rules · Belegbar</title>
-<meta name="description" content="Importing bank statements (PDF): balance checks, filing, monthly files, rules and repeated imports.">
+<meta name="description" content="Importing bank statements (PDF, CAMT.053, MT940, CSV): balance checks, filing, monthly files, rules and repeated imports.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
@@ -27,26 +27,47 @@
 <main id="inhalt" tabindex="-1">
 <div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Documentation</h2><ul><li><a href="./">Overview</a></li><li><a href="quickstart.html">Quick start</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="journal-format.html">Journal format</a></li><li><a href="import.html" aria-current="page">Import &amp; rules</a></li><li><a href="receipts.html">Receipts</a></li><li><a href="vat-return.html">VAT return (UStVA)</a></li><li><a href="git.html">Git &amp; sync</a></li><li><a href="mcp.html">MCP</a></li><li><a href="commands.html">Commands &amp; REST API</a></li><li><a href="gobd.html">GoBD notes</a></li><li><a href="faq.html">FAQ</a></li></ul></nav><article class="prose">
 <h1>Import &amp; rules</h1>
-<p class="lead">Bank statement PDFs in, verified transactions with their source document out.</p>
+<p class="lead">Bank statements in, verified transactions with their source document out.</p>
 
-<h2 id="bank">Supported bank</h2>
-<p>There is currently one importer: <strong>FYRST</strong> bank statements as PDF. The statements are text PDFs; Belegbar reads them with <code>pdftotext -layout</code> from poppler or, if that is missing and always on Windows, with its built-in text extraction. Scanned statements (images) do not work. Other banks are possible but not implemented yet.</p>
+<h2 id="bank">Supported formats</h2>
+<p><strong>FYRST</strong> bank statements as PDF. The statements are text PDFs; Belegbar reads them with <code>pdftotext -layout</code> from poppler or, if that is missing and always on Windows, with its built-in text extraction. Scanned statements (images) do not work.</p>
+<p>Other banks, experimental:</p>
+<ul>
+<li><strong>CAMT.053</strong> (XML, also several files in a ZIP). Best choice if your bank offers it. Interim reports (CAMT.052) and notifications (CAMT.054) are refused because they have no reliable closing balance.</li>
+<li><strong>MT940</strong> (often <code>.sta</code>).</li>
+<li><strong>CSV</strong>, after you have <a href="#csv">matched the columns</a> once.</li>
+</ul>
+<div class="note"><p><strong>Experimental</strong> means: built from the format descriptions and tested with made-up data, but nobody has tried these formats with real bank exports yet. Compare the result with your statement.</p></div>
+<p>Belegbar recognises the format by the content of the file. It only handles euro accounts.</p>
 
 <h2 id="ablauf">What happens during an import</h2>
 <ol>
 <li>Each statement is read: period, opening balance, transactions, closing balance. <strong>Opening balance + transactions must equal the closing balance</strong> – otherwise the import stops. The year of a transaction comes from the line with the year below it; if that is missing, from the statement period (including across the turn of the year). If a transaction does not fall between 7 days before the start and the end of the period, the import stops with an error message.</li>
 <li>Each transaction runs through the <a href="#regeln">rules</a>. Recognised transactions get the flag <code>*</code>; the others stay <a href="receipts.html#klaeren">unexplained</a> (<span lang="de">ungeklärt</span>): <code>!</code> and the suspense account.</li>
-<li>Nothing is written until <em>all</em> the given PDFs are valid: then the PDF goes to <code>belege/bank/&lt;year&gt;/</code> and the transactions to <code>journal/&lt;year&gt;/&lt;year&gt;-&lt;month&gt;.beancount</code>, each with <code>beleg</code>, <code>bank</code>, <code>document</code> and <code>balance</code>.</li>
+<li>Nothing is written until <em>all</em> the given files are valid: then the original file goes to <code>belege/bank/&lt;year&gt;/</code> and the transactions to <code>journal/&lt;year&gt;/&lt;year&gt;-&lt;month&gt;.beancount</code>, each with <code>beleg</code>, <code>bank</code>, <code>document</code> and <code>balance</code>.</li>
 <li>With git active, this creates exactly one commit with exactly these files, e.g. <code>Import Kontoauszug 2026-07 (3 Buchungen)</code>.</li>
 </ol>
 <pre><code>belegbar import ~/Downloads/Kontoauszug_2026-0*.pdf</code></pre>
-<p>In the web UI, the <b class="ui">Import</b> page does the same (select PDFs, then <b class="ui">Import</b>); over MCP it is the tool <code>importieren</code>.</p>
+<p>In the web UI, the <b class="ui">Import</b> page does the same (choose files, then <b class="ui">Import</b>); over MCP it is the tool <code>importieren</code>.</p>
 
 <h2 id="mehrere">Several statements in one month</h2>
-<p>The file name follows the month in which the statement ends. Belegbar identifies the statement in a file by the period in its header line (<code>; FYRST-Kontoauszug 01.03.2026–15.03.2026</code>). If <em>another</em> statement arrives for the same month, Belegbar writes it to <code>journal/&lt;year&gt;/&lt;year&gt;-&lt;month&gt;-b.beancount</code> (then <code>-c</code>, …) and files its PDF as <code>Kontoauszug_&lt;from&gt;_bis_&lt;to&gt;_FYRST.pdf</code>, for example <code>Kontoauszug_2026-03-16_bis_2026-03-31_FYRST.pdf</code>. The <code>include "journal/*/[0-9]*.beancount"</code> in <code>main.beancount</code> picks up these files too. If the period overlaps with a statement that has already been imported, the import stops – the same transactions would otherwise be in the journal twice.</p>
+<p>The file name follows the month in which the statement ends. Belegbar identifies the statement in a file by the period in its header line (<code>; FYRST-Kontoauszug 01.03.2026–15.03.2026</code>). If <em>another</em> statement arrives for the same month, Belegbar writes it to <code>journal/&lt;year&gt;/&lt;year&gt;-&lt;month&gt;-b.beancount</code> (then <code>-c</code>, …) and files its PDF as <code>Kontoauszug_&lt;from&gt;_bis_&lt;to&gt;_FYRST.pdf</code>, for example <code>Kontoauszug_2026-03-16_bis_2026-03-31_FYRST.pdf</code>. The <code>include "journal/*/[0-9]*.beancount"</code> in <code>main.beancount</code> picks up these files too. If the period of a PDF overlaps with a PDF that has already been imported, the import stops – the same transactions would otherwise be in the journal twice.</p>
+
+<h2 id="andere">Overlapping exports: CAMT.053, MT940 and CSV</h2>
+<p>These exports can cover any period and may overlap. Belegbar only books what is missing; each month gets its own file.</p>
+<ul>
+<li>A statement lists <em>all</em> transactions of a day. So Belegbar <strong>counts</strong> per day and amount: if the file has two payments of €3.00 on 10 March and the journal has one, exactly one is new. Two identical payments on one day are both kept. The text doesn’t matter for this, because PDF, CAMT, MT940 and CSV word it differently.</li>
+<li>If the journal has a transaction within the period that the file doesn’t have, the import stops and nothing is written – for example when the booking dates differ. Then export only the days after your last import.</li>
+<li>If you exported in the middle of a day and more transactions follow, they are added by the next export. The earlier balance check moves to the start of that day.</li>
+<li>If the opening balance doesn’t match the journal, you get a note: an earlier statement is probably missing.</li>
+</ul>
+
+<h2 id="csv">CSV: match the columns once</h2>
+<p>Every bank writes CSV differently. On the <b class="ui">Import</b> page Belegbar suggests which column is what and shows how it reads the transactions. Correct it if needed; it is stored in <a href="configuration.html#import"><code>belegbar.toml</code></a>, and the next file with the same header row is recognised. On the command line: <code>belegbar import --vorschau umsaetze.csv</code>, then <code>--csv-merken</code>.</p>
+<p>If the file has no balance, enter the <strong>closing balance</strong> from your online banking (<code>--schlusssaldo 1234,56</code>). Or import explicitly without one (<code>--ohne-saldo</code>): then nothing checks whether transactions are missing, and the overview and <code>belegbar pruefen</code> say so until a statement with a balance follows.</p>
 
 <h2 id="erneut">Importing again</h2>
-<p>If the same statement (same period) has already been imported, it is skipped. With <code>--force</code>, its file and PDF are written again – for instance after you have added a rule. Manual changes <em>in that file</em> are lost. Receipts and answers to <b class="ui">What was this for?</b> survive, because they are also stored in <code>belege.beancount</code> and <a href="journal-format.html#klaerungen"><code>klaerungen.toml</code></a>. If the file has uncommitted changes, Belegbar stops before touching it; commit or discard them first.</p>
+<p>If the same statement (PDF: same period; other formats: all transactions already booked) has already been imported, it is skipped. With <code>--force</code>, its file and PDF are written again – for instance after you have added a rule. With CAMT.053, MT940 and CSV, this only works with exactly the same file, e.g. the one in <code>belege/bank/</code>. Manual changes <em>in that file</em> are lost. Receipts and answers to <b class="ui">What was this for?</b> survive, because they are also stored in <code>belege.beancount</code> and <a href="journal-format.html#klaerungen"><code>klaerungen.toml</code></a>. If the file has uncommitted changes, Belegbar stops before touching it; commit or discard them first.</p>
 <div class="note"><p>That is why manual entries belong in <code>journal/&lt;year&gt;/manuell.beancount</code>, not in the monthly files.</p></div>
 
 <h2 id="regeln">Writing rules</h2>

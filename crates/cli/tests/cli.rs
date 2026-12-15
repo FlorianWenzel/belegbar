@@ -75,7 +75,7 @@ fn mcp_ueber_stdio() {
     let namen: Vec<&str> =
         antworten[1]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(namen, [
-        "status", "buchungen", "salden", "ustva", "ustva_buchen", "importieren", "belege_offen", "beleg_hinzufuegen", "beleg_zuordnen",
+        "status", "buchungen", "salden", "ustva", "ustva_buchen", "importieren", "import_vorschau", "belege_offen", "beleg_hinzufuegen", "beleg_zuordnen",
         "buchung_klaeren", "auslage_buchen", "git_status", "verlauf", "sync"
     ]);
 

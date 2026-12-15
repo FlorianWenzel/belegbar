@@ -82,6 +82,39 @@ termine = [
 ]
 </code></pre>
 
+<h2 id="import"><code>[import]</code> – bank statements</h2>
+<p>Experimental, for <a href="import.html#andere">CAMT.053, MT940 and CSV</a>. Belegbar writes the CSV entries itself when you match the columns on the Import page; comments in the file are kept. All devices that use these books need Belegbar 0.5.0 or later.</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Key</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>iban</code></td><td>Your account. Files from another account are refused. Optional, but recommended.</td></tr>
+<tr><td><code>[[import.csv]]</code></td><td>One entry per CSV format</td></tr>
+<tr><td><code>kopf</code></td><td>The header row; this is how the format is recognised</td></tr>
+<tr><td><code>trennzeichen</code>, <code>zeichensatz</code></td><td><code>;</code> <code>,</code> <code>|</code> or tab; <code>utf-8</code>, <code>windows-1252</code> or <code>utf-16</code></td></tr>
+<tr><td><code>datumsformat</code>, <code>dezimal</code></td><td><code>TT.MM.JJJJ</code>, <code>JJJJ-MM-TT</code>, <code>TT/MM/JJJJ</code>, <code>MM/TT/JJJJ</code> or <code>JJJJMMTT</code>; <code>komma</code> (1.234,56) or <code>punkt</code> (1,234.56)</td></tr>
+<tr><td><code>datum</code>, <code>betrag</code></td><td>Columns with the booking date and the signed amount</td></tr>
+<tr><td><code>soll</code>, <code>haben</code></td><td>Instead of <code>betrag</code>: separate debit and credit columns</td></tr>
+<tr><td><code>soll_haben</code></td><td>Column with S/H if the amount has no sign</td></tr>
+<tr><td><code>saldo</code></td><td>Column with the balance after each transaction</td></tr>
+<tr><td><code>gegenpartei</code>, <code>zweck</code></td><td>Payee or payer; payment reference (a list). Instead of <code>gegenpartei</code> also <code>zahler</code>, <code>empfaenger</code></td></tr>
+<tr><td><code>valuta</code>, <code>vorgang</code>, <code>referenz</code>, <code>waehrung</code>, <code>status</code>, <code>konto</code></td><td>Optional: value date, type, end-to-end reference, currency, booked/pending, own account</td></tr>
+</tbody></table></div>
+<pre aria-label="Example for a CSV format"><code>[import]
+iban = "DE39 9999 9999 0012 3456 78"
+
+[[import.csv]]
+name = "Musterbank"
+kopf = ["Buchungstag", "Wertstellung", "Name", "Verwendungszweck", "Betrag", "Währung"]
+trennzeichen = ";"
+zeichensatz = "windows-1252"
+datumsformat = "TT.MM.JJJJ"
+dezimal = "komma"
+datum = "Buchungstag"
+betrag = "Betrag"
+gegenpartei = "Name"
+zweck = ["Verwendungszweck"]
+waehrung = "Währung"</code></pre>
+
 <h2 id="git"><code>[git]</code></h2>
 <p>Applies if the data directory is inside a git repository. Details: <a href="git.html">Git &amp; sync</a>.</p>
 <div class="table-scroll"><table>

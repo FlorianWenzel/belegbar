@@ -82,6 +82,39 @@ termine = [
 ]
 </code></pre>
 
+<h2 id="import"><code>[import]</code></h2>
+<p>Experimentell, für <a href="import.html#andere">CAMT.053, MT940 und CSV</a>. Die CSV-Einträge schreibt Belegbar selbst, wenn Sie auf der Seite Import die Spalten zuordnen; Kommentare in der Datei bleiben. Alle Geräte mit diesen Büchern brauchen Belegbar 0.5.0 oder neuer.</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Schlüssel</th><th scope="col">Bedeutung</th></tr></thead>
+<tbody>
+<tr><td><code>iban</code></td><td>Ihr Konto. Dateien eines anderen Kontos werden abgelehnt. Optional, aber empfohlen.</td></tr>
+<tr><td><code>[[import.csv]]</code></td><td>Ein Eintrag je CSV-Format</td></tr>
+<tr><td><code>kopf</code></td><td>Kopfzeile; daran wird das Format erkannt</td></tr>
+<tr><td><code>trennzeichen</code>, <code>zeichensatz</code></td><td><code>;</code> <code>,</code> <code>|</code> oder Tabulator; <code>utf-8</code>, <code>windows-1252</code> oder <code>utf-16</code></td></tr>
+<tr><td><code>datumsformat</code>, <code>dezimal</code></td><td><code>TT.MM.JJJJ</code>, <code>JJJJ-MM-TT</code>, <code>TT/MM/JJJJ</code>, <code>MM/TT/JJJJ</code> oder <code>JJJJMMTT</code>; <code>komma</code> (1.234,56) oder <code>punkt</code> (1,234.56)</td></tr>
+<tr><td><code>datum</code>, <code>betrag</code></td><td>Spalten mit Buchungsdatum und Betrag mit Vorzeichen</td></tr>
+<tr><td><code>soll</code>, <code>haben</code></td><td>statt <code>betrag</code>: getrennte Spalten</td></tr>
+<tr><td><code>soll_haben</code></td><td>Spalte mit S/H, wenn der Betrag kein Vorzeichen hat</td></tr>
+<tr><td><code>saldo</code></td><td>Spalte mit dem Kontostand nach jeder Buchung</td></tr>
+<tr><td><code>gegenpartei</code>, <code>zweck</code></td><td>Empfänger oder Auftraggeber; Verwendungszweck (Liste). Statt <code>gegenpartei</code> auch <code>zahler</code>, <code>empfaenger</code></td></tr>
+<tr><td><code>valuta</code>, <code>vorgang</code>, <code>referenz</code>, <code>waehrung</code>, <code>status</code>, <code>konto</code></td><td>optional: Wertstellung, Art, Ende-zu-Ende-Referenz, Währung, gebucht/vorgemerkt, eigenes Konto</td></tr>
+</tbody></table></div>
+<pre aria-label="Beispiel für ein CSV-Format"><code>[import]
+iban = "DE39 9999 9999 0012 3456 78"
+
+[[import.csv]]
+name = "Musterbank"
+kopf = ["Buchungstag", "Wertstellung", "Name", "Verwendungszweck", "Betrag", "Währung"]
+trennzeichen = ";"
+zeichensatz = "windows-1252"
+datumsformat = "TT.MM.JJJJ"
+dezimal = "komma"
+datum = "Buchungstag"
+betrag = "Betrag"
+gegenpartei = "Name"
+zweck = ["Verwendungszweck"]
+waehrung = "Währung"</code></pre>
+
 <h2 id="git"><code>[git]</code></h2>
 <p>Gilt, wenn das Datenverzeichnis in einem Git-Repository liegt. Details: <a href="git.html">Git &amp; Synchronisation</a>.</p>
 <div class="table-scroll"><table>

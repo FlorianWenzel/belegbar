@@ -5,13 +5,15 @@ edition.workspace = true
 homepage.workspace = true
 repository.workspace = true
 license.workspace = true
-description = "Import von Kontoauszügen (PDF) mit konfigurierbaren Buchungsregeln für Belegbar"
+description = "Import von Kontoauszügen (PDF, CAMT.053, MT940, CSV) mit konfigurierbaren Buchungsregeln für Belegbar"
 publish = false
 
 [dependencies]
 anyhow = "1.0.105"
-belegbar-core = { version = "0.4.0", path = "../core" }
+belegbar-core = { version = "0.5.0", path = "../core" }
 chrono = "0.4.46"
+# schon über lopdf dabei; für CAMT-Dateien im ZIP
+flate2 = "1.1"
 lopdf = "0.42"
 pdf-extract = "0.12"
 regex = "1.13.2"

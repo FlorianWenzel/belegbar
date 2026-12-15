@@ -5,7 +5,7 @@
 # Belegbar
 
 *Belegbar is a small, local bookkeeping tool for a single German company (GmbH, also UG). It imports bank
-statements (PDF), assigns bookings with configurable rules, checks the journal against the statement
+statements (FYRST as PDF; CAMT.053, MT940 and CSV from other banks, experimental), assigns bookings with configurable rules, checks the journal against the statement
 balances, computes the quarterly VAT return (UStVA) and offers a web UI, a REST API and an MCP server
 (stdio and HTTP) for AI assistants. The journal is plain text in a Beancount-compatible format; code and
 company data live in separate directories. If the data directory is a git repository, every change is
@@ -14,8 +14,8 @@ filed next to the journal and linked to their bookings.* — [belegbar.dev](http
 
 ## Funktionen
 
-- **Import von Kontoauszügen** (PDF, derzeit FYRST; per `pdftotext`, ohne poppler mit eingebauter
-  Textextraktion): jeder Auszug wird gegen alten und neuen Saldo geprüft und als Monatsdatei
+- **Import von Kontoauszügen** (FYRST als PDF, per `pdftotext` oder mit eingebauter Textextraktion;
+  andere Banken als [CAMT.053, MT940 oder CSV](#andere-banken-camt053-mt940-csv-experimentell), **experimentell**): jeder Auszug wird gegen alten und neuen Saldo geprüft und als Monatsdatei
   `journal/<jahr>/<jahr>-<monat>.beancount` geschrieben (ein weiterer Auszug desselben Monats als
   `<jahr>-<monat>-b.beancount`, siehe [Import](#import-mehrere-auszüge-und-jahreszahlen)).
 - **Buchungsregeln** in `belegbar.toml`: Gegenkonto, Payee, Buchungstext, 19 % Vorsteuer-Aufteilung und
@@ -106,7 +106,7 @@ journal/<jahr>/
   klaerungen.toml             Entscheidungen zu einzelnen Buchungen, für den Neuimport (von Belegbar)
   auslagen.beancount          private Auslagen (von Belegbar)
   manuell.beancount           alles andere, von Hand
-belege/bank/<jahr>/           Kontoauszüge als PDF (vom Import abgelegt)
+belege/bank/<jahr>/           Kontoauszüge im Original (vom Import abgelegt)
 belege/eingang/<jahr>/        Belege, die noch keiner Buchung zugeordnet sind
 belege/rechnungen/<jahr>/     zugeordnete Belege
 ```
@@ -149,6 +149,80 @@ erkennt Belegbar am Zeitraum in ihrer Kopfzeile (`; FYRST-Kontoauszug 01.03.2026
 Das Jahr einer Buchung steht in der Zeile unter der Buchung; fehlt sie, leitet Belegbar es aus dem
 Auszugszeitraum ab (auch über den Jahreswechsel). Buchungen außerhalb von [Beginn − 7 Tage, Ende] des
 Zeitraums sind ein Fehler.
+
+Das gilt für PDFs von FYRST. Für andere Formate gilt der nächste Abschnitt, auch wenn sich ein PDF mit ihnen überschneidet.
+
+## Andere Banken: CAMT.053, MT940, CSV (experimentell)
+
+**Experimentell:** nach den Formatbeschreibungen (ISO 20022, DFÜ-Abkommen Anlage 3) gebaut und mit erfundenen Daten getestet,
+aber noch von niemandem mit echten Bankexporten erprobt. Das Ergebnis bitte mit dem Kontoauszug vergleichen.
+
+```sh
+belegbar import --vorschau umsaetze.xml          # nur zeigen: Zeitraum, Summen, Salden, schon Gebuchtes
+belegbar import umsaetze.xml                     # CAMT.053 (auch ZIP) oder MT940
+belegbar import umsaetze.csv --csv-merken --schlusssaldo 1234,56   # unbekannte CSV: Vorschlag übernehmen
+belegbar import umsaetze.csv --ohne-saldo        # ausdrücklich ohne Saldenprüfung
+```
+
+Das Format wird am Inhalt erkannt. Der Weg ist sonst derselbe wie beim PDF: Regeln, Klärungen, Monatsdatei, Saldenprüfung, genau ein
+Commit; die Originaldatei liegt unverändert unter `belege/bank/<jahr>/Kontoauszug_<von>_bis_<bis>_<FORMAT>.<endung>`, mit
+`--auszug-pdf` auch der Auszug als PDF. Abgelehnt werden andere Währungen als Euro, Salden, die nicht aufgehen, Lücken zwischen
+den Auszügen einer Datei, Buchungen in der Zukunft und alles, was sich nicht eindeutig lesen lässt.
+
+- **CAMT.053** (alle Fassungen ab `.001.02`): nur Umsätze mit Status `BOOK`; eine Sammelbuchung bleibt **eine** Buchung wie auf dem
+  Kontoauszug, ihre Einzelposten stehen als Metadaten `einzel-1`, … dabei. CAMT.052 und CAMT.054 werden abgelehnt: Ihnen fehlt
+  ein verlässlicher Schlusssaldo.
+- **MT940**: strukturiertes und freies `:86:`, UTF-8 oder Windows-1252, mehrere Auszüge je Datei.
+- **CSV**: siehe unten.
+
+### Was schon gebucht ist
+
+Diese Exporte haben beliebige Zeiträume. Belegbar bucht nur, was fehlt, je Monat in eine eigene Datei (`…-b.beancount`, …). Regel:
+
+- Ein Auszug nennt **alle** Umsätze eines Tages, deshalb wird **je Tag und Betrag gezählt**: `j` im Journal, `e` in der Datei → `e − j`
+  sind neu. Zwei gleiche Umsätze an einem Tag bleiben so beide erhalten, auch über Formatgrenzen hinweg. Text und
+  Ende-zu-Ende-Referenz (Metadatum `referenz`) entscheiden nur, *welche* neu sind; ist das unklar, bricht der Import ab.
+- Ein Umsatz im Journal, den die Datei in ihrem Zeitraum **nicht** kennt, ist ein Widerspruch (z. B. anderer Buchungstag) → Fehler,
+  nichts wird geschrieben. Ausnahme ist der letzte Tag: Dort darf das Journal schon mehr wissen.
+- Beginnt die Datei laut Anfangssaldo erst *nach* Buchungen ihres ersten Tages, zählen diese nicht mit.
+- Kommen am letzten Tag eines früheren Exports noch Umsätze dazu, rückt dessen `balance` auf den Beginn dieses Tages. Jede andere
+  Saldenprüfung, die bisher stimmte, darf ein Import nicht brechen. Für einen Tag, der noch läuft, wird nur der Beginn geprüft.
+- Passt der Anfangssaldo nicht zum Journal, gibt es einen Hinweis (wie beim PDF zeigt `pruefen` dann einen Fehler, bis der fehlende
+  Auszug da ist). Bei einem eingegebenen Schlusssaldo ist es ein Fehler.
+- `--force` ersetzt genau die Monatsdateien, die aus derselben Datei (gleicher Inhalt) stammen.
+
+Steht unter `[import]` eine `iban`, werden Dateien anderer Konten abgelehnt; sonst müssen alle Dateien zum selben Konto gehören.
+
+### CSV zuordnen
+
+Beim ersten Mal schlägt Belegbar Trennzeichen, Zeichensatz, Kopfzeile, Datums- und Zahlenformat und die Spalten vor; in der Oberfläche
+lässt sich alles mit Vorschau korrigieren. Das Ergebnis steht in `belegbar.toml` (Kommentare bleiben), und die nächste Datei mit
+derselben Kopfzeile wird erkannt:
+
+```toml
+[import]
+iban = "DE39 9999 9999 0012 3456 78"
+
+[[import.csv]]
+name = "Musterbank"
+kopf = ["Buchungstag", "Wertstellung", "Name", "Verwendungszweck", "Betrag", "Währung"]
+trennzeichen = ";"
+zeichensatz = "windows-1252"     # utf-8, windows-1252, utf-16
+datumsformat = "TT.MM.JJJJ"      # JJJJ-MM-TT, TT/MM/JJJJ, MM/TT/JJJJ, JJJJMMTT
+dezimal = "komma"                # komma: 1.234,56 – punkt: 1,234.56
+datum = "Buchungstag"
+betrag = "Betrag"                # oder: soll = "…" und haben = "…"
+gegenpartei = "Name"             # oder: zahler = "…" und empfaenger = "…"
+zweck = ["Verwendungszweck"]
+waehrung = "Währung"
+# außerdem: saldo, soll_haben (S/H), valuta, vorgang, referenz, status (gebucht/vorgemerkt), konto
+```
+
+Kommt ein Spaltenname doppelt vor, heißt die zweite Spalte `Währung (2)`, eine ohne Namen `Spalte 5`. Ältere Versionen als 0.5.0 kennen
+`[import]` nicht und melden einen Fehler in `belegbar.toml`; alle Geräte mit diesen Büchern brauchen also 0.5.0.
+
+Ohne Saldospalte verlangt Belegbar den Schlusssaldo oder ausdrücklich „ohne Kontostand". Dann gibt es keine `balance`-Zeile, die
+Monatsdatei trägt an ihrer `document`-Zeile `saldo: "ungeprueft"`, und Übersicht und `pruefen` warnen, bis eine spätere Saldenprüfung folgt.
 
 ## Ungeklärte Buchungen
 
@@ -360,6 +434,8 @@ Vollständig kommentiertes Beispiel: [`beispiel/belegbar.toml`](beispiel/belegba
 | `[fristen] dauerfristverlaengerung` | UStVA einen Monat später fällig | `false` |
 | `[fristen] vorlauf_tage` | Erinnerung so viele Tage vorher | `3` |
 | `[fristen] termine` | eigene Termine: Liste aus `datum`, `titel`, optional `vorlauf_tage` | leer |
+| `[import] iban` | eigenes Konto; Dateien anderer Konten werden abgelehnt | – |
+| `[[import.csv]]` | CSV-Formate, siehe [CSV zuordnen](#csv-zuordnen) | – |
 | `[git] aktiv` | Änderungen committen | `true`, wenn das Datenverzeichnis in einem git-Repository liegt |
 | `[git] backend` | `"cli"` (git-Programm des Systems) oder `"libgit2"` (eingebaut) | Android `libgit2`, sonst `cli` |
 | `[git] remote` | Remote für `sync` und Push | `"origin"` |
@@ -513,7 +589,7 @@ Same-Origin-Policy nicht lesen. Die **App** erzeugt beim ersten Start immer ein 
 Einstellungen); „Einstellungen" zeigt den MCP-Befehl samt Header. `belegbar mcp` (stdio) braucht kein Token.
 Ein Token in `belegbar.toml` gibt es bewusst nicht – die Datei ist versioniert.
 
-Werkzeuge: `status`, `buchungen`, `salden`, `ustva`, `belege_offen`, `git_status`, `verlauf` (lesend) sowie
+Werkzeuge: `status`, `buchungen`, `salden`, `ustva`, `import_vorschau`, `belege_offen`, `git_status`, `verlauf` (lesend) sowie
 `ustva_buchen`, `importieren`, `beleg_hinzufuegen`, `beleg_zuordnen`, `buchung_klaeren`, `auslage_buchen` (schreiben ins Journal und committen; Ergebnis mit `commit` und ggf. `push_fehler`) und
 `sync` (git: holt, rebased und pusht). Die Anleitung des Servers nennt die Firma und die Konten aus
 `belegbar.toml` und dass jede Änderung ein git-Commit wird. `buchung_klaeren` nur mit `buchung` liefert Konten und
@@ -656,8 +732,9 @@ die eingebaute Extraktion. Kontoauszüge wählt man im Import über die Dateiaus
 `GET /api/status`, `GET /api/konfig`, `GET /api/buchungen?jahr=&monat=&suche=`,
 `GET /api/salden?datum=JJJJ-MM-TT`, `GET /api/ustva/<jahr>/<quartal>`,
 `POST /api/ustva/<jahr>/<quartal>/buchen` (Abschluss bzw. Korrektur), `POST /api/import` (multipart, Felder
-`pdf`, optional `force=true`; Antwort `{importiert: [{datei, beleg, monat, buchungen, offen, uebersprungen}],
-commit, push_fehler?}`), `GET /api/git` (Status oder
+`datei` oder `pdf`, optional `force=true`; bei einer einzelnen Datei auch `zuordnung` (JSON wie `[[import.csv]]`), `schlusssaldo` oder
+`ohne_saldo=true`, `auszug_pdf`; Antwort `{importiert: [{datei, beleg, monat, buchungen, offen, uebersprungen, format, doppelt, ohne_saldo,
+hinweise}], commit, push_fehler?}`), `POST /api/import/vorschau` (dieselben Felder und `lesen` = `{trennzeichen, zeichensatz, kopfzeile}`; schreibt nichts), `GET /api/git` (Status oder
 `{aktiv: false, grund}`), `POST /api/git/sync`, `GET /api/verlauf?n=20`, `GET /api/belege` (Eingang mit
 Vorschlägen, Buchungen ohne Beleg), `POST /api/belege` (multipart: `datei`, bei einer Datei auch `datum`, `betrag`,
 …), `POST /api/belege/zuordnen` (`{datei, buchung, klaerung?}`), `POST /api/belege/loesen` (`{datei}`),
@@ -680,7 +757,7 @@ cd web && npm test                # Beträge je Sprache, Texte, gespeicherte Spr
 ```
 
 Aufbau: `crates/core` (Parser, Prüfungen, UStVA, Konfiguration, git mit den Umsetzungen cli und libgit2,
-SSH-Schlüssel und -Signaturen), `crates/import` (Kontoauszug-Parser, PDF-Text, Regeln, Ausgabe,
+SSH-Schlüssel und -Signaturen), `crates/import` (Kontoauszug-Parser für PDF, CAMT.053, MT940 und CSV, Abgleich mit dem Journal, PDF-Text, Regeln, Ausgabe,
 E-Rechnungen, Auswertung von Belegtext),
 `crates/server` (axum, REST, MCP über HTTP und stdio), `crates/cli` (Programm `belegbar`), `crates/app`
 (Tauri-App für Desktop und Android), `web/` (Oberfläche).

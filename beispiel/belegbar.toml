@@ -40,6 +40,12 @@ ungeklaert = "Expenses:Ungeklaert"
 # Verrechnungskonto mit dem Gesellschafter: Gegenkonto für private Auslagen
 gesellschafter_verrechnung = "Liabilities:Gesellschafter:Verrechnung"
 
+# ── Import anderer Banken (experimentell) ───────────────────────────────────
+# Für CAMT.053, MT940 und CSV. Mit `iban` werden Dateien anderer Konten abgelehnt. CSV-Formate
+# ([[import.csv]]) trägt Belegbar selbst ein, wenn man in der Oberfläche die Spalten zuordnet.
+# [import]
+# iban = "DE39 9999 9999 0012 3456 78"
+
 # ── Belege ─────────────────────────────────────────────────────────────────
 # Zeitfenster für Zuordnungsvorschläge: Buchung höchstens so viele Tage vor bzw. nach dem Belegdatum
 [belege]

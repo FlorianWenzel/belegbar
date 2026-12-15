@@ -2,6 +2,8 @@
 //! Testrepositories mit lokalem Bare-Remote und erfundene Kontoauszüge als echte Text-PDFs.
 #![allow(dead_code)]
 
+pub mod bank;
+
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
