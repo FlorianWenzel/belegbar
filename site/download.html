@@ -39,11 +39,19 @@
 <div class="table-scroll"><table>
 <thead><tr><th scope="col">Paket</th><th scope="col">Stand</th></tr></thead>
 <tbody>
-<tr><td>Kommandozeile <code>belegbar</code> mit Web-Oberfläche, REST-API und MCP (macOS, Linux, Windows)</td><td>Vorabversion für macOS (Apple Silicon); sonst aus dem Quellcode</td></tr>
-<tr><td>Desktop-App (Tauri)</td><td>Vorabversion für macOS (Apple Silicon); Windows und Linux geplant</td></tr>
+<tr><td>Kommandozeile <code>belegbar</code> mit Web-Oberfläche, REST-API und MCP (macOS, Linux, Windows)</td><td>Vorabversion für Windows (x64), macOS (Apple Silicon und Intel) und Linux (x64)</td></tr>
+<tr><td>Desktop-App (Tauri)</td><td>Vorabversion für Windows (x64), macOS (Apple Silicon und Intel) und Linux (x64, <code>.deb</code> und AppImage)</td></tr>
 <tr><td>Android-App (APK)</td><td>Vorabversion für arm64-Geräte. Beim Installieren fragt Android nach der Erlaubnis für „unbekannte Apps“.</td></tr>
 </tbody></table></div>
-<p>Für den Import von Kontoauszügen nutzt Belegbar, falls vorhanden, <code>pdftotext</code> aus poppler (<code>brew install poppler</code>, <code>apt install poppler-utils</code>; unter Windows z.&nbsp;B. über ein poppler-Paket für Windows), sonst eine eingebaute Textextraktion.</p>
+<h3 id="installieren">Beim ersten Start</h3>
+<p>Die Programme sind nicht kostenpflichtig bei Microsoft oder Apple signiert, deshalb warnen die Systeme. Prüfen Sie vorher die Prüfsumme.</p>
+<ul>
+<li><strong>Windows:</strong> <code>…_x64-setup.exe</code> ausführen. Bei „Der Computer wurde durch Windows geschützt“ auf „Weitere Informationen“ und „Trotzdem ausführen“ klicken. Administratorrechte sind nicht nötig.</li>
+<li><strong>macOS:</strong> <code>aarch64</code> ist für Apple Silicon (M1 und neuer), <code>x64</code> für Intel. Belegbar in „Programme“ ziehen und einmal öffnen; danach unter Systemeinstellungen → Datenschutz &amp; Sicherheit „Dennoch öffnen“ wählen.</li>
+<li><strong>Linux:</strong> <code>sudo apt install ./Belegbar_…_amd64.deb</code> (Debian, Ubuntu ab 22.04) oder die AppImage-Datei ausführbar machen und starten.</li>
+<li><strong>Android:</strong> APK öffnen und die Installation aus dieser Quelle erlauben.</li>
+</ul>
+<p>Für den Import von Kontoauszügen nutzt Belegbar, falls vorhanden, <code>pdftotext</code> aus poppler (<code>brew install poppler</code>, <code>apt install poppler-utils</code>), sonst eine eingebaute Textextraktion; unter Windows immer die eingebaute.</p>
 </section>
 
 <section aria-labelledby="quellcode">

@@ -1,6 +1,6 @@
 # Belegbar
 
-*Belegbar is a small, local bookkeeping tool for a single German company (GmbH/UG). It imports bank
+*Belegbar is a small, local bookkeeping tool for a single German company (GmbH, also UG). It imports bank
 statements (PDF), assigns bookings with configurable rules, checks the journal against the statement
 balances, computes the quarterly VAT return (UStVA) and offers a web UI, a REST API and an MCP server
 (stdio and HTTP) for AI assistants. The journal is plain text in a Beancount-compatible format; code and
