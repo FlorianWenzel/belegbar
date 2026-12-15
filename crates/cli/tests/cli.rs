@@ -41,7 +41,7 @@ fn mcp_ueber_stdio() {
     let mut kind = mcp_prozess(&u.daten);
     let nachrichten = [
         json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize",
-                "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "test", "version": "0" } } }),
+                "params": { "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": { "name": "test", "version": "0" } } }),
         json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
         json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
         json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "status", "arguments": {} } }),
@@ -66,7 +66,8 @@ fn mcp_ueber_stdio() {
     assert_eq!(antworten.len(), 6, "{antworten:#?}"); // keine Antwort auf die Benachrichtigung
 
     assert_eq!(antworten[0]["id"], 1);
-    assert_eq!(antworten[0]["result"]["protocolVersion"], "2025-06-18");
+    // 2025-03-26: Batches erlaubt (mit 2025-06-18 nicht mehr)
+    assert_eq!(antworten[0]["result"]["protocolVersion"], "2025-03-26");
     assert_eq!(antworten[0]["result"]["serverInfo"]["name"], "belegbar");
     let anleitung = antworten[0]["result"]["instructions"].as_str().unwrap();
     assert!(anleitung.contains("git-Commit"), "{anleitung}");

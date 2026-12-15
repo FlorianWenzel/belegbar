@@ -255,6 +255,20 @@ impl Umsetzung for Lg2Git {
         Ok(d)
     }
 
+    fn index_zuruecksetzen(&self, pfade: &[&str]) -> GitErgebnis<()> {
+        let rel: Vec<String> = pfade.iter().map(|p| self.repo_pfad(p)).collect();
+        match self.head_commit() {
+            Some(h) => self.repo.reset_default(Some(h.as_object()), rel.iter()).map_err(fehler("git reset")),
+            None => {
+                let mut index = self.repo.index().map_err(fehler("git reset"))?;
+                for p in &rel {
+                    let _ = index.remove_path(Path::new(p));
+                }
+                index.write().map_err(fehler("git reset"))
+            }
+        }
+    }
+
     fn commit(&self, pfade: &[&str], absaetze: &[&str]) -> GitErgebnis<Option<String>> {
         let rel: Vec<String> = pfade.iter().map(|p| self.repo_pfad(p)).collect();
         // 1. wie `git add -- <pfade>`: Index für genau diese Pfade aktualisieren

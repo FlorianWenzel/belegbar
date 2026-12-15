@@ -11,18 +11,21 @@ recorded as exactly one (optionally signed) commit.* — [belegbar.dev](https://
 
 - **Import von Kontoauszügen** (PDF, derzeit FYRST; per `pdftotext`, ohne poppler mit eingebauter
   Textextraktion): jeder Auszug wird gegen alten und neuen Saldo geprüft und als Monatsdatei
-  `journal/<jahr>/<jahr>-<monat>.beancount` geschrieben.
+  `journal/<jahr>/<jahr>-<monat>.beancount` geschrieben (ein weiterer Auszug desselben Monats als
+  `<jahr>-<monat>-b.beancount`, siehe [Import](#import-mehrere-auszüge-und-jahreszahlen)).
 - **Buchungsregeln** in `belegbar.toml`: Gegenkonto, Payee, Buchungstext, 19 % Vorsteuer-Aufteilung und
   Metadaten (z. B. Rechnungsnummern) – ohne Code zu ändern. Nicht erkannte Umsätze landen mit `!` auf
   einem Sammelkonto.
 - **Prüfen**: Soll = Haben, eröffnete Konten, Salden laut Kontoauszug, vorhandene Belege, offene Posten.
 - **Salden** zu einem Stichtag, mit SKR04-Nummern aus dem Kontenplan.
-- **UStVA** (vierteljährlich): Kz 66/83 und Abschlussbuchung der Vorsteuer als Erstattungsanspruch.
+- **UStVA** (vierteljährlich): Kz 81/86 (Umsätze 19 %/7 %), Kz 66 (Vorsteuer), Kz 83 und die
+  Abschlussbuchung aller Steuerkonten gegen Forderung bzw. Verbindlichkeit beim Finanzamt; Korrektur bei
+  Nachträgen (siehe [UStVA](#ustva)).
 - **git-Versionierung**: jede Änderung durch Belegbar (Import, UStVA-Buchung) ist genau ein Commit mit
   genau den betroffenen Dateien – über das `git` des Systems, also auch SSH-signiert, wenn git so
   eingerichtet ist (Nachvollziehbarkeit nach GoBD). Dazu `sync`, Status und Verlauf.
 - **Web-Oberfläche** (Vue 3 + PrimeVue), **REST-API** und **MCP-Server** (stdio über `belegbar mcp` oder
-  HTTP unter `/mcp`), nur lokal.
+  HTTP unter `/mcp`), nur lokal, optional mit Zugriffstoken.
 - **App für Desktop und Android** (Tauri 2): dieselbe Oberfläche, Einrichtung per SSH-Deploy-Key, git
   auch ohne installiertes git (libgit2) und mit SSH-signierten Commits.
 - **Beancount-kompatibel**: die Journale sind eine Teilmenge des Beancount-Formats und lassen sich mit
@@ -51,7 +54,7 @@ belegbar --daten ~/Buchhaltung pruefen
 belegbar --daten ~/Buchhaltung saldo 2027-01-01        # Stand zum 31.12.2026
 belegbar --daten ~/Buchhaltung ustva 2026-Q4           # Zahlen anzeigen
 belegbar --daten ~/Buchhaltung ustva 2026-Q4 --buchen  # Abschlussbuchung schreiben
-belegbar --daten ~/Buchhaltung serve [--port 7337] [--web <dist-verzeichnis>]
+belegbar --daten ~/Buchhaltung serve [--port 7337] [--web <dist-verzeichnis>] [--token <token>|auto]
 belegbar --daten ~/Buchhaltung git status              # Branch, ↑/↓, geänderte Dateien, letzter Commit
 belegbar --daten ~/Buchhaltung sync                    # mit dem Remote abgleichen
 belegbar --daten ~/Buchhaltung verlauf [-n 20]         # letzte Commits mit Signatur und Dateien
@@ -83,7 +86,7 @@ main.beancount                Optionen und includes
 konten.beancount              Kontenplan (open-Direktiven, Metadaten skr04 und name)
 journal/<jahr>/
   eroeffnung.beancount        Eröffnungsbilanz
-  <jahr>-<monat>.beancount    importierte Kontoauszüge (vom Import erzeugt)
+  <jahr>-<monat>.beancount    importierte Kontoauszüge (vom Import erzeugt; weitere im selben Monat: …-b.beancount)
   ustva.beancount             UStVA-Abschlussbuchungen (von `ustva --buchen` angehängt)
   manuell.beancount           alles andere, von Hand
 belege/bank/<jahr>/           Kontoauszüge als PDF (vom Import abgelegt)
@@ -103,6 +106,58 @@ include "journal/*/manuell.beancount"
 
 Unterstützt wird die Teilmenge, die eine Euro-Buchhaltung ohne Bestände und Fremdwährungen braucht:
 `option`, `include` (mit Glob), `open`, Buchungen (`*`/`!`) mit Metadaten, `balance` und `document`.
+Was Beancount ablehnen würde, lehnt auch Belegbar ab: Kontobestandteile müssen mit Großbuchstabe oder Ziffer
+beginnen (`Assets:Bank`, nicht `Assets:bank`), Beträge sind einfache Dezimalzahlen (`1000.00`, kein `1_000`,
+`1e3` oder `1,000`), jedes Konto wird nur einmal eröffnet, und geschützte Leerzeichen (U+00A0) außerhalb von
+Strings sind ein Fehler.
+
+## Import: mehrere Auszüge und Jahreszahlen
+
+Der Dateiname richtet sich nach dem Monat des Auszugsendes. Welcher Auszug in einer Monatsdatei steht,
+erkennt Belegbar am Zeitraum in ihrer Kopfzeile (`; FYRST-Kontoauszug 01.03.2026–15.03.2026`):
+
+- derselbe Auszug (gleicher Zeitraum) → übersprungen; mit `--force` werden Monatsdatei **und** PDF ersetzt;
+- ein anderer Auszug desselben Monats → `journal/<jahr>/<jahr>-<monat>-b.beancount` (dann `-c`, …), PDF als
+  `belege/bank/<jahr>/Kontoauszug_<von>_bis_<bis>_FYRST.pdf`; `include "journal/*/[0-9]*.beancount"` erfasst
+  auch diese Dateien;
+- ein Zeitraum, der sich mit einem schon importierten Auszug überschneidet → Fehler (sonst stünden
+  Buchungen doppelt im Journal).
+
+Das Jahr einer Buchung steht in der Zeile unter der Buchung; fehlt sie, leitet Belegbar es aus dem
+Auszugszeitraum ab (auch über den Jahreswechsel). Buchungen außerhalb von [Beginn − 7 Tage, Ende] des
+Zeitraums sind ein Fehler.
+
+## UStVA
+
+`belegbar ustva 2026-Q2` zeigt:
+
+| Kennzahl | Quelle |
+|---|---|
+| Kz 81 | Summe der Erlöskonten (`Income:…`) im Quartal, deren `open`-Direktive `ust: "19"` trägt (netto); Steuer dazu aus `konten.ust_19` |
+| Kz 86 | wie Kz 81 mit `ust: "7"`; Steuer aus `konten.ust_7` |
+| Kz 66 | Vorsteuer auf `konten.vorsteuer_19` (und `vorsteuer_7`) |
+| Kz 83 | Umsatzsteuer 19 % + 7 % − Kz 66 (negativ = Erstattung) |
+
+```
+2026-01-01 open Income:Erloese19   EUR
+  ust: "19"                        ; "7", oder "0"/"frei" für steuerfreie Erlöse
+```
+
+Statt einer falschen Zahl gibt es einen Fehler, wenn ein bebuchtes Erlöskonto kein `ust` hat, Umsätze zu 7 %
+ohne `konten.ust_7` vorliegen, Umsätze ohne Steuer (oder Steuer ohne Umsätze) gebucht sind oder ein Konto mit
+„Umsatzsteuer"/„Vorsteuer" im Namen bebucht ist, das keiner Rolle in `[konten]` entspricht. Weicht die
+gebuchte Steuer um mehr als 10 Cent von Bemessungsgrundlage × Satz ab, erscheint ein Hinweis.
+
+`--buchen` schreibt nach `journal/<jahr>/ustva.beancount` eine Abschlussbuchung (`ustva_abschluss: "2026-Q2"`),
+die alle Steuerkonten des Quartals ausgleicht – gegen `ust_forderung` bei Erstattung, gegen
+`ust_verbindlichkeit` bei Zahllast. Kommen danach noch Buchungen des Quartals hinzu, zeigt `ustva` den
+**Nachtrag** (`nachtrag`, Änderung von Kz 83), `pruefen` warnt, und `--buchen` schreibt eine Korrekturbuchung
+(`ustva_korrektur: "1"`, Text „UStVA Q2/2026 — Korrektur").
+
+**Vorsteuer nach Zahlungsdatum:** Importierte Rechnungen werden zum Datum der Bankbuchung gebucht, die Vorsteuer
+landet also im Quartal der Zahlung. Maßgeblich ist aber in der Regel das Quartal, in dem die Rechnung vorliegt.
+Liegt die Rechnung in einem früheren Quartal als die Zahlung, die Vorsteuer bitte von Hand in
+`manuell.beancount` zum Rechnungsdatum buchen – Belegbar ändert die Zuordnung nicht selbst.
 
 ## Konfiguration (`belegbar.toml`)
 
@@ -116,7 +171,11 @@ Vollständig kommentiertes Beispiel: [`beispiel/belegbar.toml`](beispiel/belegba
 | `[firma] finanzamt` | Payee der UStVA-Abschlussbuchung; `{finanzamt}` in Regeln | `"Finanzamt"` |
 | `[konten] bank` | Bankkonto der importierten Auszüge | `Assets:Bank` |
 | `[konten] vorsteuer_19` | Vorsteuer 19 % (Kz 66) | `Assets:Vorsteuer:Satz19` |
-| `[konten] ust_forderung` | Forderung gegen das Finanzamt | `Assets:Forderungen:Umsatzsteuer` |
+| `[konten] vorsteuer_7` | Vorsteuer 7 % (Kz 66), optional | – |
+| `[konten] ust_19` | Umsatzsteuer 19 % (Steuer zu Kz 81) | `Liabilities:Umsatzsteuer:Satz19` |
+| `[konten] ust_7` | Umsatzsteuer 7 % (Steuer zu Kz 86), optional | – |
+| `[konten] ust_forderung` | Forderung gegen das Finanzamt (Erstattung) | `Assets:Forderungen:Umsatzsteuer` |
+| `[konten] ust_verbindlichkeit` | Verbindlichkeit gegenüber dem Finanzamt (Zahllast) | `Liabilities:Verbindlichkeiten:Umsatzsteuer` |
 | `[konten] ungeklaert` | Sammelkonto für nicht erkannte Umsätze | `Expenses:Ungeklaert` |
 
 | `[git] aktiv` | Änderungen committen | `true`, wenn das Datenverzeichnis in einem git-Repository liegt |
@@ -166,8 +225,8 @@ wird die Bewegung mit Flag `!` auf `konten.ungeklaert` gebucht (Payee = Gegenpar
 | `meta_regex` | optional | Tabelle `{ schluessel = 'regex' }`: Wert = erste Gruppe (sonst ganzer Treffer); passt der Ausdruck nicht, entfällt das Metadatum |
 
 Platzhalter in Vorlagen: `{monat}` (MM/JJJJ des Buchungsdatums), `{1}` … `{9}` (Gruppen aus `regex`),
-`{finanzamt}`, `{firma}`, `{konten.bank}`, `{konten.vorsteuer_19}`, `{konten.ust_forderung}`,
-`{konten.ungeklaert}`; `{{` und `}}` für geschweifte Klammern. Metadaten erscheinen in der Buchung
+`{finanzamt}`, `{firma}`, `{konten.bank}`, `{konten.vorsteuer_19}`, `{konten.ust_19}`, `{konten.ust_forderung}`,
+`{konten.ust_verbindlichkeit}`, `{konten.ungeklaert}`; `{{` und `}}` für geschweifte Klammern. Metadaten erscheinen in der Buchung
 erst aus `meta`, dann aus `meta_regex`, jeweils alphabetisch.
 
 Beispiel – USt-Erstattung des Finanzamts:
@@ -195,6 +254,10 @@ Liegt das Datenverzeichnis in einem git-Repository, hält Belegbar jede Änderun
   `Belegbar-Version: <version>`. Andere geänderte oder vorgemerkte Dateien bleiben unberührt.
 - **Keine überschriebenen Handarbeiten**: hat eine der Zieldateien nicht committete Änderungen, bricht
   Belegbar vor dem Schreiben mit einer Meldung ab.
+- **Alles oder nichts**: schlägt der Commit fehl (z. B. Signieren unmöglich), stellt Belegbar die geschriebenen
+  Dateien wieder her, nimmt sie aus dem Index und meldet den Fehler; ein erneuter Versuch schreibt vollständig.
+- **Nur auf einem Branch**: bei detached HEAD verweigert Belegbar Schreiben und `sync` (auch ohne
+  `[git] branch`); `git status`, `pruefen` und die Oberfläche warnen.
 - Standardmäßig ruft Belegbar das **`git` des Systems** auf (`[git] backend = "cli"`). Damit gelten die
   eigenen Einstellungen – insbesondere signierte Commits (`git config commit.gpgsign true`, `gpg.format ssh`,
   `user.signingkey …`) – und jeder Git-Host über SSH oder HTTPS. Fehlt git, meldet Belegbar das; abschalten
@@ -244,7 +307,26 @@ zustandslos) bereit:
 
 ```sh
 claude mcp add --transport http belegbar http://127.0.0.1:7337/mcp
+# mit Zugriffstoken (belegbar serve --token …):
+claude mcp add --transport http belegbar http://127.0.0.1:7337/mcp --header "Authorization: Bearer <token>"
 ```
+
+Protokollversionen `2025-06-18` und `2025-03-26`. Ein `MCP-Protocol-Version`-Header muss eine davon nennen
+(sonst 400), `POST /mcp` verlangt `Accept` mit `application/json` (oder `*/*`, sonst 406). JSON-RPC-Batches nur
+mit 2025-03-26 (auch ohne Header, wie die Spezifikation es vorsieht; stdio: laut `initialize`), nie mit
+`initialize`; jede Nachricht braucht `"jsonrpc": "2.0"` und eine `id` vom Typ String oder Zahl (sonst -32600).
+
+### Zugriffsschutz
+
+Der Server lauscht nur auf `127.0.0.1` und prüft bei **jeder** Anfrage – API, MCP, `/belege` und Oberfläche –,
+dass `Host` und `Origin` auf localhost zeigen (gegen DNS-Rebinding). Andere Programme auf demselben Rechner
+können API und MCP von `belegbar serve` aber standardmäßig nutzen. Mit `--token <token>` (oder
+`BELEGBAR_TOKEN`; `--token auto` erzeugt eins und gibt es aus) verlangen `/api` und `/mcp`
+`Authorization: Bearer <token>` (sonst 401). Die Oberfläche bekommt das Token als
+`<meta name="belegbar-token">` in der ausgelieferten `index.html` – eine fremde Webseite kann es wegen der
+Same-Origin-Policy nicht lesen. Die **App** erzeugt beim ersten Start immer ein Token (gespeichert in ihren
+Einstellungen); „Einstellungen" zeigt den MCP-Befehl samt Header. `belegbar mcp` (stdio) braucht kein Token.
+Ein Token in `belegbar.toml` gibt es bewusst nicht – die Datei ist versioniert.
 
 Werkzeuge: `status`, `buchungen`, `salden`, `ustva`, `git_status`, `verlauf` (lesend) sowie `ustva_buchen`,
 `importieren` (schreiben ins Journal und committen; Ergebnis mit `commit` und ggf. `push_fehler`) und
@@ -269,7 +351,8 @@ cargo run -p belegbar-import --example pdftext_vergleich -- ~/Buchhaltung/belege
 `crates/app` ist eine Tauri-2-App („Belegbar", `dev.belegbar.app`). Sie startet den bekannten Server
 eingebettet auf `127.0.0.1` und zeigt dieselbe Oberfläche aus `web/` (in das Programm eingebettet). Auf dem
 Desktop lauscht sie auf Port 7347 (belegt → zufällig); solange die App läuft, ist also auch der
-MCP-Endpunkt `http://127.0.0.1:7347/mcp` erreichbar (Adresse unter „Einstellungen").
+MCP-Endpunkt `http://127.0.0.1:7347/mcp` erreichbar (Adresse unter „Einstellungen"). API und MCP der App
+verlangen immer ein [Zugriffstoken](#zugriffsschutz); „Einstellungen" zeigt den MCP-Befehl mit dem Header.
 
 Beim ersten Start fragt die App nach dem Datenverzeichnis:
 
@@ -348,11 +431,14 @@ die eingebaute Extraktion. Kontoauszüge wählt man im Import über die Dateiaus
 
 `GET /api/status`, `GET /api/konfig`, `GET /api/buchungen?jahr=&monat=&suche=`,
 `GET /api/salden?datum=JJJJ-MM-TT`, `GET /api/ustva/<jahr>/<quartal>`,
-`POST /api/ustva/<jahr>/<quartal>/buchen`, `POST /api/import` (multipart, Felder `pdf`, optional
-`force=true`; Antwort `{importiert: […], commit, push_fehler?}`), `GET /api/git` (Status oder
+`POST /api/ustva/<jahr>/<quartal>/buchen` (Abschluss bzw. Korrektur), `POST /api/import` (multipart, Felder
+`pdf`, optional `force=true`; Antwort `{importiert: [{datei, beleg, monat, buchungen, offen, uebersprungen}],
+commit, push_fehler?}`), `GET /api/git` (Status oder
 `{aktiv: false, grund}`), `POST /api/git/sync`, `GET /api/verlauf?n=20`. Die Antworten von Import und
 UStVA-Buchung enthalten `commit` (`{hash, nachricht}` oder `null`) und bei fehlgeschlagenem Auto-Push
-`push_fehler`. Belege unter `/belege/…`. Zugriff nur von localhost (Origin-/Host-Prüfung).
+`push_fehler`. Belege unter `/belege/…`. Zugriff nur von localhost (Origin-/Host-Prüfung für alle Pfade);
+mit Token zusätzlich `Authorization: Bearer` für `/api` und `/mcp`. `GET /api/status` enthält `warnungen`
+(z. B. UStVA-Nachträge), `GET /api/git` bei detached HEAD `warnung`.
 
 ## Entwicklung
 

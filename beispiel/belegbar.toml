@@ -24,8 +24,17 @@ finanzamt = "Finanzamt Musterstadt"
 bank = "Assets:Bank:Giro"
 # Abziehbare Vorsteuer 19 % – Grundlage für Kz 66 der UStVA
 vorsteuer_19 = "Assets:Vorsteuer:Satz19"
+# Abziehbare Vorsteuer 7 % (optional, zählt ebenfalls zu Kz 66)
+# vorsteuer_7 = "Assets:Vorsteuer:Satz7"
+# Umsatzsteuer 19 % auf eigene Umsätze (Steuer zu Kz 81). Erlöskonten tragen im Kontenplan das
+# Metadatum ust: "19" (bzw. "7" oder "0"/"frei") an der open-Direktive.
+ust_19 = "Liabilities:Umsatzsteuer:Satz19"
+# Umsatzsteuer 7 % (optional, Steuer zu Kz 86)
+# ust_7 = "Liabilities:Umsatzsteuer:Satz7"
 # Forderung gegen das Finanzamt (angemeldete Erstattungen)
 ust_forderung = "Assets:Forderungen:Umsatzsteuer"
+# Verbindlichkeit gegenüber dem Finanzamt (angemeldete Zahllast)
+ust_verbindlichkeit = "Liabilities:Verbindlichkeiten:Umsatzsteuer"
 # Sammelkonto für Bankbewegungen, die keine Regel erkennt (Flag "!")
 ungeklaert = "Expenses:Ungeklaert"
 

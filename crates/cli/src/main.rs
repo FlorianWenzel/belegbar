@@ -37,9 +37,10 @@ struct Daten {
 #[derive(Subcommand)]
 enum Befehl {
     /// FYRST-Kontoauszüge (PDF) einlesen → journal/<jahr>/<jahr>-<monat>.beancount
+    /// (weiterer Auszug desselben Monats → <jahr>-<monat>-b.beancount)
     Import {
         pdf: Vec<PathBuf>,
-        /// bestehende Monatsdatei überschreiben
+        /// schon importierten Auszug (Monatsdatei und PDF) ersetzen
         #[arg(long)]
         force: bool,
     },
@@ -79,6 +80,10 @@ enum Befehl {
         /// Verzeichnis der gebauten Web-Oberfläche. Sonst $BELEGBAR_WEB, sonst web/dist im Quellbaum.
         #[arg(long, value_name = "VERZEICHNIS")]
         web: Option<PathBuf>,
+        /// Zugriffstoken für /api und /mcp verlangen (Authorization: Bearer …; die Oberfläche bekommt
+        /// es automatisch). `auto` erzeugt eins und gibt es aus. Sonst $BELEGBAR_TOKEN; ohne: kein Token.
+        #[arg(long, value_name = "TOKEN")]
+        token: Option<String>,
     },
 }
 
@@ -155,6 +160,9 @@ fn git_status(d: &Daten) -> Result<bool> {
     if s.auto_push == Some(true) {
         println!("auto_push ist an");
     }
+    if let Some(w) = &s.warnung {
+        println!("WARNUNG:  {w}");
+    }
     Ok(true)
 }
 
@@ -225,6 +233,14 @@ fn pruefen(d: &Daten) -> Result<bool> {
     for b in &offen {
         println!("  offen: {} {} — {}", b.datum, b.payee, b.text);
     }
+    for w in dienste::warnungen(&l, &d.konfig) {
+        println!("WARNUNG {w}");
+    }
+    if let Ok(s) = dienste::git_status(root)
+        && let Some(w) = s.warnung
+    {
+        println!("WARNUNG git: {w}");
+    }
     Ok(l.fehler.is_empty() && offen.is_empty())
 }
 
@@ -269,31 +285,60 @@ fn ustva(d: &Daten, spec: &str, buchen: bool) -> Result<bool> {
         println!("Journal hat Fehler – erst `belegbar pruefen`.");
         return Ok(false);
     }
-    let u = ustva::berechnen(&l, &d.konfig, j, n).context("Quartal 1–4")?;
+    let u = ustva::berechnen(&l, &d.konfig, j, n).map_err(|e| anyhow!(e))?;
 
     println!("Umsatzsteuer-Voranmeldung {n}. Quartal {j} ({} – {})", u.von.format("%d.%m."), u.bis.format("%d.%m.%Y"));
-    println!("  Kz 81  Steuerpflichtige Umsätze 19 %            {:>10} €", "0,00");
+    println!("  Kz 81  Steuerpflichtige Umsätze 19 %            {:>10} €", de(u.kz81));
+    if !u.ust81.is_zero() {
+        println!("         Umsatzsteuer 19 %                        {:>10} €", de(u.ust81));
+    }
+    if !u.kz86.is_zero() || !u.ust86.is_zero() {
+        println!("  Kz 86  Steuerpflichtige Umsätze 7 %             {:>10} €", de(u.kz86));
+        println!("         Umsatzsteuer 7 %                         {:>10} €", de(u.ust86));
+    }
     println!("  Kz 66  Vorsteuerbeträge aus Rechnungen          {:>10} €", de(u.kz66));
     println!("  Kz 83  Verbleibende Vorauszahlung               {:>10} €  (negativ = Erstattung)", de(u.kz83));
+    for h in &u.hinweise {
+        println!("Hinweis: {h}");
+    }
+    if u.gebucht && u.zu_buchen() {
+        println!(
+            "Achtung: nach der Abschlussbuchung kamen Buchungen hinzu – Nachtrag Kz 83: {} € (Korrektur mit --buchen)",
+            de(u.nachtrag)
+        );
+    }
 
     if buchen {
-        if u.gebucht {
+        if !u.zu_buchen() {
             println!("Schon verbucht.");
             return Ok(true);
         }
         let g = dienst(dienste::ustva_buchen(&d.root, j, n, d.commit))?;
-        println!("verbucht in {}", ustva::datei_rel(j));
+        println!("{} in {}", if u.gebucht { "Korrektur verbucht" } else { "verbucht" }, ustva::datei_rel(j));
         versioniert_melden(d, &g.versioniert);
     }
     Ok(true)
 }
 
 /// Startet Web-Oberfläche, REST-API und MCP-Endpunkt (nur 127.0.0.1).
-fn serve(d: Daten, port: u16, web: Option<PathBuf>) -> Result<bool> {
+fn serve(d: Daten, port: u16, web: Option<PathBuf>, token: Option<String>) -> Result<bool> {
     let web = web
         .or_else(|| std::env::var_os("BELEGBAR_WEB").map(PathBuf::from))
         .unwrap_or_else(belegbar_server::standard_web);
-    tokio::runtime::Runtime::new()?.block_on(belegbar_server::starten(d.root, web, port, d.commit))?;
+    let token = token
+        .or_else(|| std::env::var(belegbar_server::TOKEN_UMGEBUNG).ok())
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty());
+    let token = match token.as_deref() {
+        Some("auto") => {
+            let t = belegbar_server::token_erzeugen();
+            println!("Zugriffstoken: {t}");
+            println!("  MCP: claude mcp add --transport http belegbar http://127.0.0.1:{port}/mcp --header \"Authorization: Bearer {t}\"");
+            Some(t)
+        }
+        _ => token,
+    };
+    tokio::runtime::Runtime::new()?.block_on(belegbar_server::starten(d.root, web, port, d.commit, token))?;
     Ok(true)
 }
 
@@ -308,7 +353,7 @@ fn main() -> ExitCode {
         Befehl::Sync => sync(&d),
         Befehl::Verlauf { n } => verlauf(&d, n),
         Befehl::Mcp => belegbar_server::stdio::starten(d.root, d.commit).map(|_| true),
-        Befehl::Serve { port, web } => serve(d, port, web),
+        Befehl::Serve { port, web, token } => serve(d, port, web, token),
     });
     match ergebnis {
         Ok(true) => ExitCode::SUCCESS,

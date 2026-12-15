@@ -40,6 +40,10 @@ struct Einstellungen {
     /// Port des eingebetteten Servers (Desktop; Standard 7347)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     port: Option<u16>,
+    /// Zugriffstoken für `/api` und `/mcp` (beim ersten Start erzeugt, bleibt gleich, damit
+    /// eingerichtete MCP-Clients weiter funktionieren)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    token: Option<String>,
 }
 
 struct Pfade {
@@ -58,6 +62,8 @@ struct App {
     daten_router: RwLock<Option<Router>>,
     web: Web,
     port: u16,
+    /// Zugriffstoken für `/api` und `/mcp` (immer gesetzt)
+    token: String,
     /// Grund, warum das gespeicherte Datenverzeichnis nicht geöffnet werden konnte
     fehler: Mutex<Option<String>>,
     /// serialisiert Einrichtungsvorgänge (Klonen, Wechseln)
@@ -93,7 +99,10 @@ impl App {
             None => Ok(None),
             Some(d) => belegbar_core::konfig::daten_finden(Some(d), None, d)
                 .and_then(|(root, _)| dienste::konfig(&root).map(|_| root).map_err(|e| e.meldung))
-                .map(|root| Some(belegbar_server::router_mit_web(Zustand::neu(root, true), self.web.clone()))),
+                .map(|root| {
+                    let z = Zustand::neu(root, true).mit_token(Some(self.token.clone()));
+                    Some(belegbar_server::router_mit_web(z, self.web.clone()))
+                }),
         };
         let mut r = self.daten_router.write().unwrap_or_else(|e| e.into_inner());
         let mut f = self.fehler.lock().unwrap_or_else(|e| e.into_inner());
@@ -406,14 +415,20 @@ async fn weiter(State(app): S, req: Request) -> Response {
         return fehler(StatusCode::CONFLICT, "Noch kein Datenverzeichnis eingerichtet – bitte in der App einrichten");
     }
     match &app.web {
-        Web::Eingebettet(q) => belegbar_server::eingebettet_ausliefern(q.clone(), req).await,
+        Web::Eingebettet(q) => belegbar_server::eingebettet_ausliefern(q.clone(), Some(app.token.clone()), req).await,
         Web::Verzeichnis(_) => fehler(StatusCode::NOT_FOUND, "nicht gefunden"),
     }
 }
 
-async fn herkunft_pruefen(req: Request, next: Next) -> Response {
+/// Host/Origin auf localhost (gegen DNS-Rebinding) und für `/api` und `/mcp` das Zugriffstoken.
+async fn pruefen(State(app): S, req: Request, next: Next) -> Response {
     if !belegbar_server::herkunft_erlaubt(req.headers()) {
         return fehler(StatusCode::FORBIDDEN, "Zugriff nur von localhost erlaubt");
+    }
+    let pfad = req.uri().path();
+    let geschuetzt = pfad.starts_with("/api/") || pfad == "/api" || pfad == "/mcp";
+    if geschuetzt && !belegbar_server::token_erlaubt(req.headers(), Some(&app.token)) {
+        return fehler(StatusCode::UNAUTHORIZED, "Zugriffstoken fehlt oder ist falsch (Authorization: Bearer …)");
     }
     next.run(req).await
 }
@@ -428,7 +443,7 @@ fn router(app: Arc<App>, handle: tauri::AppHandle) -> Router {
         .route("/api/app/zuruecksetzen", post(zuruecksetzen))
         .fallback(weiter)
         .layer(axum::Extension(handle))
-        .layer(middleware::from_fn(herkunft_pruefen))
+        .layer(middleware::from_fn_with_state(app.clone(), pruefen))
         .with_state(app)
 }
 
@@ -450,8 +465,17 @@ fn starten(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         schluessel: daten.join("schluessel").join("id_ed25519"),
         known_hosts: daten.join("schluessel").join("known_hosts"),
     };
-    let einstellungen: Einstellungen =
+    let mut einstellungen: Einstellungen =
         std::fs::read(&pfade.einstellungen).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    // Zugriffstoken: einmal erzeugen und behalten
+    let token = match einstellungen.token.clone().filter(|t| belegbar_server::token_pruefen_format(t).is_ok()) {
+        Some(t) => t,
+        None => {
+            let t = belegbar_server::token_erzeugen();
+            einstellungen.token = Some(t.clone());
+            t
+        }
+    };
 
     // Oberfläche aus den eingebetteten Tauri-Assets
     let assets = handle.clone();
@@ -470,10 +494,12 @@ fn starten(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         daten_router: RwLock::new(None),
         web,
         port,
+        token,
         fehler: Mutex::new(None),
         einrichten: Mutex::new(()),
         einstellungen: Mutex::new(einstellungen.clone()),
     });
+    let _ = zustand.einstellungen_speichern(&einstellungen);
     let _ = zustand.daten_oeffnen(einstellungen.daten.as_deref());
 
     let r = router(zustand, handle.clone());

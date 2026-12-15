@@ -46,14 +46,20 @@ impl Ledger {
     }
 
     fn pruefen(&mut self) {
-        // 1. Konten
+        // 1. Konten (jedes nur einmal eröffnet, wie in Beancount)
+        let mut neue_fehler = Vec::new();
+        let mut erste: BTreeMap<String, Quelle> = BTreeMap::new();
         for d in &self.direktiven {
-            if let Direktive::Eroeffnung { datum, konto, meta, .. } = d {
+            if let Direktive::Eroeffnung { datum, konto, meta, quelle } = d {
+                if let Some(q) = erste.get(konto) {
+                    neue_fehler.push((quelle.clone(), format!("Konto {konto} doppelt eröffnet (zuerst {q})")));
+                    continue;
+                }
+                erste.insert(konto.clone(), quelle.clone());
                 self.konten.insert(konto.clone(), (*datum, meta.clone()));
             }
         }
 
-        let mut neue_fehler = Vec::new();
         let mut direktiven = std::mem::take(&mut self.direktiven);
 
         for d in &mut direktiven {

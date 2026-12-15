@@ -1,6 +1,12 @@
 //! Lokaler Webserver von Belegbar: REST-API (`/api`), MCP-Endpunkt (`/mcp`), Belege
 //! (`/belege`) aus dem Datenverzeichnis und die gebaute Vue-Oberfläche. Lauscht nur auf 127.0.0.1.
 //! Dieselben MCP-Werkzeuge gibt es auch über stdio ([`stdio::starten`], `belegbar mcp`).
+//!
+//! Schutz: jede Anfrage (auch `/belege` und die Oberfläche) muss `Host`/`Origin` auf localhost
+//! haben (gegen DNS-Rebinding). Optional verlangt der Server ein Zugriffstoken
+//! (`Authorization: Bearer <token>`) für `/api` und `/mcp`; die Oberfläche bekommt es als
+//! `<meta name="belegbar-token">` in der ausgelieferten `index.html` – eine fremde Seite im Browser
+//! kann diese wegen der Same-Origin-Policy nicht lesen.
 
 pub mod dienste;
 pub mod mcp;
@@ -21,7 +27,8 @@ use serde_json::{Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tower_http::services::{ServeDir, ServeFile};
+use tower::ServiceExt;
+use tower_http::services::ServeDir;
 
 /// Gemeinsamer Zustand aller Anfragen.
 pub struct Zustand {
@@ -31,11 +38,19 @@ pub struct Zustand {
     pub schreiben: Mutex<()>,
     /// Schreibvorgänge committen, wenn git aktiv ist (`false` bei `--kein-commit`)
     pub commit: bool,
+    /// Zugriffstoken für `/api` und `/mcp` (`None`: keins verlangt)
+    pub token: Option<String>,
 }
 
 impl Zustand {
     pub fn neu(root: PathBuf, commit: bool) -> Self {
-        Zustand { root, schreiben: Mutex::new(()), commit }
+        Zustand { root, schreiben: Mutex::new(()), commit, token: None }
+    }
+
+    /// Verlangt dieses Zugriffstoken für `/api` und `/mcp`.
+    pub fn mit_token(mut self, token: Option<String>) -> Self {
+        self.token = token;
+        self
     }
 
     /// Sperre für schreibende Vorgänge
@@ -51,9 +66,31 @@ pub fn standard_web() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist")
 }
 
+/// Umgebungsvariable mit dem Zugriffstoken für `belegbar serve`
+pub const TOKEN_UMGEBUNG: &str = "BELEGBAR_TOKEN";
+
+/// Erzeugt ein zufälliges Zugriffstoken (32 Byte, hexadezimal).
+pub fn token_erzeugen() -> String {
+    let mut b = [0u8; 32];
+    getrandom::fill(&mut b).expect("Zufallszahlen des Betriebssystems");
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Prüft ein vorgegebenes Token: mindestens 16 Zeichen aus `A–Z a–z 0–9 - . _ ~ + / =`.
+pub fn token_pruefen_format(t: &str) -> Result<(), String> {
+    if t.len() < 16 || !t.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~+/=".contains(&b)) {
+        return Err("Zugriffstoken: mindestens 16 Zeichen aus A–Z, a–z, 0–9 und - . _ ~ + / =".into());
+    }
+    Ok(())
+}
+
 /// Startet den Server auf `127.0.0.1:<port>` und läuft bis Strg+C. `web` ist das Verzeichnis
 /// der gebauten Oberfläche (`index.html`). `commit = false` schaltet die git-Commits ab.
-pub async fn starten(root: PathBuf, web: PathBuf, port: u16, commit: bool) -> anyhow::Result<()> {
+/// Mit `token` verlangen `/api` und `/mcp` `Authorization: Bearer <token>`.
+pub async fn starten(root: PathBuf, web: PathBuf, port: u16, commit: bool, token: Option<String>) -> anyhow::Result<()> {
+    if let Some(t) = &token {
+        token_pruefen_format(t).map_err(|e| anyhow::anyhow!(e))?;
+    }
     // Konfiguration und Regeln vorab prüfen, damit Fehler sofort auffallen
     let konfig = dienste::konfig(&root).map_err(|e| anyhow::anyhow!(e.meldung))?;
     belegbar_import::regeln::Regelwerk::neu(&konfig).map_err(|e| anyhow::anyhow!("belegbar.toml: {e}"))?;
@@ -68,7 +105,11 @@ pub async fn starten(root: PathBuf, web: PathBuf, port: u16, commit: bool) -> an
         println!("Web:   {} fehlt – erst `npm run build` in web/ (oder --web angeben); API und MCP laufen trotzdem", web.display());
     }
     println!("git:   {}", git_zeile(&root, commit));
-    axum::serve(listener, router_mit(Zustand::neu(root, commit), web))
+    match &token {
+        Some(_) => println!("Token: verlangt für /api und /mcp (Authorization: Bearer …); die Oberfläche bekommt es automatisch"),
+        None => println!("Token: keins (jeder lokale Prozess kann API und MCP nutzen; --token bzw. {TOKEN_UMGEBUNG} setzt eins)"),
+    }
+    axum::serve(listener, router_mit(Zustand::neu(root, commit).mit_token(token), web))
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
@@ -107,13 +148,61 @@ pub enum Web {
     Eingebettet(Arc<dyn Fn(&str) -> Option<WebDatei> + Send + Sync>),
 }
 
-/// Liefert eine eingebettete Datei; unbekannte Pfade bekommen `index.html` (Single-Page-App).
-pub async fn eingebettet_ausliefern(quelle: Arc<dyn Fn(&str) -> Option<WebDatei> + Send + Sync>, req: Request) -> Response {
+/// `index.html` mit dem Zugriffstoken als `<meta name="belegbar-token" content="…">` (vor `</head>`).
+pub fn index_mit_token(html: &[u8], token: Option<&str>) -> Vec<u8> {
+    let Some(t) = token else { return html.to_vec() };
+    let text = String::from_utf8_lossy(html);
+    let t = t.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;");
+    let meta = format!("<meta name=\"belegbar-token\" content=\"{t}\" />");
+    match text.find("</head>") {
+        Some(i) => format!("{}{meta}\n{}", &text[..i], &text[i..]).into_bytes(),
+        None => format!("{meta}\n{text}").into_bytes(),
+    }
+}
+
+/// Antwort mit der Oberfläche (`index.html`, ggf. mit Token; nie zwischengespeichert).
+fn index_antwort(html: &[u8], mime: &str, token: Option<&str>) -> Response {
+    (
+        [(header::CONTENT_TYPE, mime.to_string()), (header::CACHE_CONTROL, "no-store".to_string())],
+        index_mit_token(html, token),
+    )
+        .into_response()
+}
+
+/// Liefert eine eingebettete Datei; unbekannte Pfade bekommen `index.html` (Single-Page-App), mit
+/// dem Zugriffstoken `token`, falls gesetzt.
+pub async fn eingebettet_ausliefern(
+    quelle: Arc<dyn Fn(&str) -> Option<WebDatei> + Send + Sync>,
+    token: Option<String>,
+    req: Request,
+) -> Response {
     let pfad = req.uri().path().trim_start_matches('/').to_string();
-    let datei = if pfad.is_empty() { None } else { quelle(&pfad) };
-    match datei.or_else(|| quelle("index.html")) {
-        Some((inhalt, mime)) => ([(header::CONTENT_TYPE, mime)], inhalt).into_response(),
+    let datei = if pfad.is_empty() || pfad == "index.html" { None } else { quelle(&pfad) };
+    if let Some((inhalt, mime)) = datei {
+        return ([(header::CONTENT_TYPE, mime)], inhalt).into_response();
+    }
+    match quelle("index.html") {
+        Some((inhalt, mime)) => index_antwort(&inhalt, &mime, token.as_deref()),
         None => fehler(StatusCode::NOT_FOUND, "Oberfläche nicht eingebettet"),
+    }
+}
+
+/// Liefert eine Datei aus dem Verzeichnis der gebauten Oberfläche; `/`, `/index.html` und
+/// unbekannte Pfade bekommen `index.html` (mit Token, falls gesetzt).
+async fn verzeichnis_ausliefern(dist: PathBuf, token: Option<String>, req: Request) -> Response {
+    let pfad = req.uri().path();
+    if pfad != "/" && pfad != "/index.html" {
+        let r = match ServeDir::new(&dist).oneshot(req).await {
+            Ok(r) => r,
+            Err(e) => match e {},
+        };
+        if r.status() != StatusCode::NOT_FOUND {
+            return r.into_response();
+        }
+    }
+    match tokio::fs::read(dist.join("index.html")).await {
+        Ok(html) => index_antwort(&html, "text/html; charset=utf-8", token.as_deref()),
+        Err(_) => fehler(StatusCode::NOT_FOUND, "Oberfläche nicht gebaut (index.html fehlt)"),
     }
 }
 
@@ -123,6 +212,7 @@ pub fn router_mit(zustand: Zustand, web: PathBuf) -> Router {
 
 pub fn router_mit_web(zustand: Zustand, web: Web) -> Router {
     let root = zustand.root.clone();
+    let token = zustand.token.clone();
     let zustand = Arc::new(zustand);
 
     let api = Router::new()
@@ -138,14 +228,16 @@ pub fn router_mit_web(zustand: Zustand, web: Web) -> Router {
         .route("/api/import", post(import).layer(DefaultBodyLimit::max(64 * 1024 * 1024)))
         .route("/api/{*rest}", any(|| async { fehler(StatusCode::NOT_FOUND, "unbekannter API-Pfad") }))
         .route("/mcp", post(mcp_post).get(mcp_get).delete(mcp_get))
-        .layer(middleware::from_fn(herkunft_pruefen))
+        .route_layer(middleware::from_fn_with_state(token.clone(), token_verlangen))
         .with_state(zustand);
 
     let r = api.nest_service("/belege", ServeDir::new(root.join("belege")));
-    match web {
-        Web::Verzeichnis(dist) => r.fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(dist.join("index.html")))),
-        Web::Eingebettet(quelle) => r.fallback(move |req: Request| eingebettet_ausliefern(quelle.clone(), req)),
-    }
+    let r = match web {
+        Web::Verzeichnis(dist) => r.fallback(move |req: Request| verzeichnis_ausliefern(dist.clone(), token.clone(), req)),
+        Web::Eingebettet(quelle) => r.fallback(move |req: Request| eingebettet_ausliefern(quelle.clone(), token.clone(), req)),
+    };
+    // Host/Origin-Prüfung für alles: API, MCP, Belege und Oberfläche
+    r.layer(middleware::from_fn(herkunft_pruefen))
 }
 
 // ---------------------------------------------------------------- Hilfen
@@ -195,9 +287,35 @@ pub fn herkunft_erlaubt(headers: &HeaderMap) -> bool {
     ok(header::ORIGIN, true) && ok(header::HOST, false)
 }
 
-async fn herkunft_pruefen(req: Request, next: Next) -> Response {
+/// Middleware: Host/Origin müssen auf localhost zeigen (403 sonst).
+pub async fn herkunft_pruefen(req: Request, next: Next) -> Response {
     if !herkunft_erlaubt(req.headers()) {
         return fehler(StatusCode::FORBIDDEN, "Zugriff nur von localhost erlaubt");
+    }
+    next.run(req).await
+}
+
+/// Vergleich in konstanter Zeit (bezogen auf den Inhalt)
+fn gleich(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Ist die Anfrage mit `Authorization: Bearer <token>` versehen (bzw. kein Token verlangt)?
+pub fn token_erlaubt(headers: &HeaderMap, token: Option<&str>) -> bool {
+    let Some(t) = token else { return true };
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer ").or_else(|| v.strip_prefix("bearer ")))
+        .is_some_and(|v| gleich(v.trim().as_bytes(), t.as_bytes()))
+}
+
+/// Middleware: verlangt das Zugriffstoken (401 sonst).
+pub async fn token_verlangen(State(token): State<Option<String>>, req: Request, next: Next) -> Response {
+    if !token_erlaubt(req.headers(), token.as_deref()) {
+        let mut r = fehler(StatusCode::UNAUTHORIZED, "Zugriffstoken fehlt oder ist falsch (Authorization: Bearer …)");
+        r.headers_mut().insert(header::WWW_AUTHENTICATE, header::HeaderValue::from_static("Bearer"));
+        return r;
     }
     next.run(req).await
 }
@@ -378,15 +496,38 @@ async fn verlauf(State(z): Z, q: Result<Query<VerlaufQuery>, QueryRejection>) ->
 
 // ---------------------------------------------------------------- MCP
 
-async fn mcp_post(State(z): Z, body: Bytes) -> Response {
-    let wert: Value = match serde_json::from_slice(&body) {
-        Ok(v) => v,
-        Err(e) => {
-            return (StatusCode::BAD_REQUEST, Json(mcp::rpc_fehler(&Value::Null, -32700, format!("Parse error: {e}"))))
-                .into_response();
+/// Akzeptiert der Client JSON (`Accept` mit `application/json`, `application/*` oder `*/*`)?
+fn akzeptiert_json(headers: &HeaderMap) -> bool {
+    headers.get_all(header::ACCEPT).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(',')).any(|t| {
+        let typ = t.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+        matches!(typ.as_str(), "application/json" | "application/*" | "*/*")
+    })
+}
+
+async fn mcp_post(State(z): Z, headers: HeaderMap, body: Bytes) -> Response {
+    let rpc = |status: StatusCode, code: i64, m: String| (status, Json(mcp::rpc_fehler(&Value::Null, code, m))).into_response();
+    if !akzeptiert_json(&headers) {
+        return rpc(StatusCode::NOT_ACCEPTABLE, -32600, "Not Acceptable: Accept muss application/json enthalten".into());
+    }
+    let protokoll = match headers.get("mcp-protocol-version").map(|v| v.to_str().unwrap_or("")) {
+        None => None,
+        Some(v) if mcp::PROTOKOLLE.contains(&v) => Some(v.to_string()),
+        Some(v) => {
+            return rpc(
+                StatusCode::BAD_REQUEST,
+                -32600,
+                format!("MCP-Protocol-Version „{v}\" nicht unterstützt (unterstützt: {})", mcp::PROTOKOLLE.join(", ")),
+            );
         }
     };
-    match blockierend(move || mcp::body(&z, &wert)).await {
+    let wert: Value = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(e) => return rpc(StatusCode::BAD_REQUEST, -32700, format!("Parse error: {e}")),
+    };
+    if let Err(f) = mcp::batch_pruefen(&wert, protokoll.as_deref()) {
+        return (StatusCode::BAD_REQUEST, Json(f)).into_response();
+    }
+    match blockierend(move || mcp::body(&z, &wert, protokoll.as_deref())).await {
         Ok(Some(antwort)) => Json(antwort).into_response(),
         Ok(None) => StatusCode::ACCEPTED.into_response(),
         Err(r) => r,

@@ -222,6 +222,8 @@ pub enum GitFehler {
     KeinRepo(PathBuf),
     /// Ausgecheckt ist ein anderer Branch als `[git] branch`
     FalscherBranch { aktuell: Option<String>, erwartet: String },
+    /// Kein Branch ausgecheckt (detached HEAD)
+    KeinBranch,
     /// Diese Dateien haben nicht committete Änderungen
     Unsauber(Vec<String>),
     /// Rebase mit Konflikten in diesen Dateien (wurde abgebrochen)
@@ -235,7 +237,10 @@ pub enum GitFehler {
 impl GitFehler {
     /// Fehler, die am Zustand des Repositories liegen (HTTP 409), nicht an Belegbar.
     pub fn ist_konflikt(&self) -> bool {
-        matches!(self, GitFehler::FalscherBranch { .. } | GitFehler::Unsauber(_) | GitFehler::Konflikt(_))
+        matches!(
+            self,
+            GitFehler::FalscherBranch { .. } | GitFehler::KeinBranch | GitFehler::Unsauber(_) | GitFehler::Konflikt(_)
+        )
     }
 
     pub(crate) fn befehl(befehl: impl Into<String>, meldung: impl fmt::Display) -> GitFehler {
@@ -260,6 +265,11 @@ impl fmt::Display for GitFehler {
                 f,
                 "ausgecheckt ist {}, laut belegbar.toml soll auf Branch „{erwartet}\" gearbeitet werden",
                 aktuell.as_deref().map(|a| format!("Branch „{a}\"")).unwrap_or_else(|| "kein Branch (detached HEAD)".into())
+            ),
+            GitFehler::KeinBranch => write!(
+                f,
+                "kein Branch ausgecheckt (detached HEAD) – Belegbar schreibt und synchronisiert nur auf einem Branch; \
+                 erst `git switch <branch>` ausführen"
             ),
             GitFehler::Unsauber(d) => write!(
                 f,
@@ -353,6 +363,9 @@ pub struct GitStatus {
     pub letzter_commit: Option<CommitInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_push: Option<bool>,
+    /// Warnung zum Zustand, z. B. detached HEAD oder falscher Branch (Belegbar verweigert dann Schreiben)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warnung: Option<String>,
 }
 
 impl GitStatus {
@@ -370,6 +383,7 @@ impl GitStatus {
             geaendert: None,
             letzter_commit: None,
             auto_push: None,
+            warnung: None,
         }
     }
 }
@@ -466,6 +480,8 @@ pub(crate) trait Umsetzung: fmt::Debug {
     fn geaenderte(&self, pfade: &[&str], unversioniert: bool) -> GitErgebnis<Vec<String>>;
     /// Committet genau diese Pfade (Nachricht aus Absätzen); `None` ohne Änderung.
     fn commit(&self, pfade: &[&str], absaetze: &[&str]) -> GitErgebnis<Option<String>>;
+    /// Index für diese Pfade auf den Stand von HEAD (bzw. leer ohne Commits) zurücksetzen
+    fn index_zuruecksetzen(&self, pfade: &[&str]) -> GitErgebnis<()>;
     fn remote_url(&self, remote: &str) -> GitErgebnis<Option<String>>;
     /// Schiebt `refs/heads/<branch>` zum Remote.
     fn push(&self, remote: &str, branch: &str) -> GitErgebnis<()>;
@@ -549,7 +565,7 @@ impl Git {
             (Some(soll), Some(ist)) if soll.is_empty() || *soll == ist => Ok(ist),
             (Some(soll), ist) if !soll.is_empty() => Err(GitFehler::FalscherBranch { aktuell: ist, erwartet: soll.clone() }),
             (_, Some(ist)) => Ok(ist),
-            (_, None) => Err(GitFehler::befehl("git symbolic-ref HEAD", "kein Branch ausgecheckt (detached HEAD)")),
+            (_, None) => Err(GitFehler::KeinBranch),
         }
     }
 
@@ -557,9 +573,8 @@ impl Git {
     /// den Dateien, die geschrieben werden (Pfade relativ zum Datenverzeichnis). Andere
     /// geänderte Dateien stören nicht.
     pub fn vor_schreiben_pruefen(&self, pfade: &[String]) -> GitErgebnis<()> {
-        if self.konfig.branch.as_deref().is_some_and(|b| !b.is_empty()) {
-            self.arbeits_branch()?;
-        }
+        // auch ohne `[git] branch`: nie auf einem detached HEAD committen
+        self.arbeits_branch()?;
         if pfade.is_empty() {
             return Ok(());
         }
@@ -583,6 +598,16 @@ impl Git {
         }
         absaetze.push(&trailer);
         Ok(self.u.commit(&p, &absaetze)?.map(|hash| Commit { hash, nachricht: betreff.to_string() }))
+    }
+
+    /// Nimmt die Pfade wieder aus dem Index (Stand von HEAD), z. B. nach einem fehlgeschlagenen
+    /// Commit. Die Dateien selbst bleiben unverändert.
+    pub fn index_zuruecksetzen(&self, pfade: &[String]) -> GitErgebnis<()> {
+        if pfade.is_empty() {
+            return Ok(());
+        }
+        let p: Vec<&str> = pfade.iter().map(String::as_str).collect();
+        self.u.index_zuruecksetzen(&p)
     }
 
     /// Schiebt den Arbeits-Branch zum Remote.
@@ -621,6 +646,7 @@ impl Git {
             geaendert: Some(self.u.geaenderte(&[], true)?),
             letzter_commit: self.verlauf(1)?.into_iter().next(),
             auto_push: Some(self.konfig.auto_push),
+            warnung: self.arbeits_branch().err().map(|e| format!("{e} – Belegbar verweigert Schreibvorgänge und sync")),
         })
     }
 

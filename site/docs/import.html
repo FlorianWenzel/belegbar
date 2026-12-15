@@ -28,7 +28,7 @@
 
 <h2 id="ablauf">Was beim Import passiert</h2>
 <ol>
-<li>Jeder Auszug wird gelesen: Zeitraum, alter Saldo, Bewegungen, neuer Saldo. <strong>Alter Saldo + Bewegungen muss den neuen Saldo ergeben</strong> – sonst bricht der Import ab.</li>
+<li>Jeder Auszug wird gelesen: Zeitraum, alter Saldo, Bewegungen, neuer Saldo. <strong>Alter Saldo + Bewegungen muss den neuen Saldo ergeben</strong> – sonst bricht der Import ab. Das Jahr einer Buchung kommt aus der Jahreszeile unter der Buchung; fehlt sie, aus dem Auszugszeitraum (auch über den Jahreswechsel). Liegt eine Buchung nicht zwischen 7&nbsp;Tagen vor Beginn und dem Ende des Zeitraums, bricht der Import mit einer Fehlermeldung ab.</li>
 <li>Jede Bewegung läuft durch die <a href="#regeln">Regeln</a>. Erkannte Bewegungen bekommen Flag <code>*</code>, unerkannte <code>!</code> und das Sammelkonto.</li>
 <li>Erst wenn <em>alle</em> angegebenen PDFs gültig sind, wird geschrieben: das PDF nach <code>belege/bank/&lt;jahr&gt;/</code>, die Buchungen nach <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;.beancount</code>, jeweils mit <code>beleg</code>, <code>bank</code>, <code>document</code> und <code>balance</code>.</li>
 <li>Bei aktivem Git entsteht genau ein Commit mit genau diesen Dateien, z.&nbsp;B. <code>Import Kontoauszug 2026-07 (3 Buchungen)</code>.</li>
@@ -36,8 +36,11 @@
 <pre><code>belegbar import ~/Downloads/Kontoauszug_2026-0*.pdf</code></pre>
 <p>In der Oberfläche geht dasselbe über die Seite <em>Import</em> (PDFs auswählen, „Importieren"), per MCP mit dem Werkzeug <code>importieren</code>.</p>
 
+<h2 id="mehrere">Mehrere Auszüge in einem Monat</h2>
+<p>Der Dateiname richtet sich nach dem Monat des Auszugsendes. Welcher Auszug in einer Datei steht, erkennt Belegbar am Zeitraum in ihrer Kopfzeile (<code>; FYRST-Kontoauszug 01.03.2026–15.03.2026</code>). Kommt ein <em>weiterer</em> Auszug für denselben Monat hinzu, schreibt Belegbar ihn nach <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;-b.beancount</code> (dann <code>-c</code>, …) und legt sein PDF als <code>Kontoauszug_&lt;von&gt;_bis_&lt;bis&gt;_FYRST.pdf</code> ab, etwa <code>Kontoauszug_2026-03-16_bis_2026-03-31_FYRST.pdf</code>. Das <code>include "journal/*/[0-9]*.beancount"</code> in <code>main.beancount</code> erfasst auch diese Dateien. Überschneidet sich der Zeitraum mit einem schon importierten Auszug, bricht der Import ab – dieselben Buchungen stünden sonst doppelt im Journal.</p>
+
 <h2 id="erneut">Erneut importieren</h2>
-<p>Existiert die Monatsdatei schon, wird der Auszug übersprungen. Mit <code>--force</code> wird sie neu geschrieben – etwa nachdem Sie eine Regel ergänzt haben. Dabei gehen manuelle Änderungen <em>in dieser Datei</em> verloren. Hat die Datei nicht committete Änderungen, bricht Belegbar vorher ab; committen oder verwerfen Sie sie zuerst.</p>
+<p>Ist derselbe Auszug (gleicher Zeitraum) schon importiert, wird er übersprungen. Mit <code>--force</code> werden seine Datei und sein PDF neu geschrieben – etwa nachdem Sie eine Regel ergänzt haben. Dabei gehen manuelle Änderungen <em>in dieser Datei</em> verloren. Hat die Datei nicht committete Änderungen, bricht Belegbar vorher ab; committen oder verwerfen Sie sie zuerst.</p>
 <div class="note"><p>Handbuchungen gehören deshalb nach <code>journal/&lt;jahr&gt;/manuell.beancount</code>, nicht in die Monatsdateien.</p></div>
 
 <h2 id="regeln">Regeln schreiben</h2>

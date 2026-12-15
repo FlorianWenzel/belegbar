@@ -113,6 +113,34 @@ pub fn pdftotext(pfad: &Path) -> Result<Option<String>> {
     Ok(Some(String::from_utf8(out.stdout)?))
 }
 
+/// Buchungen dürfen höchstens so viele Tage vor dem Beginn des Auszugszeitraums liegen
+/// (z. B. Abschlussposten des Vormonats); nach dem Ende keine.
+pub const TOLERANZ_TAGE: i64 = 7;
+
+/// Datum `tt.mm.` ohne Jahr im Zeitraum des Auszugs: das Jahr (Anfangs- oder Endjahr), mit dem es in
+/// [von − 7 Tage, bis] liegt – auch bei Auszügen über den Jahreswechsel.
+fn datum_im_zeitraum(t: &str, m: &str, von: NaiveDate, bis: NaiveDate) -> Result<NaiveDate> {
+    let frueh = von - chrono::Duration::days(TOLERANZ_TAGE);
+    let mut jahre = vec![bis.format("%Y").to_string(), von.format("%Y").to_string(), frueh.format("%Y").to_string()];
+    jahre.dedup();
+    jahre
+        .iter()
+        .filter_map(|j| datum(t, m, j).ok())
+        .find(|d| *d >= frueh && *d <= bis)
+        .ok_or_else(|| anyhow!("Buchung vom {t}.{m}. liegt außerhalb des Auszugszeitraums {} – {}", von.format("%d.%m.%Y"), bis.format("%d.%m.%Y")))
+}
+
+/// Valuta `tt.mm.` ohne Jahr: das Jahr, mit dem sie dem Buchungsdatum am nächsten liegt.
+fn valuta_nahe(t: &str, m: &str, buchung: NaiveDate) -> Result<NaiveDate> {
+    use chrono::Datelike;
+    let j = buchung.year();
+    [j, j - 1, j + 1]
+        .iter()
+        .filter_map(|j| datum(t, m, &j.to_string()).ok())
+        .min_by_key(|d| (*d - buchung).num_days().abs())
+        .ok_or_else(|| anyhow!("ungültiges Valutadatum {t}.{m}."))
+}
+
 pub fn lesen(pfad: &Path) -> Result<Auszug> {
     let name = pfad.file_name().unwrap_or_default().to_string_lossy().to_string();
     parse_text(&pdf_text(pfad)?, pfad).with_context(|| name)
@@ -155,10 +183,11 @@ pub fn parse_text(text: &str, pfad: &Path) -> Result<Auszug> {
         }
         if let Some(c) = BUCHUNGSZEILE.captures(zeile) {
             let vorgang = c[5].trim();
+            // Jahr folgt in der nächsten Zeile; bis dahin (oder wenn sie fehlt) aus dem Zeitraum
+            let tag = datum_im_zeitraum(&c[1], &c[2], von, bis)?;
             bewegungen.push(Bewegung {
-                // Jahr folgt in der nächsten Zeile; bis dahin das Jahr des Auszugsendes
-                datum: datum(&c[1], &c[2], &bis.format("%Y").to_string())?,
-                valuta: datum(&c[3], &c[4], &bis.format("%Y").to_string())?,
+                datum: tag,
+                valuta: valuta_nahe(&c[3], &c[4], tag)?,
                 betrag: betrag(&c[6], &c[7]),
                 vorgang: if vorgang.starts_with("Verwendungszweck") { String::new() } else { vorgang.to_string() },
                 zeilen: vec![],
@@ -182,6 +211,15 @@ pub fn parse_text(text: &str, pfad: &Path) -> Result<Auszug> {
         }
     }
 
+    let frueh = von - chrono::Duration::days(TOLERANZ_TAGE);
+    if let Some(b) = bewegungen.iter().find(|b| b.datum < frueh || b.datum > bis) {
+        bail!(
+            "Buchung vom {} liegt außerhalb des Auszugszeitraums {} – {}",
+            b.datum.format("%d.%m.%Y"),
+            von.format("%d.%m.%Y"),
+            bis.format("%d.%m.%Y")
+        );
+    }
     let neuer_saldo = neuer_saldo.ok_or_else(|| anyhow!("neuer Saldo nicht gefunden"))?;
     let summe: Decimal = bewegungen.iter().map(|b| b.betrag).sum();
     if alter_saldo + summe != neuer_saldo {
@@ -277,6 +315,36 @@ mod tests {
         assert_eq!((b.datum, b.valuta), (d(2026, 2, 27), d(2026, 3, 2)));
         assert_eq!(b.vorgang, "");
         assert_eq!(b.text(), "Saldo der Abschlussposten");
+    }
+
+    #[test]
+    fn jahr_aus_zeitraum_ohne_jahreszeile() {
+        // ohne Jahreszeilen: Jahr aus dem Zeitraum, nicht das Jahr des Auszugsendes für alles
+        let ohne_jahr = BEISPIEL.replace("2026      2026  ", "              ").replace("2026          2026    ", "                        ");
+        assert!(!ohne_jahr.contains("    2026      2026"), "Jahreszeilen nicht entfernt");
+        let a = parse_text(&ohne_jahr, Path::new("auszug.pdf")).unwrap();
+        assert_eq!(a.bewegungen[0].datum, d(2026, 2, 4));
+        assert_eq!((a.bewegungen[3].datum, a.bewegungen[3].valuta), (d(2026, 2, 27), d(2026, 3, 2)));
+
+        // Auszug über den Jahreswechsel ohne Jahreszeilen
+        let wechsel = ohne_jahr
+            .replace("Kontoauszug vom 31.01.2026 bis 27.02.2026", "Kontoauszug vom 15.12.2025 bis 27.01.2026")
+            .replace("04.02.    04.02.", "20.12.    20.12.")
+            .replace("05.02.    05.02.", "05.01.    05.01.")
+            .replace("10.02.        10.02.", "10.01.        10.01.")
+            .replace("27.02.        02.03.", "27.01.        02.02.");
+        let a = parse_text(&wechsel, Path::new("auszug.pdf")).unwrap();
+        assert_eq!(a.bewegungen[0].datum, d(2025, 12, 20));
+        assert_eq!(a.bewegungen[1].datum, d(2026, 1, 5));
+        assert_eq!(a.bewegungen[3].valuta, d(2026, 2, 2));
+
+        // Buchung außerhalb des Zeitraums (Jahreszeile mit falschem Jahr) → Fehler statt Buchung in der Zukunft
+        let falsch = BEISPIEL.replacen("2026      2026         FA MUSTERSTADT", "2027      2027         FA MUSTERSTADT", 1);
+        let e = parse_text(&falsch, Path::new("auszug.pdf")).unwrap_err();
+        assert!(e.to_string().contains("außerhalb des Auszugszeitraums"), "{e}");
+        // ohne Jahr, aber Tag weit außerhalb
+        let e = parse_text(&ohne_jahr.replace("10.02.        10.02.", "10.06.        10.06."), Path::new("a.pdf")).unwrap_err();
+        assert!(e.to_string().contains("außerhalb des Auszugszeitraums"), "{e}");
     }
 
     #[test]

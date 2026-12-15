@@ -29,7 +29,13 @@ fn tokens(s: &str) -> Result<Vec<Tok>, String> {
     let mut out = Vec::new();
     let mut chars = s.chars().peekable();
     while let Some(&c) = chars.peek() {
-        if c.is_whitespace() {
+        if c.is_whitespace() && !matches!(c, ' ' | '\t' | '\r') {
+            return Err(format!(
+                "unzulässiges Leerzeichen U+{:04X}{} – Beancount erlaubt zum Einrücken und Trennen nur Leerzeichen und Tabs",
+                c as u32,
+                if c == '\u{a0}' { " (geschütztes Leerzeichen)" } else { "" }
+            ));
+        } else if c.is_whitespace() {
             chars.next();
         } else if c == ';' {
             break;
@@ -60,16 +66,36 @@ fn tokens(s: &str) -> Result<Vec<Tok>, String> {
     Ok(out)
 }
 
+const KONTO_REGEL: &str =
+    "Wurzel Assets/Liabilities/Equity/Income/Expenses, jeder weitere Bestandteil beginnt mit einem Großbuchstaben oder einer Ziffer";
+
+/// Kontoname nach Beancount: Wurzel (`Assets`, …) und mindestens ein weiterer Bestandteil; jeder
+/// Bestandteil beginnt mit einem Großbuchstaben oder einer Ziffer, danach Buchstaben, Ziffern oder `-`.
 fn ist_konto(s: &str) -> bool {
     let wurzeln = ["Assets", "Liabilities", "Equity", "Income", "Expenses"];
     let mut teile = s.split(':');
     wurzeln.contains(&teile.next().unwrap_or("")) && s.contains(':')
-        && s.split(':').all(|t| !t.is_empty() && t.chars().all(|c| c.is_alphanumeric() || c == '-'))
+        && teile.all(|t| {
+            let mut c = t.chars();
+            c.next().is_some_and(|e| e.is_uppercase() || e.is_ascii_digit())
+                && c.all(|c| c.is_alphanumeric() || c == '-')
+        })
+}
+
+/// Zahl nach Beancount-Teilmenge: optionales Vorzeichen, Ziffern, optional `.` und Nachkommastellen
+/// (kein `_`, kein Exponent, keine Tausenderpunkte).
+fn ist_zahl(s: &str) -> bool {
+    let s = s.strip_prefix(['-', '+']).unwrap_or(s);
+    let (ganz, nach) = s.split_once('.').unwrap_or((s, ""));
+    !ganz.is_empty() && ganz.bytes().all(|b| b.is_ascii_digit()) && nach.bytes().all(|b| b.is_ascii_digit())
 }
 
 fn betrag_eur(toks: &[Tok]) -> Result<Decimal, String> {
     match toks {
         [Tok::Wort(zahl), Tok::Wort(w)] if w == "EUR" => {
+            if !ist_zahl(zahl) {
+                return Err(format!("ungültiger Betrag: {zahl} (erlaubt: z. B. 1000.00 oder -12.5)"));
+            }
             Decimal::from_str(zahl).map_err(|_| format!("ungültiger Betrag: {zahl}"))
         }
         [Tok::Wort(_), Tok::Wort(w)] => Err(format!("nur EUR unterstützt, nicht {w}")),
@@ -152,6 +178,9 @@ pub fn datei(pfad: &Path, erg: &mut Ergebnis) {
                     };
                     b.postings.push(Posting { konto: konto.clone(), betrag });
                 }
+                (Tok::Wort(konto), Direktive::Buchung(_)) if konto.contains(':') && !konto.ends_with(':') => {
+                    fehler(erg, format!("ungültiger Kontoname: {konto} – {KONTO_REGEL}"))
+                }
                 _ => fehler(erg, format!("unbekannte Zeile: {}", roh.trim())),
             }
             continue;
@@ -215,6 +244,9 @@ pub fn datei(pfad: &Path, erg: &mut Ergebnis) {
                             quelle,
                         }));
                     }
+                    ("open" | "balance" | "document", [Tok::Wort(konto), ..]) if konto.contains(':') => {
+                        fehler(erg, format!("ungültiger Kontoname: {konto} – {KONTO_REGEL}"))
+                    }
                     _ => fehler(erg, format!("unbekannte Direktive: {}", roh.trim())),
                 }
             }
@@ -238,7 +270,49 @@ mod tests {
     #[test]
     fn kontonamen() {
         assert!(ist_konto("Assets:Bank:Giro"));
+        assert!(ist_konto("Assets:Vorsteuer:Satz19"));
+        assert!(ist_konto("Expenses:2026-Sonder"));
+        assert!(ist_konto("Expenses:Gebühren"));
         assert!(!ist_konto("beleg"));
         assert!(!ist_konto("Assets"));
+        assert!(!ist_konto("Assets:bank"));
+        assert!(!ist_konto("Assets:Bank:giro"));
+        assert!(!ist_konto("Assets:-Bank"));
+    }
+
+    /// Lädt `text` als Datei und liefert die Fehlermeldungen.
+    fn fehler_von(name: &str, text: &str) -> Vec<String> {
+        let dir = std::env::temp_dir().join(format!("belegbar-parse-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let datei = dir.join("main.beancount");
+        std::fs::write(&datei, text).unwrap();
+        let l = crate::Ledger::load(&datei);
+        std::fs::remove_dir_all(&dir).unwrap();
+        l.fehler.into_iter().map(|f| f.meldung).collect()
+    }
+
+    #[test]
+    fn lehnt_nicht_beancount_syntax_ab() {
+        let konten = "2020-01-01 open Assets:Bank\n2020-01-01 open Expenses:Software\n";
+        let buchung = |a: &str| format!("{konten}2026-01-05 * \"X\" \"Y\"\n  Expenses:Software  {a} EUR\n  Assets:Bank\n");
+        assert_eq!(fehler_von("ok", &buchung("1000.00")), Vec::<String>::new());
+        for zahl in ["1_000", "1e3", "1,000.00", "1.000,00", ".5"] {
+            let f = fehler_von("zahl", &buchung(zahl));
+            assert!(f.iter().any(|m| m.contains("ungültiger Betrag")), "{zahl}: {f:?}");
+        }
+        // Kontobestandteil klein geschrieben
+        let f = fehler_von("klein", &format!("{konten}2026-01-01 open Assets:bank\n"));
+        assert!(f.iter().any(|m| m.contains("ungültiger Kontoname: Assets:bank")), "{f:?}");
+        let f = fehler_von("klein2", &format!("{konten}2026-01-05 * \"X\" \"Y\"\n  Expenses:software  1.00 EUR\n  Assets:Bank\n"));
+        assert!(f.iter().any(|m| m.contains("ungültiger Kontoname: Expenses:software")), "{f:?}");
+        // doppelt eröffnet
+        let f = fehler_von("doppelt", &format!("{konten}2021-01-01 open Assets:Bank\n"));
+        assert!(f.iter().any(|m| m.contains("Assets:Bank") && m.contains("doppelt eröffnet")), "{f:?}");
+        // Einrückung mit geschütztem Leerzeichen
+        let nbsp = format!("{konten}2026-01-05 * \"X\" \"Y\"\n\u{a0}\u{a0}Expenses:Software  1.00 EUR\n  Assets:Bank\n");
+        let f = fehler_von("nbsp", &nbsp);
+        assert!(f.iter().any(|m| m.contains("U+00A0") && m.contains("geschütztes Leerzeichen")), "{f:?}");
+        // im String bleibt es erlaubt
+        assert_eq!(fehler_von("nbsp-string", &format!("{konten}2026-01-05 * \"X\u{a0}Y\" \"Z\"\n  Expenses:Software  1.00 EUR\n  Assets:Bank\n")), Vec::<String>::new());
     }
 }

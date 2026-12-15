@@ -9,7 +9,7 @@ import Skeleton from 'primevue/skeleton'
 import Geld from '../components/Geld.vue'
 import Fehlermeldung from '../components/Fehlermeldung.vue'
 import { api, fehlerText, istOffline, type KontoSaldo, type Salden, type UStVA } from '../api'
-import { statusStore, statusLaden } from '../store'
+import { gitStore, statusStore, statusLaden } from '../store'
 import { aktuellesJahr, aktuellesQuartal, datum, datumDE, num, ustvaFrist } from '../format'
 
 const jahr = aktuellesJahr()
@@ -170,6 +170,10 @@ const frist = computed(() => datumDE(ustvaFrist(jahr, quartal)))
             </ul>
           </template>
 
+          <ul v-if="status.warnungen?.length || gitStore.status?.warnung" class="liste warnungen">
+            <li v-for="(w, i) in status.warnungen" :key="'w' + i"><i class="pi pi-exclamation-triangle" /> <span>{{ w }}</span></li>
+            <li v-if="gitStore.status?.warnung"><i class="pi pi-exclamation-triangle" /> <span>git: {{ gitStore.status.warnung }}</span></li>
+          </ul>
           <h3 class="klein" style="margin: 1.25rem 0 0.25rem; font-weight: 600">
             Zu prüfen
             <Tag v-if="status.offen.length" :value="String(status.offen.length)" severity="warn" rounded class="ml-1" />
@@ -209,6 +213,7 @@ const frist = computed(() => datumDE(ustvaFrist(jahr, quartal)))
 </template>
 
 <style scoped>
+.warnungen { color: var(--p-amber-600, #b45309); }
 .ustva-mini { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem 1rem; margin: 0 0 1rem; }
 .ustva-mini dt { color: var(--text-leise); }
 .ustva-mini dd { margin: 0; text-align: right; }

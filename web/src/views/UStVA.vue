@@ -58,6 +58,12 @@ const frist = computed(() => ustvaFrist(jahr.value, quartal.value))
 const quartalVorbei = computed(() => new Date() > new Date(jahr.value, quartal.value * 3, 0, 23, 59, 59))
 const fristUeberschritten = computed(() => !daten.value?.gebucht && new Date() > new Date(frist.value.getTime() + 86_399_000))
 const erstattung = computed(() => daten.value != null && num(daten.value.kz83) < 0)
+/** booked, but VAT bookings of the quarter were added afterwards → correction entry */
+const nachtragOffen = computed(() => daten.value != null && daten.value.gebucht && num(daten.value.nachtrag) !== 0)
+/** ELSTER: Bemessungsgrundlagen in whole euros (cents dropped) */
+function ganzeEuro(wert: string): string {
+  return String(Math.trunc(num(wert)))
+}
 
 async function kopieren(wert: string, kz: string) {
   try {
@@ -71,12 +77,16 @@ async function kopieren(wert: string, kz: string) {
 function verbuchen() {
   const d = daten.value
   if (!d) return
+  const korrektur = d.gebucht
   confirm.require({
-    header: `UStVA Q${d.quartal}/${d.jahr} verbuchen?`,
-    message:
-      `Es wird eine Abschlussbuchung zum ${datum(d.bis)} ins Journal geschrieben: ` +
-      `Die Vorsteuer (Kz. 66: ${elster(d.kz66)} €) wird auf die Umsatzsteuer-Forderung bzw. -Verbindlichkeit umgebucht ` +
-      `(Kz. 83: ${elster(d.kz83)} €). Erst verbuchen, nachdem die Voranmeldung bei ELSTER übermittelt wurde.`,
+    header: korrektur ? `Korrektur zu UStVA Q${d.quartal}/${d.jahr} verbuchen?` : `UStVA Q${d.quartal}/${d.jahr} verbuchen?`,
+    message: korrektur
+      ? `Nach der Abschlussbuchung kamen Buchungen dieses Quartals hinzu (Nachtrag Kz. 83: ${elster(d.nachtrag)} €). ` +
+        `Es wird eine Korrekturbuchung zum ${datum(d.bis)} geschrieben, die die Steuerkonten wieder ausgleicht. ` +
+        `Die Voranmeldung muss bei ELSTER berichtigt werden.`
+      : `Es wird eine Abschlussbuchung zum ${datum(d.bis)} ins Journal geschrieben: ` +
+        `Umsatzsteuer und Vorsteuer (Kz. 66: ${elster(d.kz66)} €) werden auf die Umsatzsteuer-Forderung bzw. -Verbindlichkeit umgebucht ` +
+        `(Kz. 83: ${elster(d.kz83)} €). Erst verbuchen, nachdem die Voranmeldung bei ELSTER übermittelt wurde.`,
     icon: 'pi pi-book',
     acceptProps: { label: 'Verbuchen', icon: 'pi pi-check' },
     rejectProps: { label: 'Abbrechen', severity: 'secondary', outlined: true },
@@ -138,6 +148,26 @@ function verbuchen() {
     </template>
 
     <template v-else-if="daten">
+      <h3 class="abschnitt">Steuerpflichtige Umsätze</h3>
+      <div class="zeile">
+        <div class="beschreibung">
+          Umsätze zum Steuersatz von 19 % (Bemessungsgrundlage ohne Umsatzsteuer, volle Euro)
+          <div class="leise klein">Umsatzsteuer laut Konto: <Geld :wert="daten.ust81" /></div>
+        </div>
+        <div class="kz">81</div>
+        <div class="feld"><span class="mono">{{ ganzeEuro(daten.kz81) }}</span></div>
+        <Button icon="pi pi-copy" text rounded severity="secondary" :aria-label="'Kennzahl 81 kopieren'" v-tooltip.left="'Kopieren'" @click="kopieren(ganzeEuro(daten.kz81), '81')" />
+      </div>
+      <div v-if="num(daten.kz86) !== 0 || num(daten.ust86) !== 0" class="zeile">
+        <div class="beschreibung">
+          Umsätze zum Steuersatz von 7 % (Bemessungsgrundlage ohne Umsatzsteuer, volle Euro)
+          <div class="leise klein">Umsatzsteuer laut Konto: <Geld :wert="daten.ust86" /></div>
+        </div>
+        <div class="kz">86</div>
+        <div class="feld"><span class="mono">{{ ganzeEuro(daten.kz86) }}</span></div>
+        <Button icon="pi pi-copy" text rounded severity="secondary" :aria-label="'Kennzahl 86 kopieren'" v-tooltip.left="'Kopieren'" @click="kopieren(ganzeEuro(daten.kz86), '86')" />
+      </div>
+
       <h3 class="abschnitt">Abziehbare Vorsteuerbeträge</h3>
       <div class="zeile">
         <div class="beschreibung">Vorsteuerbeträge aus Rechnungen von anderen Unternehmern (§ 15 Abs. 1 Satz 1 Nr. 1 UStG)</div>
@@ -157,6 +187,12 @@ function verbuchen() {
         <Button icon="pi pi-copy" text rounded severity="secondary" :aria-label="'Kennzahl 83 kopieren'" v-tooltip.left="'Kopieren'" @click="kopieren(elster(daten.kz83), '83')" />
       </div>
 
+      <Message v-for="(h, i) in daten.hinweise" :key="i" severity="warn" :closable="false" class="mt">{{ h }}</Message>
+      <Message v-if="nachtragOffen" severity="warn" :closable="false" class="mt">
+        Nach der Abschlussbuchung kamen Buchungen dieses Quartals hinzu: Nachtrag Kz. 83 {{ elster(daten.nachtrag) }} €.
+        Die Voranmeldung bei ELSTER berichtigen und die Korrektur verbuchen.
+      </Message>
+
       <p class="ergebnis">
         <template v-if="erstattung">Erstattung durch das Finanzamt: <Geld :wert="-num(daten.kz83)" stark /></template>
         <template v-else-if="num(daten.kz83) > 0">Zahllast an das Finanzamt: <Geld :wert="daten.kz83" stark /></template>
@@ -173,7 +209,16 @@ function verbuchen() {
       <span v-else-if="!quartalVorbei" class="leise"> Das Quartal läuft noch; Werte können sich ändern.</span>
     </Message>
     <Button
-      v-if="!daten.gebucht"
+      v-if="nachtragOffen"
+      label="Korrektur verbuchen"
+      icon="pi pi-book"
+      severity="warn"
+      :loading="bucht"
+      v-tooltip.top="'Korrekturbuchung über den Nachtrag ins Journal schreiben'"
+      @click="verbuchen"
+    />
+    <Button
+      v-else-if="!daten.gebucht"
       label="Verbuchen"
       icon="pi pi-book"
       :loading="bucht"
@@ -206,6 +251,7 @@ function verbuchen() {
 .aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 1rem; max-width: 860px; justify-content: space-between; }
 .hinweis { flex: 1; min-width: 16rem; }
 .mb { margin-bottom: 0.75rem; }
+.mt { margin-top: 0.75rem; }
 
 @media (max-width: 560px) {
   .zeile { grid-template-columns: 1fr auto 2.5rem; }

@@ -28,7 +28,8 @@
 <li>Jeder Schreibvorgang (Import, UStVA-Buchung) wird genau ein Commit mit <strong>genau den Dateien, die er geschrieben hat</strong> – nie <code>git add -A</code>. Andere geänderte oder vorgemerkte Dateien bleiben unberührt.</li>
 <li>Die Nachricht beschreibt den Vorgang, z.&nbsp;B. <code>Import Kontoauszug 2026-07 (3 Buchungen)</code>, <code>Import 3 Kontoauszüge 2026-01 bis 2026-03 (41 Buchungen)</code> oder <code>UStVA Q4/2026 verbucht (Kz 66: 12,48 €)</code>, jeweils mit dem Trailer <code>Belegbar-Version: &lt;version&gt;</code>.</li>
 <li><strong>Keine überschriebenen Handarbeiten:</strong> Hat eine der Zieldateien nicht committete Änderungen, bricht Belegbar vor dem Schreiben ab.</li>
-<li>Ist <code>[git] branch</code> gesetzt und ein anderer Branch ausgecheckt, verweigert Belegbar Schreiben und <code>sync</code>.</li>
+<li>Ist <code>[git] branch</code> gesetzt und ein anderer Branch ausgecheckt, verweigert Belegbar Schreiben und <code>sync</code>. Bei einem <strong>detached HEAD</strong> (kein Branch ausgecheckt) schreibt Belegbar nie; <code>belegbar git status</code>, <code>belegbar pruefen</code> und die Oberfläche warnen dann.</li>
+<li><strong>Fehlgeschlagener Commit:</strong> Lässt sich der Commit nicht anlegen (z.&nbsp;B. weil das Signieren scheitert), stellt Belegbar die geschriebenen Dateien wieder her, nimmt sie aus dem Index und meldet den Fehler. Es bleibt nichts halb geschrieben zurück; ein erneuter Versuch schreibt und committet vollständig.</li>
 <li>Was Sie von Hand ändern (Kontenplan, <code>manuell.beancount</code>, <code>belegbar.toml</code>), committen Sie selbst.</li>
 </ul>
 <p>Abschalten: <code>[git] aktiv = false</code> in <code>belegbar.toml</code> oder einmalig <code>--kein-commit</code> (gilt auch für <code>serve</code> und <code>mcp</code>).</p>

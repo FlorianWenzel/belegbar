@@ -87,6 +87,8 @@ impl Vorlage {
                         "konten.bank" => Some(k.konten.bank.clone()),
                         "konten.vorsteuer_19" => Some(k.konten.vorsteuer_19.clone()),
                         "konten.ust_forderung" => Some(k.konten.ust_forderung.clone()),
+                        "konten.ust_verbindlichkeit" => Some(k.konten.ust_verbindlichkeit.clone()),
+                        "konten.ust_19" => Some(k.konten.ust_19.clone()),
                         "konten.ungeklaert" => Some(k.konten.ungeklaert.clone()),
                         n if n.parse::<usize>().is_ok() => {
                             let g: usize = n.parse().unwrap();

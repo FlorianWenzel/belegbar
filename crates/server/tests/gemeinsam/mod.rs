@@ -153,6 +153,53 @@ Kontoinhaber: Beispiel GmbH
     pfad
 }
 
+/// Erfundener FYRST-Auszug mit beliebigem Zeitraum als Text-PDF `dir/name`. `alt` = alter Saldo
+/// in Cent, `buchungen` = (Buchungstag, Betrag in Cent – negativ = Belastung, Gegenpartei, Zweck).
+pub fn auszug_pdf_frei(
+    dir: &Path,
+    name: &str,
+    von: chrono::NaiveDate,
+    bis: chrono::NaiveDate,
+    alt: i64,
+    buchungen: &[(chrono::NaiveDate, i64, &str, &str)],
+) -> PathBuf {
+    let cent = |c: i64| format!("{} {},{:02}", if c < 0 { "-" } else { "+" }, c.abs() / 100, c.abs() % 100);
+    let neu = alt + buchungen.iter().map(|b| b.1).sum::<i64>();
+    let mut zeilen = String::new();
+    for (tag, betrag, gegen, zweck) in buchungen {
+        let t = tag.format("%d.%m.");
+        let j = tag.format("%Y");
+        let vorgang = if *betrag < 0 { "SEPA Überweisung an" } else { "SEPA Überweisung von" };
+        zeilen.push_str(&format!(
+            " {t}    {t}    {vorgang:<40}    {}\n {j}      {j}      {gegen}\n                     {zweck}\n",
+            cent(*betrag)
+        ));
+    }
+    let text = format!(
+        "Kontoauszug vom {von} bis {bis}
+Kontoinhaber: Beispiel GmbH
+
+ Auszug     Seite   von   IBAN                          Alter Saldo per {vor}
+ 1          1       1     DE00 0000 0000 0000 0000 00   EUR             {alt}
+
+ Buchung   Valuta    Vorgang                                     Soll           Haben
+
+{zeilen}
+ Filialnummer        Kontonummer                    Neuer Saldo
+ 100                 0000000 00
+                                                    EUR             {neu}
+",
+        von = von.format("%d.%m.%Y"),
+        bis = bis.format("%d.%m.%Y"),
+        vor = von.pred_opt().unwrap().format("%d.%m.%Y"),
+        alt = cent(alt),
+        neu = cent(neu),
+    );
+    let pfad = dir.join(name);
+    std::fs::write(&pfad, text_pdf(&text)).unwrap();
+    pfad
+}
+
 /// Minimales PDF (Courier, WinAnsi) mit einer Textzeile je Zeile von `text`.
 fn text_pdf(text: &str) -> Vec<u8> {
     let mut inhalt = b"BT /F1 8 Tf 10 TL 20 800 Td\n".to_vec();

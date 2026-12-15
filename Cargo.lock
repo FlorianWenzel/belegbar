@@ -315,6 +315,7 @@ dependencies = [
  "belegbar-core",
  "belegbar-import",
  "chrono",
+ "getrandom 0.3.4",
  "rust_decimal",
  "serde",
  "serde_json",

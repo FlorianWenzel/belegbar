@@ -10,7 +10,10 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 
 pub const PROTOKOLL_STANDARD: &str = "2025-06-18";
-const PROTOKOLLE: [&str; 2] = ["2025-06-18", "2025-03-26"];
+/// Unterstützte Protokollversionen
+pub const PROTOKOLLE: [&str; 2] = ["2025-06-18", "2025-03-26"];
+/// Ab dieser Version gibt es keine JSON-RPC-Batches mehr
+const OHNE_BATCH: &str = "2025-06-18";
 
 /// Anleitung für den MCP-Client, mit Firma und Konten aus `belegbar.toml`.
 pub fn anleitung(z: &Zustand) -> String {
@@ -104,9 +107,12 @@ angeben. Standard: morgen, d. h. Stand nach allen heutigen Buchungen. Nur lesend
         {
             "name": "ustva",
             "title": "Umsatzsteuer-Voranmeldung",
-            "description": "Berechnet die Zahlen der vierteljährlichen Umsatzsteuer-Voranmeldung: Kz 66 (Vorsteuer \
-des Quartals) und Kz 83 (verbleibende Vorauszahlung, negativ = Erstattung) sowie ob die Abschlussbuchung \
-schon im Journal steht. Nur lesend.",
+            "description": "Berechnet die Zahlen der vierteljährlichen Umsatzsteuer-Voranmeldung: Kz 81/86 \
+(Bemessungsgrundlage der Umsätze zu 19 %/7 % aus Erlöskonten mit Metadatum `ust`, dazu die gebuchte Steuer \
+ust81/ust86), Kz 66 (Vorsteuer des Quartals) und Kz 83 (verbleibende Vorauszahlung = Umsatzsteuer − Vorsteuer, \
+negativ = Erstattung), ob die Abschlussbuchung schon im Journal steht (`gebucht`) und ob danach noch Buchungen \
+des Quartals hinzukamen (`nachtrag` ≠ 0). Fehler statt falscher Zahlen, wenn Erlös- oder Steuerkonten nicht \
+eingerichtet sind. Nur lesend.",
             "inputSchema": jahr_quartal.clone(),
             "annotations": { "readOnlyHint": true }
         },
@@ -114,9 +120,10 @@ schon im Journal steht. Nur lesend.",
             "name": "ustva_buchen",
             "title": "UStVA verbuchen",
             "description": "SCHREIBT INS JOURNAL: hängt an journal/<jahr>/ustva.beancount die Abschlussbuchung des \
-Quartals an (Vorsteuer → Forderung gegen das Finanzamt) und committet sie bei aktivem git (Ergebnis: Feld \
-`commit` mit hash und nachricht, ggf. `push_fehler`). Nur möglich, wenn das Journal fehlerfrei ist und \
-das Quartal noch nicht verbucht wurde. Vorher mit `ustva` prüfen und den Nutzer fragen.",
+Quartals an (alle Umsatzsteuer- und Vorsteuerkonten → Forderung bzw. Verbindlichkeit gegenüber dem Finanzamt) \
+bzw. – wenn nach dem Abschluss noch Buchungen des Quartals hinzukamen (`nachtrag`) – eine Korrekturbuchung, und \
+committet sie bei aktivem git (Ergebnis: Feld `commit` mit hash und nachricht, ggf. `push_fehler`). Nur möglich, \
+wenn das Journal fehlerfrei ist und etwas zu verbuchen ist. Vorher mit `ustva` prüfen und den Nutzer fragen.",
             "inputSchema": jahr_quartal,
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true }
         },
@@ -124,8 +131,9 @@ das Quartal noch nicht verbucht wurde. Vorher mit `ustva` prüfen und den Nutzer
             "name": "importieren",
             "title": "Kontoauszüge importieren",
             "description": "SCHREIBT INS DATENVERZEICHNIS: liest FYRST-Kontoauszüge (PDF) ein, prüft sie gegen alten und neuen \
-Saldo, ordnet die Umsätze per Regeln aus belegbar.toml zu, legt das PDF unter belege/bank/<jahr>/ ab und schreibt journal/<jahr>/<jahr>-<monat>.beancount. \
-Bestehende Monatsdateien werden nur mit force=true überschrieben (dabei gehen manuelle Änderungen in \
+Saldo, ordnet die Umsätze per Regeln aus belegbar.toml zu, legt das PDF unter belege/bank/<jahr>/ ab und schreibt journal/<jahr>/<jahr>-<monat>.beancount (ein weiterer \
+Auszug desselben Monats: <jahr>-<monat>-b.beancount; überschneidende Zeiträume sind ein Fehler). Ein schon \
+importierter Auszug wird nur mit force=true samt PDF ersetzt (dabei gehen manuelle Änderungen in \
 dieser Datei verloren). Erst wenn alle PDFs gültig sind, wird geschrieben; bei aktivem git entsteht genau ein \
 Commit mit den geschriebenen Dateien. Ergebnis: `importiert` (je Auszug), `commit` (hash, nachricht oder null), \
 ggf. `push_fehler`.",
@@ -138,7 +146,7 @@ ggf. `push_fehler`.",
                         "minItems": 1,
                         "description": "absolute Pfade der PDF-Dateien auf diesem Rechner"
                     },
-                    "force": { "type": "boolean", "default": false, "description": "bestehende Monatsdatei überschreiben" }
+                    "force": { "type": "boolean", "default": false, "description": "schon importierten Auszug (Monatsdatei und PDF) ersetzen" }
                 },
                 "required": ["pfade"],
                 "additionalProperties": false
@@ -263,12 +271,21 @@ fn werkzeug_aufrufen(z: &Zustand, name: &str, args: &Value) -> Result<Value, Str
 }
 
 /// Bearbeitet eine einzelne JSON-RPC-Nachricht. `None` = Benachrichtigung oder Antwort
-/// des Clients, also keine Antwort (HTTP 202).
+/// des Clients, also keine Antwort (HTTP 202). Verlangt `"jsonrpc": "2.0"` und eine `id` vom Typ
+/// String oder Zahl (sonst -32600 Invalid Request).
 pub fn nachricht(z: &Zustand, msg: &Value) -> Option<Value> {
     let Some(obj) = msg.as_object() else {
         return Some(rpc_fehler(&Value::Null, -32600, "Invalid Request: Objekt erwartet"));
     };
     let id = obj.get("id").cloned();
+    if let Some(i) = &id
+        && !(i.is_string() || i.is_number())
+    {
+        return Some(rpc_fehler(&Value::Null, -32600, "Invalid Request: `id` muss String oder Zahl sein"));
+    }
+    if obj.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+        return Some(rpc_fehler(&id.unwrap_or(Value::Null), -32600, "Invalid Request: `\"jsonrpc\": \"2.0\"` fehlt"));
+    }
     let Some(methode) = obj.get("method").and_then(Value::as_str) else {
         // Antwort des Clients auf eine (nie gestellte) Server-Anfrage
         if id.is_some() && (obj.contains_key("result") || obj.contains_key("error")) {
@@ -315,10 +332,34 @@ pub fn nachricht(z: &Zustand, msg: &Value) -> Option<Value> {
     })
 }
 
-/// Bearbeitet den Body eines `POST /mcp`: einzelne Nachricht oder Batch (2025-03-26).
-pub fn body(z: &Zustand, body: &Value) -> Option<Value> {
+/// Batches sind nur bis Protokollversion 2025-03-26 erlaubt (und nie mit `initialize`).
+/// `protokoll` = ausgehandelte Version (HTTP: Header `MCP-Protocol-Version`; fehlt er, gilt laut
+/// Spezifikation 2025-03-26). Fehler als JSON-RPC-Fehlerobjekt.
+pub fn batch_pruefen(body: &Value, protokoll: Option<&str>) -> Result<(), Value> {
+    let Value::Array(msgs) = body else { return Ok(()) };
+    if protokoll == Some(OHNE_BATCH) {
+        return Err(rpc_fehler(
+            &Value::Null,
+            -32600,
+            format!("Invalid Request: JSON-RPC-Batches gibt es in Protokollversion {OHNE_BATCH} nicht"),
+        ));
+    }
+    if msgs.is_empty() {
+        return Err(rpc_fehler(&Value::Null, -32600, "Invalid Request: leerer Batch"));
+    }
+    if msgs.iter().any(|m| m.get("method").and_then(Value::as_str) == Some("initialize")) {
+        return Err(rpc_fehler(&Value::Null, -32600, "Invalid Request: `initialize` darf nicht in einem Batch stehen"));
+    }
+    Ok(())
+}
+
+/// Bearbeitet den Body eines `POST /mcp` bzw. eine stdio-Zeile: einzelne Nachricht oder Batch
+/// (nur 2025-03-26, siehe [`batch_pruefen`]).
+pub fn body(z: &Zustand, body: &Value, protokoll: Option<&str>) -> Option<Value> {
+    if let Err(f) = batch_pruefen(body, protokoll) {
+        return Some(f);
+    }
     match body {
-        Value::Array(msgs) if msgs.is_empty() => Some(rpc_fehler(&Value::Null, -32600, "Invalid Request: leerer Batch")),
         Value::Array(msgs) => {
             let antworten: Vec<Value> = msgs.iter().filter_map(|m| nachricht(z, m)).collect();
             (!antworten.is_empty()).then(|| Value::Array(antworten))

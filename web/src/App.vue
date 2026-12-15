@@ -45,7 +45,8 @@ const signiert = computed(() => git.value?.letzter_commit?.signatur_gueltig ?? f
 const gitTooltip = computed(() => {
   const g = git.value
   if (!g) return ''
-  const teile = [`Branch ${g.branch ?? '(detached)'}`]
+  const teile = [`Branch ${g.branch ?? '(detached HEAD)'}`]
+  if (g.warnung) teile.push(`⚠ ${g.warnung}`)
   if (g.remote_url) teile.push(`${g.remote}: ${g.remote_url}`)
   if (g.ahead !== undefined) {
     teile.push(
@@ -103,6 +104,7 @@ onBeforeUnmount(() => {
       <div v-if="git" class="git-status">
         <RouterLink to="/verlauf" class="git-zeile" v-tooltip.right="gitTooltip" aria-label="git-Status, zum Verlauf">
           <i class="pi pi-code-branch" aria-hidden="true" />
+          <i v-if="git.warnung" class="pi pi-exclamation-triangle git-warnung" aria-label="Warnung" />
           <span class="git-branch">{{ git.branch ?? 'detached' }}</span>
           <span v-if="git.ahead" class="git-zahl">↑{{ git.ahead }}</span>
           <span v-if="git.behind" class="git-zahl">↓{{ git.behind }}</span>

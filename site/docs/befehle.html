@@ -32,20 +32,20 @@
 <div class="table-scroll"><table>
 <thead><tr><th scope="col">Befehl</th><th scope="col">Was er tut</th></tr></thead>
 <tbody>
-<tr><td><code>import &lt;pdf&gt;… [--force]</code></td><td>FYRST-Kontoauszüge einlesen → <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;.beancount</code>; <code>--force</code> überschreibt bestehende Monatsdateien</td></tr>
-<tr><td><code>pruefen</code></td><td>Journal prüfen; Exit-Code 0 nur ohne Fehler und ohne offene Buchungen</td></tr>
+<tr><td><code>import &lt;pdf&gt;… [--force]</code></td><td>FYRST-Kontoauszüge einlesen → <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;.beancount</code> (ein weiterer Auszug desselben Monats → <code>…-b.beancount</code>); <code>--force</code> ersetzt einen schon importierten Auszug samt PDF</td></tr>
+<tr><td><code>pruefen</code></td><td>Journal prüfen; Exit-Code 0 nur ohne Fehler und ohne offene Buchungen. Warnt zusätzlich bei UStVA-Nachträgen nach dem Abschluss und bei einem detached HEAD</td></tr>
 <tr><td><code>saldo [datum]</code></td><td>Kontensalden mit SKR04-Nummern zu Beginn eines Tages (Standard: heute); <code>2027-01-01</code> = Stand zum 31.12.2026</td></tr>
-<tr><td><code>ustva &lt;jahr&gt;-Q&lt;n&gt; [--buchen]</code></td><td>UStVA-Kennzahlen; mit <code>--buchen</code> die Abschlussbuchung schreiben</td></tr>
-<tr><td><code>git status</code></td><td>Branch, ↑/↓, geänderte Dateien, letzter Commit</td></tr>
+<tr><td><code>ustva &lt;jahr&gt;-Q&lt;n&gt; [--buchen]</code></td><td>UStVA-Kennzahlen (Kz 81, 86, 66, 83); mit <code>--buchen</code> die Abschlussbuchung bzw. eine Korrektur schreiben</td></tr>
+<tr><td><code>git status</code></td><td>Branch, ↑/↓, geänderte Dateien, letzter Commit; Warnung bei detached HEAD oder falschem Branch</td></tr>
 <tr><td><code>sync</code></td><td>Mit dem Remote abgleichen (fetch, fast-forward, push oder rebase + push)</td></tr>
 <tr><td><code>verlauf [-n 20]</code></td><td>Letzte Commits mit Signatur und Dateien</td></tr>
 <tr><td><code>mcp</code></td><td>MCP-Server über stdio</td></tr>
-<tr><td><code>serve [--port 7337] [--web &lt;dist&gt;]</code></td><td>Oberfläche, REST-API und <code>/mcp</code> auf <code>127.0.0.1</code></td></tr>
+<tr><td><code>serve [--port 7337] [--web &lt;dist&gt;] [--token &lt;token&gt;|auto]</code></td><td>Oberfläche, REST-API und <code>/mcp</code> auf <code>127.0.0.1</code>; mit <code>--token</code> (oder <code>BELEGBAR_TOKEN</code>) verlangen <code>/api</code> und <code>/mcp</code> ein <a href="mcp.html#token">Zugriffstoken</a>, Standard: keins</td></tr>
 </tbody></table></div>
 <p><code>serve</code> liefert die Oberfläche aus <code>--web &lt;verzeichnis&gt;</code>, sonst aus <code>$BELEGBAR_WEB</code>, sonst aus <code>web/dist</code> im Quellbaum, in dem das Programm gebaut wurde. Ohne gebaute Oberfläche laufen API und MCP trotzdem. <code>belegbar --help</code> zeigt alle Optionen.</p>
 
 <h2 id="api">REST-API</h2>
-<p>Die API ist für die eigene Oberfläche gedacht und nur von localhost erreichbar (Origin-/Host-Prüfung).</p>
+<p>Die API ist für die eigene Oberfläche gedacht und nur von localhost erreichbar (Origin-/Host-Prüfung für alle Pfade). Ist ein Zugriffstoken gesetzt, verlangt jeder Aufruf unter <code>/api</code> den Header <code>Authorization: Bearer &lt;token&gt;</code> (sonst HTTP 401); die Oberfläche erhält es über die ausgelieferte <code>index.html</code>.</p>
 <div class="table-scroll"><table>
 <thead><tr><th scope="col">Endpunkt</th><th scope="col">Bedeutung</th></tr></thead>
 <tbody>
@@ -54,14 +54,14 @@
 <tr><td><code>GET /api/buchungen?jahr=&amp;monat=&amp;suche=</code></td><td>Buchungen, gefiltert</td></tr>
 <tr><td><code>GET /api/salden?datum=JJJJ-MM-TT</code></td><td>Salden zu Beginn des Tages</td></tr>
 <tr><td><code>GET /api/ustva/&lt;jahr&gt;/&lt;quartal&gt;</code></td><td>UStVA-Kennzahlen</td></tr>
-<tr><td><code>POST /api/ustva/&lt;jahr&gt;/&lt;quartal&gt;/buchen</code></td><td>Abschlussbuchung schreiben</td></tr>
+<tr><td><code>POST /api/ustva/&lt;jahr&gt;/&lt;quartal&gt;/buchen</code></td><td>Abschlussbuchung bzw. Korrektur schreiben</td></tr>
 <tr><td><code>POST /api/import</code></td><td>Multipart, Felder <code>pdf</code>, optional <code>force=true</code>; Antwort <code>{importiert: […], commit, push_fehler?}</code></td></tr>
 <tr><td><code>GET /api/git</code></td><td>Git-Status oder <code>{aktiv: false, grund}</code></td></tr>
 <tr><td><code>POST /api/git/sync</code></td><td>Synchronisieren</td></tr>
 <tr><td><code>GET /api/verlauf?n=20</code></td><td>Letzte Commits</td></tr>
 <tr><td><code>/belege/…</code></td><td>Belege aus dem Datenverzeichnis</td></tr>
 </tbody></table></div>
-<p>Die Antworten von Import und UStVA-Buchung enthalten <code>commit</code> (<code>{hash, nachricht}</code> oder <code>null</code>) und bei fehlgeschlagenem Auto-Push <code>push_fehler</code>.</p>
+<p>Die Antworten von Import und UStVA-Buchung enthalten <code>commit</code> (<code>{hash, nachricht}</code> oder <code>null</code>) und bei fehlgeschlagenem Auto-Push <code>push_fehler</code>. Schlägt der Commit selbst fehl (z.&nbsp;B. weil das Signieren nicht klappt), nimmt Belegbar die geschriebenen Dateien zurück und meldet den Fehler; ein erneuter Versuch schreibt dann wieder vollständig.</p>
 <nav class="pager" aria-label="Blättern"><a href="../docs/mcp.html" rel="prev">← MCP</a><a href="../docs/gobd.html" rel="next">GoBD-Hinweise →</a></nav></article></div>
 </main>
 <footer class="site-footer">

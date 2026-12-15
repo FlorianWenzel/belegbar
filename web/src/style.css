@@ -79,6 +79,7 @@ code {
 .git-branch { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-zahl { font-weight: 600; color: var(--text); }
 .git-geaendert { color: var(--p-amber-500); font-weight: 600; }
+.git-warnung { color: var(--negativ); font-size: 0.8rem; }
 .git-signiert { margin-left: auto; color: var(--positiv); font-size: 0.8rem; }
 .git-status .p-button { justify-content: flex-start; }
 .git-status + .server-status { margin-top: 0; }

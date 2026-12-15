@@ -372,7 +372,13 @@ async fn rest_endpunkte() {
     let body = serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "verlauf", "arguments": { "n": 1 } } });
     let r = app
         .clone()
-        .oneshot(Request::post("/mcp").header("content-type", "application/json").body(Body::from(body.to_string())).unwrap())
+        .oneshot(
+            Request::post("/mcp")
+                .header("content-type", "application/json")
+                .header("accept", "application/json, text/event-stream")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
         .await
         .unwrap();
     let v: Value = serde_json::from_slice(&axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap()).unwrap();
@@ -470,11 +476,177 @@ fn leeres_remote_klonen() {
     assert_eq!(git(&remote, &["rev-parse", "main"]), head(&ziel));
 }
 
+// ---------------------------------------------------------------- Review-Befunde
+
+fn d(j: i32, m: u32, t: u32) -> chrono::NaiveDate {
+    chrono::NaiveDate::from_ymd_opt(j, m, t).unwrap()
+}
+
+/// Zwei Auszüge im selben Monat (01.–15.03. und 16.–31.03.) und einer, der sich überschneidet.
+fn zwei_auszuege_im_monat(u: &Umgebung) -> [(PathBuf, String); 3] {
+    let dir = u.tmp.path();
+    let a = auszug_pdf_frei(dir, "a.pdf", d(2026, 3, 1), d(2026, 3, 15), 96820, &[(d(2026, 3, 5), -1190, "Muster Handel KG", "Bestellung 1")]);
+    let b = auszug_pdf_frei(dir, "b.pdf", d(2026, 3, 16), d(2026, 3, 31), 95630, &[(d(2026, 3, 20), -300, "Muster Handel KG", "Bestellung 2")]);
+    let c = auszug_pdf_frei(dir, "c.pdf", d(2026, 3, 10), d(2026, 3, 20), 95630, &[(d(2026, 3, 12), -100, "Muster Handel KG", "Bestellung 3")]);
+    [(a, "a.pdf".into()), (b, "b.pdf".into()), (c, "c.pdf".into())]
+}
+
+fn zweiter_auszug_im_selben_monat() {
+    let u = Umgebung::neu("");
+    let [a, b, c] = zwei_auszuege_im_monat(&u);
+    let e = dienste::importieren(&u.daten, std::slice::from_ref(&a), false, true).unwrap();
+    assert_eq!(e.importiert[0].datei, "journal/2026/2026-03.beancount");
+    assert_eq!(e.importiert[0].beleg, "belege/bank/2026/Kontoauszug_2026-03_FYRST.pdf");
+
+    // zweiter Auszug desselben Monats: eigene Datei und eigenes PDF, nicht übersprungen
+    let e = dienste::importieren(&u.daten, std::slice::from_ref(&b), false, true).unwrap();
+    let i = &e.importiert[0];
+    assert!(!i.uebersprungen);
+    assert_eq!(i.datei, "journal/2026/2026-03-b.beancount");
+    assert_eq!(i.beleg, "belege/bank/2026/Kontoauszug_2026-03-16_bis_2026-03-31_FYRST.pdf");
+    assert_eq!(dateien(&u.daten, "HEAD"), [i.beleg.as_str(), i.datei.as_str()]);
+    let st = dienste::status(&u.daten).unwrap();
+    assert!(st.fehler.is_empty(), "{:?}", st.fehler);
+    assert_eq!(st.buchungen, 6 + 2);
+    let text = std::fs::read_to_string(u.daten.join(&i.datei)).unwrap();
+    assert!(text.starts_with("; FYRST-Kontoauszug 16.03.2026–31.03.2026\n; Quelle: belege/bank/2026/Kontoauszug_2026-03-16_bis_2026-03-31_FYRST.pdf\n"), "{text}");
+
+    // derselbe Auszug noch einmal: übersprungen, gleich welcher
+    for p in [&a, &b] {
+        let e = dienste::importieren(&u.daten, std::slice::from_ref(p), false, true).unwrap();
+        assert!(e.importiert[0].uebersprungen && e.versioniert.commit.is_none());
+    }
+    // force ersetzt genau diesen Auszug samt PDF
+    let erster = std::fs::read(u.daten.join("journal/2026/2026-03.beancount")).unwrap();
+    std::fs::write(u.daten.join("belege/bank/2026/Kontoauszug_2026-03-16_bis_2026-03-31_FYRST.pdf"), b"kaputt").unwrap();
+    git(&u.daten, &["commit", "--quiet", "-am", "PDF beschädigt"]);
+    let e = dienste::importieren(&u.daten, std::slice::from_ref(&b), true, true).unwrap();
+    assert_eq!(e.importiert[0].datei, "journal/2026/2026-03-b.beancount");
+    assert_eq!(dateien(&u.daten, "HEAD"), ["belege/bank/2026/Kontoauszug_2026-03-16_bis_2026-03-31_FYRST.pdf"]);
+    assert_eq!(std::fs::read(u.daten.join("journal/2026/2026-03.beancount")).unwrap(), erster);
+    assert_eq!(std::fs::read(u.daten.join(&e.importiert[0].beleg)).unwrap(), std::fs::read(&b.0).unwrap());
+
+    // überschneidender Zeitraum → Fehler, nichts geschrieben
+    let vorher = u.anzahl_commits();
+    let f = dienste::importieren(&u.daten, std::slice::from_ref(&c), false, true).unwrap_err();
+    assert_eq!(f.status, 400);
+    assert!(f.meldung.contains("überschneidet"), "{}", f.meldung);
+    assert_eq!(u.anzahl_commits(), vorher);
+
+    // beide in einem Import
+    let u = Umgebung::neu("");
+    let [a, b, _] = zwei_auszuege_im_monat(&u);
+    let e = dienste::importieren(&u.daten, &[a.clone(), b, a], false, true).unwrap();
+    let namen: Vec<(&str, bool)> = e.importiert.iter().map(|i| (i.datei.as_str(), i.uebersprungen)).collect();
+    assert_eq!(namen, [("journal/2026/2026-03.beancount", false), ("journal/2026/2026-03-b.beancount", false), ("journal/2026/2026-03.beancount", true)]);
+    assert_eq!(dateien(&u.daten, "HEAD").len(), 4);
+}
+
+/// Commit schlägt fehl (Signieren unmöglich): Dateien und Index wie vorher, Wiederholung klappt.
+fn fehlgeschlagener_commit_wird_zurueckgenommen() {
+    let u = Umgebung::neu("");
+    if backend() == Some("libgit2") {
+        std::fs::write(u.daten.join(".git/belegbar-lokal.toml"), "[git]\nbackend = \"libgit2\"\nsignieren = true\n").unwrap();
+    } else {
+        git(&u.daten, &["config", "commit.gpgsign", "true"]);
+        git(&u.daten, &["config", "gpg.format", "openpgp"]);
+        git(&u.daten, &["config", "gpg.program", "false"]);
+    }
+    let vorher = u.anzahl_commits();
+    let ustva_vorher = std::fs::read(u.daten.join("journal/2026/ustva.beancount")).unwrap();
+
+    let f = dienste::importieren(&u.daten, &pdfs(&u, &[3]), false, true).unwrap_err();
+    assert!(f.meldung.contains("Commit fehlgeschlagen") && f.meldung.contains("vorherigen Zustand"), "{}", f.meldung);
+    assert!(!u.daten.join("journal/2026/2026-03.beancount").exists());
+    assert!(!u.daten.join("belege/bank/2026/Kontoauszug_2026-03_FYRST.pdf").exists());
+    assert_eq!(git(&u.daten, &["status", "--porcelain"]), "");
+
+    let f = dienste::ustva_buchen(&u.daten, 2026, 1, true).unwrap_err();
+    assert!(f.meldung.contains("Commit fehlgeschlagen"), "{}", f.meldung);
+    assert_eq!(std::fs::read(u.daten.join("journal/2026/ustva.beancount")).unwrap(), ustva_vorher);
+    assert_eq!(git(&u.daten, &["status", "--porcelain"]), "");
+    assert_eq!(u.anzahl_commits(), vorher);
+
+    // Signieren repariert: die Wiederholung schreibt und committet (statt „übersprungen")
+    if backend() == Some("libgit2") {
+        std::fs::write(u.daten.join(".git/belegbar-lokal.toml"), "[git]\nbackend = \"libgit2\"\n").unwrap();
+    } else {
+        git(&u.daten, &["config", "commit.gpgsign", "false"]);
+    }
+    let e = dienste::importieren(&u.daten, &pdfs(&u, &[3]), false, true).unwrap();
+    assert!(!e.importiert[0].uebersprungen);
+    assert_eq!(dateien(&u.daten, "HEAD"), ["belege/bank/2026/Kontoauszug_2026-03_FYRST.pdf", "journal/2026/2026-03.beancount"]);
+    assert!(dienste::ustva_buchen(&u.daten, 2026, 1, true).unwrap().versioniert.commit.is_some());
+}
+
+/// Detached HEAD: Status warnt, Schreiben wird verweigert (auch ohne `[git] branch`).
+fn detached_head_verweigert_schreiben() {
+    let u = Umgebung::neu("");
+    git(&u.daten, &["checkout", "--quiet", "--detach"]);
+    let s = dienste::git_status(&u.daten).unwrap();
+    assert!(s.warnung.as_deref().is_some_and(|w| w.contains("detached HEAD")), "{:?}", s.warnung);
+    let vorher = u.anzahl_commits();
+    let f = dienste::importieren(&u.daten, &pdfs(&u, &[3]), false, true).unwrap_err();
+    assert_eq!(f.status, 409);
+    assert!(f.meldung.contains("detached HEAD"), "{}", f.meldung);
+    assert!(!u.daten.join("journal/2026/2026-03.beancount").exists());
+    assert_eq!(dienste::ustva_buchen(&u.daten, 2026, 1, true).unwrap_err().status, 409);
+    assert_eq!(u.anzahl_commits(), vorher);
+    git(&u.daten, &["checkout", "--quiet", "main"]);
+    assert!(dienste::git_status(&u.daten).unwrap().warnung.is_none());
+}
+
+/// Rechnung des Quartals nach der UStVA-Abschlussbuchung: Nachtrag, Warnung, Korrekturbuchung.
+fn ustva_nachtrag_nach_abschluss() {
+    let u = Umgebung::neu("");
+    dienste::ustva_buchen(&u.daten, 2026, 1, true).unwrap();
+    assert!(dienste::status(&u.daten).unwrap().warnungen.is_empty());
+    anhaengen(
+        &u.daten.join("journal/2026/manuell.beancount"),
+        "\n2026-03-20 * \"Software AG\" \"Rechnung nachgereicht\"\n  Expenses:Software  10.00 EUR\n  Assets:Vorsteuer:Satz19  1.90 EUR\n  Assets:Bank:Giro  -11.90 EUR\n",
+    );
+    git(&u.daten, &["commit", "--quiet", "-am", "nachgereicht"]);
+    let v = dienste::ustva(&u.daten, 2026, 1).unwrap();
+    assert!(v.gebucht);
+    assert_eq!((v.kz66.to_string(), v.nachtrag.to_string()), ("5.70".into(), "-1.90".into()));
+    let w = dienste::status(&u.daten).unwrap().warnungen;
+    assert!(w.len() == 1 && w[0].contains("2026-Q1") && w[0].contains("-1,90"), "{w:?}");
+
+    let g = dienste::ustva_buchen(&u.daten, 2026, 1, true).unwrap();
+    assert_eq!(g.versioniert.commit.unwrap().nachricht, "UStVA Q1/2026 Korrektur verbucht (Nachtrag Kz 83: -1,90 €)");
+    assert!(g.ustva.nachtrag.is_zero() && g.ustva.korrekturen == 1);
+    let text = std::fs::read_to_string(u.daten.join("journal/2026/ustva.beancount")).unwrap();
+    assert!(text.contains("\"UStVA Q1/2026 — Korrektur\"\n  ustva_abschluss: \"2026-Q1\"\n  ustva_korrektur: \"1\"\n"), "{text}");
+    let st = dienste::status(&u.daten).unwrap();
+    assert!(st.fehler.is_empty() && st.warnungen.is_empty(), "{:?} {:?}", st.fehler, st.warnungen);
+    assert_eq!(dienste::ustva_buchen(&u.daten, 2026, 1, true).unwrap_err().status, 409);
+}
+
 // ---------------------------------------------------------------- beide Umsetzungen
 
 macro_rules! fuer_beide {
     ($modul:ident, $backend:literal) => {
         mod $modul {
+            #[test]
+            fn zweiter_auszug_im_selben_monat() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::zweiter_auszug_im_selben_monat()
+            }
+            #[test]
+            fn fehlgeschlagener_commit_wird_zurueckgenommen() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::fehlgeschlagener_commit_wird_zurueckgenommen()
+            }
+            #[test]
+            fn detached_head_verweigert_schreiben() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::detached_head_verweigert_schreiben()
+            }
+            #[test]
+            fn ustva_nachtrag_nach_abschluss() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::ustva_nachtrag_nach_abschluss()
+            }
             #[test]
             fn leeres_remote_klonen() {
                 super::gemeinsam::backend_setzen(Some($backend));

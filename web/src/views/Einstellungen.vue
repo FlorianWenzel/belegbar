@@ -6,7 +6,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import SchluesselAnzeige from '../components/Schluessel.vue'
-import { appApi, fehlerText } from '../api'
+import { appApi, fehlerText, token } from '../api'
 import { appLaden, appStore, gitLaden, gitStore, statusStore } from '../store'
 import { kopieren } from '../format'
 
@@ -19,7 +19,11 @@ const laeuft = ref(false)
 
 /** MCP endpoint: in the app the embedded server, in the browser the serving `belegbar serve` */
 const mcpUrl = computed(() => app.value?.mcp_url ?? `${window.location.origin}/mcp`)
-const mcpBefehl = computed(() => `claude mcp add --transport http belegbar ${mcpUrl.value}`)
+const mcpBefehl = computed(
+  () =>
+    `claude mcp add --transport http belegbar ${mcpUrl.value}` +
+    (token ? ` --header "Authorization: Bearer ${token}"` : ''),
+)
 const backendText = computed(() => {
   const b = git.value?.backend ?? app.value?.backend
   return b === 'libgit2' ? 'eingebaut (libgit2)' : b === 'cli' ? 'git-Programm des Systems' : '–'
@@ -155,6 +159,10 @@ function neuerSchluessel() {
         <code class="umbruch">{{ mcpUrl }}</code>
         <Button icon="pi pi-copy" text size="small" aria-label="Adresse kopieren" @click="kopierenMitMeldung(mcpUrl)" />
       </div>
+      <p v-if="token" class="leise klein">
+        Der Server verlangt ein Zugriffstoken (<code>Authorization: Bearer …</code>); es steht im Befehl unten.
+        Wie ein Passwort behandeln.
+      </p>
       <p class="leise klein">Für Claude Code:</p>
       <div class="kopierzeile">
         <code class="umbruch">{{ mcpBefehl }}</code>

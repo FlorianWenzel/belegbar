@@ -35,13 +35,17 @@
 </tbody></table></div>
 
 <h2 id="konten"><code>[konten]</code></h2>
-<p>Konten, die Belegbar für bestimmte Aufgaben braucht. Alle müssen in <code>konten.beancount</code> eröffnet sein.</p>
+<p>Konten, die Belegbar für bestimmte Aufgaben braucht. Die Konten, die Sie tatsächlich bebuchen, müssen in <code>konten.beancount</code> eröffnet sein (für die UStVA-Abschlussbuchung auch <code>ust_forderung</code> bzw. <code>ust_verbindlichkeit</code>).</p>
 <div class="table-scroll"><table>
 <thead><tr><th scope="col">Schlüssel</th><th scope="col">Bedeutung</th><th scope="col">Standard</th></tr></thead>
 <tbody>
 <tr><td><code>bank</code></td><td>Bankkonto, auf das importierte Kontoauszüge gebucht werden</td><td><code>Assets:Bank</code></td></tr>
 <tr><td><code>vorsteuer_19</code></td><td>Abziehbare Vorsteuer 19&nbsp;% – Grundlage für Kz 66</td><td><code>Assets:Vorsteuer:Satz19</code></td></tr>
+<tr><td><code>vorsteuer_7</code></td><td>Abziehbare Vorsteuer 7&nbsp;% (zählt ebenfalls zu Kz 66), optional</td><td>–</td></tr>
+<tr><td><code>ust_19</code></td><td>Umsatzsteuer 19&nbsp;% (Steuer zu Kz 81)</td><td><code>Liabilities:Umsatzsteuer:Satz19</code></td></tr>
+<tr><td><code>ust_7</code></td><td>Umsatzsteuer 7&nbsp;% (Steuer zu Kz 86), optional</td><td>–</td></tr>
 <tr><td><code>ust_forderung</code></td><td>Forderung gegen das Finanzamt (angemeldete Erstattungen)</td><td><code>Assets:Forderungen:Umsatzsteuer</code></td></tr>
+<tr><td><code>ust_verbindlichkeit</code></td><td>Verbindlichkeit gegenüber dem Finanzamt (angemeldete Zahllast)</td><td><code>Liabilities:Verbindlichkeiten:Umsatzsteuer</code></td></tr>
 <tr><td><code>ungeklaert</code></td><td>Sammelkonto für Bankbewegungen, die keine Regel erkennt</td><td><code>Expenses:Ungeklaert</code></td></tr>
 </tbody></table></div>
 
@@ -85,7 +89,7 @@
 <tr><td><code>{1}</code> … <code>{9}</code></td><td>Gruppen aus <code>regex</code></td></tr>
 <tr><td><code>{finanzamt}</code></td><td><code>firma.finanzamt</code></td></tr>
 <tr><td><code>{firma}</code></td><td><code>firma.name</code></td></tr>
-<tr><td><code>{konten.bank}</code>, <code>{konten.vorsteuer_19}</code>, <code>{konten.ust_forderung}</code>, <code>{konten.ungeklaert}</code></td><td>die Konten aus <code>[konten]</code></td></tr>
+<tr><td><code>{konten.bank}</code>, <code>{konten.vorsteuer_19}</code>, <code>{konten.ust_19}</code>, <code>{konten.ust_forderung}</code>, <code>{konten.ust_verbindlichkeit}</code>, <code>{konten.ungeklaert}</code></td><td>die Konten aus <code>[konten]</code></td></tr>
 <tr><td><code>{{</code> und <code>}}</code></td><td>wörtliche geschweifte Klammern</td></tr>
 </tbody></table></div>
 <p>Metadaten erscheinen in der Buchung erst aus <code>meta</code>, dann aus <code>meta_regex</code>, jeweils alphabetisch.</p>

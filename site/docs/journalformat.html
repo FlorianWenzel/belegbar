@@ -27,12 +27,12 @@
 <dl>
 <dt><code>option</code></dt><dd>Wird gelesen und ignoriert (z.&nbsp;B. <code>title</code>, <code>operating_currency</code>) – für Beancount gedacht. <code>plugin</code>-Zeilen werden ebenfalls übergangen.</dd>
 <dt><code>include</code></dt><dd>Bindet Dateien ein; Glob-Muster relativ zur einbindenden Datei, Treffer in sortierter Reihenfolge.</dd>
-<dt><code>open</code></dt><dd>Eröffnet ein Konto ab einem Datum. Buchungen vor diesem Datum sind ein Fehler.</dd>
+<dt><code>open</code></dt><dd>Eröffnet ein Konto ab einem Datum. Buchungen vor diesem Datum sind ein Fehler, ebenso ein zweites <code>open</code> für dasselbe Konto.</dd>
 <dt>Buchungen</dt><dd>Datum, Flag <code>*</code> (geprüft) oder <code>!</code> (noch zu prüfen), Payee und Text in Anführungszeichen, darunter eingerückt Metadaten und Postings.</dd>
 <dt><code>balance</code></dt><dd>Saldo eines Kontos <em>zu Beginn</em> des angegebenen Tages, also ohne Buchungen dieses Tages – wie bei Beancount.</dd>
 <dt><code>document</code></dt><dd>Verknüpft eine Datei mit einem Konto; der Pfad gilt relativ zur Journaldatei. Fehlt die Datei, meldet <code>pruefen</code> einen Fehler.</dd>
 </dl>
-<p>Kontonamen beginnen mit <code>Assets</code>, <code>Liabilities</code>, <code>Equity</code>, <code>Income</code> oder <code>Expenses</code>. Beträge sind immer <code>EUR</code>; andere Währungen sind ein Fehler. <code>;</code> leitet einen Kommentar ein.</p>
+<p>Kontonamen beginnen mit <code>Assets</code>, <code>Liabilities</code>, <code>Equity</code>, <code>Income</code> oder <code>Expenses</code>; jeder weitere Bestandteil beginnt wie in Beancount mit einem Großbuchstaben oder einer Ziffer (<code>Assets:Bank:Giro</code>, nicht <code>Assets:bank</code>). Beträge sind immer <code>EUR</code> und werden als einfache Dezimalzahl geschrieben (<code>1000.00</code>, <code>-12.5</code>) – ohne Tausendertrennzeichen, <code>_</code> oder Exponent; andere Währungen sind ein Fehler. Eingerückt wird mit Leerzeichen oder Tabs; ein geschütztes Leerzeichen (U+00A0, z.&nbsp;B. aus einem kopierten Text) ist außerhalb von Anführungszeichen ein Fehler. <code>;</code> leitet einen Kommentar ein.</p>
 
 <h2 id="buchung">Eine Buchung</h2>
 <pre aria-label="Buchung mit Metadaten"><code>2026-01-05 * "Software AG" "Cloud Office 01/2026"
@@ -58,6 +58,8 @@
 <tr><td><code>rechnung</code></td><td>Buchung</td><td>Rechnungsnummer – keine feste Bedeutung, typischerweise per <code>meta_regex</code> aus dem Verwendungszweck.</td></tr>
 <tr><td><code>ustva</code></td><td>Buchung</td><td>Quartal, auf das sich eine Zahlung oder Erstattung des Finanzamts bezieht, z.&nbsp;B. <code>"2025-Q4"</code> – per Regel gesetzt.</td></tr>
 <tr><td><code>ustva_abschluss</code></td><td>Buchung</td><td>Kennung der UStVA-Abschlussbuchung, z.&nbsp;B. <code>"2026-Q4"</code>. Daran erkennt Belegbar, dass das Quartal verbucht ist.</td></tr>
+<tr><td><code>ustva_korrektur</code></td><td>Buchung</td><td>Laufende Nummer einer UStVA-Korrekturbuchung nach dem Abschluss (<code>"1"</code>, <code>"2"</code>, …).</td></tr>
+<tr><td><code>ust</code></td><td><code>open</code></td><td>Steuersatz eines Erlöskontos für die UStVA: <code>"19"</code> (Kz 81), <code>"7"</code> (Kz 86) oder <code>"0"</code>/<code>"frei"</code> (steuerfrei). Pflicht für jedes bebuchte <code>Income</code>-Konto, sobald eine UStVA berechnet wird.</td></tr>
 <tr><td><code>skr04</code></td><td><code>open</code></td><td>SKR04-Kontonummer; erscheint in den Salden.</td></tr>
 <tr><td><code>name</code></td><td><code>open</code></td><td>Lesbarer Kontoname für Salden und Oberfläche.</td></tr>
 </tbody></table></div>

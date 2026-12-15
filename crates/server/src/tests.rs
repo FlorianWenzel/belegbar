@@ -150,7 +150,8 @@ async fn api_buchungen_und_ustva() {
     assert_eq!(
         v,
         json!({ "jahr": 2026, "quartal": 1, "von": "2026-01-01", "bis": "2026-03-31",
-                "kz66": "3.80", "kz83": "-3.80", "gebucht": false })
+                "kz81": "0.00", "ust81": "0.00", "kz86": "0.00", "ust86": "0.00",
+                "kz66": "3.80", "kz83": "-3.80", "gebucht": false, "nachtrag": "0.00", "korrekturen": 0, "hinweise": [] })
     );
     let (s, _) = get_json(&app, "/api/ustva/2026/5").await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
@@ -273,7 +274,11 @@ async fn mcp_unbekannte_methode_und_parsefehler() {
     assert_eq!(v["id"], 11);
     assert_eq!(v["error"]["code"], -32601);
 
-    let req = Request::post("/mcp").header("content-type", "application/json").body(Body::from("{kaputt")).unwrap();
+    let req = Request::post("/mcp")
+        .header("content-type", "application/json")
+        .header("accept", "application/json")
+        .body(Body::from("{kaputt"))
+        .unwrap();
     let (s, v) = anfrage(&app, req).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     assert_eq!(v["error"]["code"], -32700);
@@ -296,6 +301,7 @@ async fn mcp_origin_pruefung() {
     ] {
         let req = Request::post("/mcp")
             .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream")
             .header("origin", origin)
             .body(Body::from(init.to_string()))
             .unwrap();
@@ -330,4 +336,158 @@ async fn statische_dateien_ohne_web_dist() {
     assert_eq!(r.status(), StatusCode::OK);
     let bytes = axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap();
     assert!(String::from_utf8_lossy(&bytes).contains("spa"));
+}
+
+/// Host-Prüfung gilt auch für Belege und Oberfläche (DNS-Rebinding), nicht nur für die API.
+#[tokio::test]
+async fn dns_rebinding_auch_fuer_belege_und_oberflaeche() {
+    let p = projekt();
+    std::fs::create_dir_all(p.path().join("web-dist/assets")).unwrap();
+    std::fs::write(p.path().join("web-dist/index.html"), "<!doctype html><html><head></head><body>spa</body></html>").unwrap();
+    std::fs::write(p.path().join("web-dist/assets/app.js"), "console.log(1)").unwrap();
+    let app = app(&p);
+    for pfad in ["/belege/bank/2026/Kontoauszug_2026-01_FYRST.pdf", "/", "/index.html", "/assets/app.js", "/buchungen/2026", "/api/status"] {
+        let req = Request::get(pfad).header("host", "evil.example:7337").body(Body::empty()).unwrap();
+        let r = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(r.status(), StatusCode::FORBIDDEN, "{pfad}");
+        let req = Request::get(pfad).header("host", "127.0.0.1:7337").body(Body::empty()).unwrap();
+        let r = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(r.status(), StatusCode::OK, "{pfad}");
+    }
+}
+
+/// Optionales Zugriffstoken: /api und /mcp nur mit `Authorization: Bearer`, die Oberfläche bekommt
+/// es in index.html; Belege und Dateien der Oberfläche brauchen es nicht.
+#[tokio::test]
+async fn zugriffstoken() {
+    let p = projekt();
+    std::fs::create_dir_all(p.path().join("web-dist/assets")).unwrap();
+    std::fs::write(p.path().join("web-dist/index.html"), "<!doctype html><html><head><title>B</title></head><body></body></html>").unwrap();
+    std::fs::write(p.path().join("web-dist/assets/app.js"), "console.log(1)").unwrap();
+    let token = "0123456789abcdef0123456789abcdef";
+    let app = router_mit(Zustand::neu(p.path().to_path_buf(), true).mit_token(Some(token.into())), p.path().join("web-dist"));
+    let mit = |pfad: &str, auth: Option<&str>| {
+        let mut b = Request::get(pfad);
+        if let Some(a) = auth {
+            b = b.header("authorization", a);
+        }
+        b.body(Body::empty()).unwrap()
+    };
+    let (s, v) = anfrage(&app, mit("/api/status", None)).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    assert!(v["fehler"].as_str().unwrap().contains("Zugriffstoken"));
+    assert_eq!(anfrage(&app, mit("/api/status", Some("Bearer falsch-falsch-falsch-falsch"))).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(anfrage(&app, mit("/api/gibtsnicht", None)).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(anfrage(&app, mit("/api/status", Some(&format!("Bearer {token}")))).await.0, StatusCode::OK);
+    let req = Request::post("/mcp")
+        .header("content-type", "application/json")
+        .header("accept", "application/json")
+        .body(Body::from(json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }).to_string()))
+        .unwrap();
+    let r = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(r.headers()["www-authenticate"], "Bearer");
+
+    // Oberfläche: Token als meta-Tag, nicht zwischengespeichert; andere Dateien unverändert
+    for pfad in ["/", "/index.html", "/ustva"] {
+        let r = app.clone().oneshot(mit(pfad, None)).await.unwrap();
+        assert_eq!(r.status(), StatusCode::OK, "{pfad}");
+        assert_eq!(r.headers()["cache-control"], "no-store");
+        let html = String::from_utf8(axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap().to_vec()).unwrap();
+        assert!(html.contains(&format!("<meta name=\"belegbar-token\" content=\"{token}\" />\n</head>")), "{html}");
+    }
+    let r = app.clone().oneshot(mit("/assets/app.js", None)).await.unwrap();
+    assert_eq!(axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap(), "console.log(1)");
+    let r = app.clone().oneshot(mit("/belege/bank/2026/Kontoauszug_2026-01_FYRST.pdf", None)).await.unwrap();
+    assert_eq!(r.status(), StatusCode::OK);
+
+    // ohne Token: kein meta-Tag
+    let ohne = app_ohne_token(&p);
+    let r = ohne.oneshot(mit("/", None)).await.unwrap();
+    let html = axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap();
+    assert!(!String::from_utf8_lossy(&html).contains("belegbar-token"));
+
+    assert!(token_pruefen_format("kurz").is_err());
+    assert!(token_pruefen_format("mit leerzeichen 0123456789").is_err());
+    assert_eq!(token_erzeugen().len(), 64);
+    assert_ne!(token_erzeugen(), token_erzeugen());
+}
+
+fn app_ohne_token(p: &tempfile::TempDir) -> Router {
+    app(p)
+}
+
+async fn mcp_mit(app: &Router, body: &str, kopf: &[(&str, &str)]) -> (StatusCode, Value) {
+    let mut b = Request::post("/mcp").header("content-type", "application/json");
+    for (k, v) in kopf {
+        b = b.header(*k, *v);
+    }
+    anfrage(app, b.body(Body::from(body.to_string())).unwrap()).await
+}
+
+/// MCP: jsonrpc 2.0 und id-Typ Pflicht, Batches nur bis 2025-03-26, Protokoll-Header und Accept.
+#[tokio::test]
+async fn mcp_konformitaet() {
+    let p = projekt();
+    let app = app(&p);
+    let json_accept = ("accept", "application/json, text/event-stream");
+    let ping = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+    let batch = r#"[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"ping"}]"#;
+
+    // Batches: ohne Header (= 2025-03-26) und mit 2025-03-26 erlaubt, mit 2025-06-18 nicht
+    let (s, v) = mcp_mit(&app, batch, &[json_accept]).await;
+    assert_eq!((s, v.as_array().map(Vec::len)), (StatusCode::OK, Some(2)));
+    let (s, v) = mcp_mit(&app, batch, &[json_accept, ("mcp-protocol-version", "2025-03-26")]).await;
+    assert_eq!((s, v.as_array().map(Vec::len)), (StatusCode::OK, Some(2)));
+    let (s, v) = mcp_mit(&app, batch, &[json_accept, ("mcp-protocol-version", "2025-06-18")]).await;
+    assert_eq!((s, &v["error"]["code"]), (StatusCode::BAD_REQUEST, &json!(-32600)));
+    let (s, _) = mcp_mit(&app, r#"[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}]"#, &[json_accept]).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // Protokoll-Header: unbekannte Version → 400
+    let (s, v) = mcp_mit(&app, ping, &[json_accept, ("mcp-protocol-version", "1999-01-01")]).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    assert!(v["error"]["message"].as_str().unwrap().contains("1999-01-01"));
+    assert_eq!(mcp_mit(&app, ping, &[json_accept, ("mcp-protocol-version", "2025-06-18")]).await.0, StatusCode::OK);
+
+    // Accept muss JSON zulassen
+    assert_eq!(mcp_mit(&app, ping, &[]).await.0, StatusCode::NOT_ACCEPTABLE);
+    assert_eq!(mcp_mit(&app, ping, &[("accept", "text/event-stream")]).await.0, StatusCode::NOT_ACCEPTABLE);
+    assert_eq!(mcp_mit(&app, ping, &[("accept", "*/*")]).await.0, StatusCode::OK);
+
+    // jsonrpc und id
+    for (body, id) in [
+        (r#"{"id":1,"method":"ping"}"#, json!(1)),
+        (r#"{"jsonrpc":"1.0","id":"x","method":"ping"}"#, json!("x")),
+        (r#"{"jsonrpc":"2.0","id":null,"method":"ping"}"#, Value::Null),
+        (r#"{"jsonrpc":"2.0","id":true,"method":"ping"}"#, Value::Null),
+        (r#"{"jsonrpc":"2.0","id":{"a":1},"method":"ping"}"#, Value::Null),
+        (r#"{"jsonrpc":"2.0","id":[1],"method":"ping"}"#, Value::Null),
+    ] {
+        let (s, v) = mcp_mit(&app, body, &[json_accept]).await;
+        assert_eq!(s, StatusCode::OK, "{body}");
+        assert_eq!(v["error"]["code"], -32600, "{body}: {v}");
+        assert_eq!(v["id"], id, "{body}");
+    }
+    let (_, v) = mcp_mit(&app, r#"{"jsonrpc":"2.0","id":"abc","method":"ping"}"#, &[json_accept]).await;
+    assert_eq!(v["result"], json!({}));
+}
+
+/// stdio: nach `initialize` mit 2025-06-18 keine Batches, mit 2025-03-26 schon.
+#[test]
+fn mcp_stdio_batches_nach_protokoll() {
+    let p = projekt();
+    let z = Zustand::neu(p.path().to_path_buf(), false);
+    let batch = r#"[{"jsonrpc":"2.0","id":1,"method":"ping"}]"#;
+    for (version, erlaubt) in [("2025-06-18", false), ("2025-03-26", true)] {
+        let mut s = stdio::Sitzung::default();
+        let init = format!(r#"{{"jsonrpc":"2.0","id":0,"method":"initialize","params":{{"protocolVersion":"{version}"}}}}"#);
+        stdio::zeile(&z, &mut s, &init).unwrap();
+        assert_eq!(s.protokoll.as_deref(), Some(version));
+        let v: Value = serde_json::from_str(&stdio::zeile(&z, &mut s, batch).unwrap()).unwrap();
+        assert_eq!(v.is_array(), erlaubt, "{version}: {v}");
+        if !erlaubt {
+            assert_eq!(v["error"]["code"], -32600);
+        }
+    }
 }

@@ -99,6 +99,22 @@ pub struct Status {
     pub saldenpruefungen: usize,
     pub fehler: Vec<FehlerDto>,
     pub offen: Vec<OffenDto>,
+    /// Warnungen, die kein Fehler im Journal sind (z. B. UStVA-Nachtrag nach dem Abschluss)
+    pub warnungen: Vec<String>,
+}
+
+/// Warnungen zum Journal: abgeschlossene Quartale, deren Steuerkonten wieder einen Rest haben.
+pub fn warnungen(l: &Ledger, k: &Konfig) -> Vec<String> {
+    ustva::offene_nachtraege(l, k)
+        .into_iter()
+        .map(|(q, n)| {
+            format!(
+                "UStVA {q} ist verbucht, aber die Steuerkonten des Quartals sind nicht mehr ausgeglichen (Nachtrag Kz 83: {} €) – \
+                 Korrektur mit `belegbar ustva {q} --buchen` bzw. „Verbuchen\" auf der UStVA-Seite",
+                komma(n)
+            )
+        })
+        .collect()
 }
 
 #[derive(Debug, Serialize)]
@@ -134,6 +150,7 @@ pub fn status(root: &Path) -> Ergebnis<Status> {
             .filter(|b| b.flag == Flag::Pruefen || b.postings.iter().any(|p| &p.konto == ungeklaert))
             .map(|b| OffenDto { datum: b.datum, payee: b.payee.clone(), text: b.text.clone() })
             .collect(),
+        warnungen: warnungen(&l, &k),
     })
 }
 
@@ -277,7 +294,7 @@ pub fn ustva(root: &Path, jahr: i32, quartal: u32) -> Ergebnis<ustva::Ustva> {
     quartal_pruefen(quartal)?;
     let k = konfig(root)?;
     let l = laden(root);
-    ustva::berechnen(&l, &k, jahr, quartal).ok_or_else(|| DienstFehler::ungueltig("ungültiges Quartal"))
+    ustva::berechnen(&l, &k, jahr, quartal).map_err(DienstFehler::konflikt)
 }
 
 /// Ergebnis der UStVA-Buchung: die Zahlen und der Commit
@@ -289,7 +306,9 @@ pub struct UstvaGebucht {
     pub versioniert: Versioniert,
 }
 
-/// Verbucht die Vorsteuer des Quartals als Erstattungsanspruch (schreibt ins Journal) und
+/// Verbucht den Abschluss des Quartals (alle Umsatzsteuer- und Vorsteuerkonten gegen die Forderung
+/// bzw. Verbindlichkeit gegenüber dem Finanzamt) oder – wenn nach dem Abschluss noch Buchungen des
+/// Quartals hinzugekommen sind – eine Korrekturbuchung über den Nachtrag. Schreibt ins Journal und
 /// committet die Datei, wenn git aktiv ist und `commit` gilt.
 pub fn ustva_buchen(root: &Path, jahr: i32, quartal: u32, commit: bool) -> Ergebnis<UstvaGebucht> {
     quartal_pruefen(quartal)?;
@@ -301,21 +320,40 @@ pub fn ustva_buchen(root: &Path, jahr: i32, quartal: u32, commit: bool) -> Ergeb
             l.fehler.len()
         )));
     }
-    let u = ustva::berechnen(&l, &k, jahr, quartal).ok_or_else(|| DienstFehler::ungueltig("ungültiges Quartal"))?;
-    if u.gebucht {
-        return Err(DienstFehler::konflikt(format!("UStVA {} ist schon verbucht", u.kennung())));
+    let u = ustva::berechnen(&l, &k, jahr, quartal).map_err(DienstFehler::konflikt)?;
+    if !u.zu_buchen() {
+        return Err(DienstFehler::konflikt(format!("UStVA {} ist schon verbucht (kein Nachtrag offen)", u.kennung())));
+    }
+    let gegen = ustva::gegenkonto(&u, &k);
+    if !l.konten.contains_key(gegen) {
+        return Err(DienstFehler::konflikt(format!(
+            "Konto {gegen} ist nicht eröffnet – erst im Kontenplan anlegen (open-Direktive)"
+        )));
     }
     let git = git_zum_schreiben(root, &k, commit)?;
     let dateien = vec![ustva::datei_rel(jahr)];
     if let Some(g) = &git {
         g.vor_schreiben_pruefen(&dateien)?;
     }
-    ustva::buchen(root, &u, &k).map_err(|e| DienstFehler::intern(format!("Schreiben fehlgeschlagen: {e}")))?;
-    let betreff = format!("UStVA Q{quartal}/{jahr} verbucht (Kz 66: {} €)", komma(u.kz66));
-    let text = format!("Vorsteuer als Erstattungsanspruch gegen {}; Kz 83: {} €", k.firma.finanzamt, komma(u.kz83));
-    let versioniert = festhalten(git.as_ref(), &dateien, &betreff, &text)?;
+    let sicherung = Sicherung::anlegen(root, &dateien)?;
+    if let Err(e) = ustva::buchen(root, &u, &k) {
+        sicherung.wiederherstellen();
+        return Err(DienstFehler::intern(format!("Schreiben fehlgeschlagen: {e}")));
+    }
+    let (betreff, text) = if u.gebucht {
+        (
+            format!("UStVA Q{quartal}/{jahr} Korrektur verbucht (Nachtrag Kz 83: {} €)", komma(u.nachtrag)),
+            format!("Korrektur {} nach dem Abschluss, gegen {gegen}", u.korrekturen + 1),
+        )
+    } else {
+        (
+            format!("UStVA Q{quartal}/{jahr} verbucht (Kz 66: {} €)", komma(u.kz66)),
+            format!("Steuerkonten des Quartals gegen {gegen} ({}); Kz 83: {} €", k.firma.finanzamt, komma(u.kz83)),
+        )
+    };
+    let versioniert = festhalten(git.as_ref(), &dateien, &betreff, &text, &sicherung)?;
     let l = laden(root);
-    let ustva = ustva::berechnen(&l, &k, jahr, quartal).ok_or_else(|| DienstFehler::intern("Neuberechnung fehlgeschlagen"))?;
+    let ustva = ustva::berechnen(&l, &k, jahr, quartal).map_err(DienstFehler::intern)?;
     Ok(UstvaGebucht { ustva, versioniert })
 }
 
@@ -346,12 +384,9 @@ pub fn importieren(root: &Path, pdfs: &[(PathBuf, String)], force: bool, commit:
     belegbar_import::regeln::Regelwerk::neu(&k).map_err(|e| DienstFehler::intern(format!("belegbar.toml: {e}")))?;
     let mut plaene: Vec<Vorhaben> = Vec::new();
     for (pfad, name) in pdfs {
-        let mut v =
-            belegbar_import::planen(root, pfad, force, &k).map_err(|e| DienstFehler::ungueltig(ohne_tmp(pfad, name, &e)))?;
-        // derselbe Monat mehrfach im selben Import: nur der erste zählt
-        if plaene.iter().any(|p| p.datei_rel == v.datei_rel) {
-            v.ueberspringen();
-        }
+        // derselbe Auszug mehrfach im selben Import: nur der erste zählt (planen_mit überspringt)
+        let v = belegbar_import::planen_mit(root, pfad, force, &k, &plaene)
+            .map_err(|e| DienstFehler::ungueltig(ohne_tmp(pfad, name, &e)))?;
         plaene.push(v);
     }
     let dateien: Vec<String> = plaene.iter().flat_map(Vorhaben::dateien).collect();
@@ -359,12 +394,19 @@ pub fn importieren(root: &Path, pdfs: &[(PathBuf, String)], force: bool, commit:
     if let Some(g) = &git {
         g.vor_schreiben_pruefen(&dateien)?;
     }
+    let sicherung = Sicherung::anlegen(root, &dateien)?;
     let mut importiert = Vec::new();
     for (v, (pfad, name)) in plaene.iter().zip(pdfs) {
-        importiert.push(v.ausfuehren(root).map_err(|e| DienstFehler::intern(ohne_tmp(pfad, name, &e)))?);
+        match v.ausfuehren(root) {
+            Ok(i) => importiert.push(i),
+            Err(e) => {
+                sicherung.wiederherstellen();
+                return Err(DienstFehler::intern(ohne_tmp(pfad, name, &e)));
+            }
+        }
     }
     let (betreff, text) = import_nachricht(&plaene, &importiert);
-    let versioniert = festhalten(git.as_ref(), &dateien, &betreff, &text)?;
+    let versioniert = festhalten(git.as_ref(), &dateien, &betreff, &text, &sicherung)?;
     Ok(ImportErgebnis { importiert, versioniert })
 }
 
@@ -426,14 +468,67 @@ fn git_zum_schreiben(root: &Path, k: &Konfig, commit: bool) -> Ergebnis<Option<G
     Ok(Git::oeffnen(root, &k.git)?)
 }
 
-/// Committet die geschriebenen Dateien und pusht bei `auto_push`.
-fn festhalten(git: Option<&Git>, dateien: &[String], betreff: &str, text: &str) -> Ergebnis<Versioniert> {
+/// Inhalt der Dateien vor einem Schreibvorgang, um ihn bei einem Fehler (z. B. fehlgeschlagener
+/// Commit) vollständig zurückzunehmen.
+struct Sicherung {
+    dateien: Vec<(PathBuf, Option<Vec<u8>>)>,
+}
+
+impl Sicherung {
+    fn anlegen(root: &Path, dateien: &[String]) -> Ergebnis<Sicherung> {
+        let mut v = Vec::new();
+        for d in dateien {
+            let pfad = root.join(d);
+            let inhalt = match std::fs::read(&pfad) {
+                Ok(b) => Some(b),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => return Err(DienstFehler::intern(format!("{d}: {e}"))),
+            };
+            v.push((pfad, inhalt));
+        }
+        Ok(Sicherung { dateien: v })
+    }
+
+    /// Stellt den vorherigen Inhalt her (bzw. löscht neu angelegte Dateien); liefert Fehler als Text.
+    fn wiederherstellen(&self) -> Vec<String> {
+        let mut fehler = Vec::new();
+        for (pfad, inhalt) in &self.dateien {
+            let r = match inhalt {
+                Some(b) => std::fs::write(pfad, b),
+                None => match std::fs::remove_file(pfad) {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    r => r,
+                },
+            };
+            if let Err(e) = r {
+                fehler.push(format!("{}: {e}", pfad.display()));
+            }
+        }
+        fehler
+    }
+}
+
+/// Committet die geschriebenen Dateien und pusht bei `auto_push`. Schlägt der Commit fehl, werden
+/// die Dateien auf den Stand vor dem Schreiben zurückgesetzt und aus dem Index genommen.
+fn festhalten(git: Option<&Git>, dateien: &[String], betreff: &str, text: &str, sicherung: &Sicherung) -> Ergebnis<Versioniert> {
     let Some(g) = git else {
         return Ok(Versioniert { commit: None, push_fehler: None });
     };
-    let commit = g
-        .commit(dateien, betreff, text)
-        .map_err(|e| DienstFehler::intern(format!("Dateien geschrieben, aber nicht committet: {e}")))?;
+    let commit = match g.commit(dateien, betreff, text) {
+        Ok(c) => c,
+        Err(e) => {
+            let mut rest = sicherung.wiederherstellen();
+            if let Err(f) = g.index_zuruecksetzen(dateien) {
+                rest.push(f.to_string());
+            }
+            let zustand = if rest.is_empty() {
+                "nichts geändert – die Dateien sind wieder im vorherigen Zustand".to_string()
+            } else {
+                format!("Zurücksetzen unvollständig: {}", rest.join("; "))
+            };
+            return Err(DienstFehler::intern(format!("Commit fehlgeschlagen ({zustand}): {e}")));
+        }
+    };
     let push_fehler = match &commit {
         Some(_) if g.konfig().auto_push => g.push().err().map(|e| e.to_string()),
         _ => None,

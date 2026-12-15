@@ -62,10 +62,31 @@ pub struct Konten {
     pub bank: String,
     /// Abziehbare Vorsteuer 19 % (Kz 66 der UStVA)
     pub vorsteuer_19: String,
-    /// Forderung gegen das Finanzamt aus angemeldeter Umsatzsteuer
+    /// Abziehbare Vorsteuer 7 % (ebenfalls Kz 66); optional
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vorsteuer_7: Option<String>,
+    /// Umsatzsteuer 19 % (Steuer zu Kz 81)
+    pub ust_19: String,
+    /// Umsatzsteuer 7 % (Steuer zu Kz 86); optional
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ust_7: Option<String>,
+    /// Forderung gegen das Finanzamt aus angemeldeter Umsatzsteuer (Erstattung)
     pub ust_forderung: String,
+    /// Verbindlichkeit gegenüber dem Finanzamt aus angemeldeter Umsatzsteuer (Zahllast)
+    pub ust_verbindlichkeit: String,
     /// Sammelkonto für Bankbewegungen, die keine Regel erkennt
     pub ungeklaert: String,
+}
+
+impl Konten {
+    /// Alle Umsatzsteuer- und Vorsteuerkonten, die die UStVA abschließt (Vorsteuer zuerst).
+    pub fn steuerkonten(&self) -> Vec<&str> {
+        let mut v = vec![self.vorsteuer_19.as_str()];
+        v.extend(self.vorsteuer_7.as_deref());
+        v.push(self.ust_19.as_str());
+        v.extend(self.ust_7.as_deref());
+        v
+    }
 }
 
 impl Default for Konten {
@@ -73,7 +94,11 @@ impl Default for Konten {
         Konten {
             bank: "Assets:Bank".into(),
             vorsteuer_19: "Assets:Vorsteuer:Satz19".into(),
+            vorsteuer_7: None,
+            ust_19: "Liabilities:Umsatzsteuer:Satz19".into(),
+            ust_7: None,
             ust_forderung: "Assets:Forderungen:Umsatzsteuer".into(),
+            ust_verbindlichkeit: "Liabilities:Verbindlichkeiten:Umsatzsteuer".into(),
             ungeklaert: "Expenses:Ungeklaert".into(),
         }
     }

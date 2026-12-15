@@ -198,6 +198,13 @@ impl Umsetzung for CliGit {
         Ok(Some(self.lauf(&["rev-parse", "HEAD"])?.trim().to_string()))
     }
 
+    fn index_zuruecksetzen(&self, pfade: &[&str]) -> GitErgebnis<()> {
+        let mut args = if self.hat_commits()? { vec!["reset", "--quiet", "--"] } else { vec!["rm", "--cached", "--quiet", "--ignore-unmatch", "--"] };
+        args.extend_from_slice(pfade);
+        self.lauf(&args)?;
+        Ok(())
+    }
+
     fn remote_url(&self, remote: &str) -> GitErgebnis<Option<String>> {
         self.versuch(&["remote", "get-url", remote])
     }

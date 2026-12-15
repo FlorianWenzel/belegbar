@@ -29,7 +29,11 @@ export interface Firma {
 export interface Konten {
   bank: string
   vorsteuer_19: string
+  vorsteuer_7?: string
+  ust_19: string
+  ust_7?: string
   ust_forderung: string
+  ust_verbindlichkeit: string
   ungeklaert: string
 }
 
@@ -40,6 +44,8 @@ export interface Status {
   saldenpruefungen: number
   fehler: StatusFehler[]
   offen: OffenerPosten[]
+  /** warnings that are not journal errors, e.g. VAT booked after the quarter was closed */
+  warnungen: string[]
 }
 
 export interface Posting {
@@ -79,15 +85,32 @@ export interface UStVA {
   quartal: number
   von: Datum
   bis: Datum
-  /** Vorsteuer */
+  /** Bemessungsgrundlage 19 % (net revenue on accounts with `ust: "19"`) */
+  kz81: Dezimal
+  /** booked output VAT 19 % */
+  ust81: Dezimal
+  /** Bemessungsgrundlage 7 % */
+  kz86: Dezimal
+  /** booked output VAT 7 % */
+  ust86: Dezimal
+  /** Vorsteuer (19 % and 7 %) */
   kz66: Dezimal
   /** Verbleibende Vorauszahlung (negativ = Erstattung) */
   kz83: Dezimal
   gebucht: boolean
+  /** change of Kz 83 booked after the closing entry, not yet closed (0 if none) */
+  nachtrag: Dezimal
+  /** number of correction entries already booked */
+  korrekturen: number
+  /** plausibility hints */
+  hinweise: string[]
 }
 
 export interface ImportErgebnis {
+  /** journal file, e.g. "journal/2026/2026-07.beancount" (a second statement of a month: "…-b.beancount") */
   datei: string
+  /** stored PDF */
+  beleg: string
   /** month of the statement, e.g. "2026-07" */
   monat: string
   buchungen: number
@@ -145,6 +168,8 @@ export interface GitStatus {
   geaendert?: string[]
   letzter_commit?: CommitInfo
   auto_push?: boolean
+  /** e.g. detached HEAD or wrong branch – writes are refused */
+  warnung?: string
 }
 
 export interface SyncErgebnis {
@@ -208,10 +233,26 @@ export class ApiError extends Error {
 
 export const OFFLINE_MELDUNG = 'Server nicht erreichbar – `belegbar serve` starten'
 
+/**
+ * Access token of the server (`belegbar serve --token`, always in the app). The server injects it
+ * into index.html as `<meta name="belegbar-token">`; a page from another origin cannot read it.
+ */
+export const token: string | null =
+  typeof document !== 'undefined'
+    ? (document.querySelector('meta[name="belegbar-token"]')?.getAttribute('content') ?? null)
+    : null
+
+function kopfzeilen(extra?: HeadersInit): Headers {
+  const h = new Headers(extra)
+  if (!h.has('Accept')) h.set('Accept', 'application/json')
+  if (token) h.set('Authorization', `Bearer ${token}`)
+  return h
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
-    res = await fetch(url, { headers: { Accept: 'application/json' }, ...init })
+    res = await fetch(url, { ...init, headers: kopfzeilen(init?.headers) })
   } catch {
     throw new ApiError(OFFLINE_MELDUNG, 0, true)
   }
