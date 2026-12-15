@@ -4,19 +4,21 @@
 //! Die Oberfläche ruft wie überall HTTP-Endpunkte auf (`/api/app/*`); der Server spricht von hier aus mit
 //! den Kotlin-Plugins. Das WebView selbst bekommt keinen Zugriff auf Tauri-Befehle.
 
-use crate::{App, S, blockierend, zustand};
+use crate::{App, S, blockierend, kein_datenverzeichnis, zustand};
 use axum::Json;
 use axum::extract::State;
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use belegbar_core::belege::{Herkunft, pfad_sicher};
-use belegbar_core::fristen;
+use belegbar_core::{Sprache, Text, fristen, t};
 use belegbar_server::belege::{Angaben, Datei, Hinzugefuegt, hinzufuegen};
 use belegbar_server::dienste::{self, Versioniert};
+use belegbar_server::sprache::antwort as json_antwort;
 use chrono::{Local, TimeZone, Utc};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 use tauri::plugin::mobile::PluginInvokeError;
 use tauri::plugin::{PermissionState, PluginHandle, TauriPlugin};
@@ -37,13 +39,15 @@ pub fn plugin() -> TauriPlugin<Wry> {
         .build()
 }
 
-/// Ruft einen Befehl des Kotlin-Plugins auf (blockierend). `Ok(None)`: vom Nutzer abgebrochen.
-fn rufen<T: DeserializeOwned>(h: &AppHandle, befehl: &str, args: Value) -> Result<Option<T>, String> {
+/// Ruft einen Befehl des Kotlin-Plugins auf (blockierend). `Ok(None)`: vom Nutzer abgebrochen. Das Plugin
+/// meldet Fehler in der Sprache dieses Geräts (`sprache`).
+fn rufen<T: DeserializeOwned>(h: &AppHandle, befehl: &str, sprache: Sprache, mut args: Value) -> Result<Option<T>, Text> {
+    args["sprache"] = sprache.kuerzel().into();
     match h.state::<Nativ>().0.run_mobile_plugin(befehl, args) {
         Ok(t) => Ok(Some(t)),
         Err(PluginInvokeError::InvokeRejected(e)) if e.code.as_deref() == Some("ABGEBROCHEN") => Ok(None),
-        Err(PluginInvokeError::InvokeRejected(e)) => Err(e.message.unwrap_or_else(|| "unbekannter Fehler".into())),
-        Err(e) => Err(e.to_string()),
+        Err(PluginInvokeError::InvokeRejected(e)) => Err(e.message.map(Text::roh).unwrap_or_else(|| t!("unbekannter Fehler", "unknown error"))),
+        Err(e) => Err(Text::roh(e)),
     }
 }
 
@@ -67,8 +71,8 @@ struct NativDateien {
 }
 
 impl NativDatei {
-    fn lesen(&self) -> Result<Datei, String> {
-        let daten = std::fs::read(&self.pfad).map_err(|e| format!("{}: {e}", self.name))?;
+    fn lesen(&self) -> Result<Datei, Text> {
+        let daten = std::fs::read(&self.pfad).map_err(|e| Text::roh(format!("{}: {e}", self.name)))?;
         Ok(Datei { name: self.name.clone(), daten, text: self.text.clone() })
     }
 
@@ -85,9 +89,9 @@ fn nichts() -> Hinzugefuegt {
 
 /// Startet Scanner bzw. Bildauswahl und legt das Ergebnis in den Eingang. Schlägt das Ablegen fehl,
 /// bleiben die Dateien als „Geteiltes" erhalten und kommen beim nächsten Öffnen an die Reihe.
-fn erfassen(app: &App, h: &AppHandle, befehl: &str, quelle: Herkunft) -> Result<Hinzugefuegt, String> {
-    let daten = app.daten().ok_or("kein Datenverzeichnis eingerichtet")?;
-    let Some(NativDateien { dateien, .. }) = rufen(h, befehl, json!({ "mlkit": app.mlkit() }))? else { return Ok(nichts()) };
+fn erfassen(app: &App, h: &AppHandle, befehl: &str, quelle: Herkunft) -> Result<Hinzugefuegt, Text> {
+    let daten = app.daten().ok_or_else(kein_datenverzeichnis)?;
+    let Some(NativDateien { dateien, .. }) = rufen(h, befehl, app.einstellungen().sprache, json!({ "mlkit": app.mlkit() }))? else { return Ok(nichts()) };
     let gelesen = dateien.iter().map(NativDatei::lesen).collect::<Result<Vec<_>, _>>()?;
     let ergebnis = {
         let _sperre = app.sperre();
@@ -106,7 +110,15 @@ fn erfassen(app: &App, h: &AppHandle, befehl: &str, quelle: Herkunft) -> Result<
                     d.pfad.parent().is_some_and(|o| o.file_name().is_some_and(|n| std::fs::rename(o, z.join(n)).is_ok()))
                 })
             });
-            Err(if gerettet { format!("{} – der Beleg ist gesichert und wird beim nächsten Öffnen der App erneut abgelegt", e.meldung) } else { e.meldung })
+            Err(if gerettet {
+                t!(
+                    "{} – der Beleg ist gesichert und wird beim nächsten Öffnen der App erneut abgelegt",
+                    "{} – the receipt is safe; the app will try to add it again the next time you open it",
+                    e.meldung
+                )
+            } else {
+                e.meldung
+            })
         }
     }
 }
@@ -125,9 +137,9 @@ pub async fn bilder(State(app): S, h: H) -> Response {
 pub async fn geteilt(State(app): S, h: H) -> Response {
     let r = blockierend(move || {
         let Some(daten) = app.daten() else { return Ok(nichts()) };
-        let Some(NativDateien { dateien, fehler }) = rufen(&h, "geteilt", json!({ "mlkit": app.mlkit() }))? else { return Ok(nichts()) };
+        let Some(NativDateien { dateien, fehler }) = rufen(&h, "geteilt", app.einstellungen().sprache, json!({ "mlkit": app.mlkit() }))? else { return Ok(nichts()) };
         let mut e = nichts();
-        e.hinweise = fehler;
+        e.hinweise = fehler.into_iter().map(Text::roh).collect();
         for d in dateien {
             let r = {
                 let _sperre = app.sperre();
@@ -163,11 +175,11 @@ pub struct PdfAnfrage {
 /// Seiten eines Belegs als Bilder (das WebView von Android zeigt keine PDFs).
 pub async fn pdf(State(app): S, h: H, Json(a): Json<PdfAnfrage>) -> Response {
     let r = blockierend(move || {
-        let daten = app.daten().ok_or("kein Datenverzeichnis eingerichtet")?;
+        let daten = app.daten().ok_or_else(kein_datenverzeichnis)?;
         if !pfad_sicher(&a.datei) {
-            return Err(format!("ungültiger Pfad: {}", a.datei));
+            return Err(t!("ungültiger Pfad: {}", "invalid path: {}", a.datei));
         }
-        rufen::<Value>(&h, "pdfSeiten", json!({ "pfad": daten.join(&a.datei) }))
+        rufen::<Value>(&h, "pdfSeiten", app.einstellungen().sprache, json!({ "pfad": daten.join(&a.datei) }))
     })
     .await;
     antwort(r)
@@ -175,28 +187,29 @@ pub async fn pdf(State(app): S, h: H, Json(a): Json<PdfAnfrage>) -> Response {
 
 fn antwort<T: Serialize>(r: Result<T, Response>) -> Response {
     match r {
-        Ok(t) => Json(t).into_response(),
+        Ok(t) => json_antwort(t),
         Err(r) => r,
     }
 }
 
 // ---------------------------------------------------------------- App-Sperre
 
-fn authentifizieren(h: &AppHandle, grund: &str) -> Result<(), String> {
+/// Abfrage von Fingerabdruck, Gesicht oder Gerätesperre; `grund` steht in der Sprache dieses Geräts darin.
+fn authentifizieren(h: &AppHandle, grund: &Text, sprache: Sprache) -> Result<(), Text> {
     let o = AuthOptions {
         allow_device_credential: true,
         title: Some("Belegbar".into()),
         confirmation_required: Some(false),
         ..Default::default()
     };
-    h.biometric().authenticate(grund.into(), o).map_err(|e| format!("Nicht entsperrt: {e}"))
+    h.biometric().authenticate(grund.in_sprache(sprache).into(), o).map_err(|e| t!("Nicht entsperrt: {e}", "Not unlocked: {e}"))
 }
 
 /// Entsperrt die App mit Fingerabdruck, Gesicht oder Gerätesperre.
 pub async fn entsperren(State(app): S, h: H) -> Response {
     let a = app.clone();
     let r = blockierend(move || {
-        authentifizieren(&h, "Buchhaltung entsperren")?;
+        authentifizieren(&h, &t!("Buchhaltung entsperren", "Unlock your books"), a.einstellungen().sprache)?;
         a.gesperrt.store(false, Ordering::SeqCst);
         Ok(())
     })
@@ -217,7 +230,7 @@ pub async fn sperren(State(app): S) -> Response {
 
 /// Blendet bei eingeschalteter Sperre das Vorschaubild in der App-Übersicht aus.
 pub fn sichtschutz(h: &AppHandle, an: bool) {
-    if let Err(e) = rufen::<Value>(h, "sichtschutz", json!({ "an": an })) {
+    if let Err(e) = rufen::<Value>(h, "sichtschutz", Sprache::De, json!({ "an": an })) {
         eprintln!("Belegbar: Sichtschutz: {e}");
     }
 }
@@ -245,7 +258,8 @@ pub async fn geraet(State(app): S, h: H, Json(a): Json<GeraetAnfrage>) -> Respon
     let app2 = app.clone();
     let r = blockierend(move || {
         if let Some(an) = a.sperre {
-            authentifizieren(&h, if an { "App-Sperre einschalten" } else { "App-Sperre ausschalten" })?;
+            let grund = if an { t!("App-Sperre einschalten", "Turn on the app lock") } else { t!("App-Sperre ausschalten", "Turn off the app lock") };
+            authentifizieren(&h, &grund, app2.einstellungen().sprache)?;
             app2.einstellungen_aendern(|e| e.sperre = an)?;
             sichtschutz(&h, an);
         }
@@ -254,7 +268,10 @@ pub async fn geraet(State(app): S, h: H, Json(a): Json<GeraetAnfrage>) -> Respon
         }
         if let Some(an) = a.erinnerungen {
             if an && !matches!(h.notification().request_permission(), Ok(PermissionState::Granted)) {
-                return Err("Benachrichtigungen sind für Belegbar nicht erlaubt – bitte in den Android-Einstellungen freigeben".into());
+                return Err(t!(
+                    "Benachrichtigungen sind für Belegbar nicht erlaubt – bitte in den Android-Einstellungen freigeben",
+                    "Belegbar isn’t allowed to send notifications – please allow them in the Android settings"
+                ));
             }
             app2.einstellungen_aendern(|e| e.erinnerungen = an)?;
             erinnerungen_planen(&app2, &h)?;
@@ -271,30 +288,34 @@ pub async fn geraet(State(app): S, h: H, Json(a): Json<GeraetAnfrage>) -> Respon
 // ---------------------------------------------------------------- Erinnerungen
 
 /// Plant alle Erinnerungen neu (verbuchte UStVA und gelöschte Termine fallen so weg).
-pub fn erinnerungen_planen(app: &App, h: &AppHandle) -> Result<(), String> {
+pub fn erinnerungen_planen(app: &App, h: &AppHandle) -> Result<(), Text> {
+    // nacheinander, damit nach einem Wechsel der Sprache nicht ein älterer Durchgang gewinnt
+    static PLANEN: Mutex<()> = Mutex::new(());
+    let _planen = PLANEN.lock().unwrap_or_else(|e| e.into_inner());
     let n = h.notification();
     // nicht cancel_all(): das stürzt im Plugin (2.8.1) auf Android mit einer NullPointerException ab
-    n.cancel((1..=fristen::MAX_ERINNERUNGEN as i32).collect()).map_err(|e| e.to_string())?;
-    let Some(daten) = app.daten().filter(|_| app.einstellungen().erinnerungen) else { return Ok(()) };
+    n.cancel((1..=fristen::MAX_ERINNERUNGEN as i32).collect()).map_err(Text::roh)?;
+    let einstellungen = app.einstellungen();
+    let Some(daten) = einstellungen.daten.filter(|_| einstellungen.erinnerungen) else { return Ok(()) };
     let k = dienste::konfig(&daten).map_err(|e| e.meldung)?;
     let jetzt = Local::now().naive_local();
     let liste = fristen::erinnerungen(&fristen::fristen(&k, &dienste::laden(&daten), jetzt.date()), jetzt);
     for (i, fristen::Erinnerung { wann, titel, text }) in liste.into_iter().enumerate() {
         let Some(zeit) = Local.from_local_datetime(&wann).earliest() else { continue };
-        let date = time::OffsetDateTime::from_unix_timestamp(zeit.with_timezone(&Utc).timestamp()).map_err(|e| e.to_string())?;
+        let date = time::OffsetDateTime::from_unix_timestamp(zeit.with_timezone(&Utc).timestamp()).map_err(Text::roh)?;
         n.builder()
             .id(i as i32 + 1)
-            .title(titel)
-            .body(text)
+            .title(titel.in_sprache(einstellungen.sprache))
+            .body(text.in_sprache(einstellungen.sprache))
             .auto_cancel()
             .schedule(Schedule::At { date, repeating: false, allow_while_idle: true })
             .show()
-            .map_err(|e| e.to_string())?;
+            .map_err(Text::roh)?;
     }
     Ok(())
 }
 
-/// Plant im Hintergrund neu (Start der App, nach Abgleich oder UStVA-Buchung).
+/// Plant im Hintergrund neu (Start der App, nach Abgleich, UStVA-Buchung oder Wechsel der Sprache).
 pub fn erinnerungen_auffrischen(app: std::sync::Arc<App>, h: AppHandle) {
     if app.einstellungen().erinnerungen {
         std::thread::spawn(move || {

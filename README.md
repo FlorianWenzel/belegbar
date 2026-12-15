@@ -33,6 +33,7 @@ filed next to the journal and linked to their bookings.* — [belegbar.dev](http
   eingerichtet ist (Nachvollziehbarkeit nach GoBD). Dazu `sync`, Status und Verlauf.
 - **Web-Oberfläche** (Vue 3 + PrimeVue), **REST-API** und **MCP-Server** (stdio über `belegbar mcp` oder
   HTTP unter `/mcp`), nur lokal, optional mit Zugriffstoken.
+- **Deutsch und Englisch**: Die Oberfläche lässt sich je Gerät umschalten (siehe [Sprache](#sprache)).
 - **App für Desktop und Android** (Tauri 2): dieselbe Oberfläche, Einrichtung per SSH-Deploy-Key, git
   auch ohne installiertes git (libgit2) und mit SSH-signierten Commits. Auf Android zusätzlich Belege scannen
   (mit Texterkennung auf dem Gerät), „Teilen an Belegbar", App-Sperre und Erinnerungen.
@@ -527,6 +528,22 @@ nach seiner Oberkante einsortiert wie bei pdftotext. Erzwingen mit `BELEGBAR_PDF
 cargo run -p belegbar-import --example pdftext_vergleich -- ~/Buchhaltung/belege/bank/2026
 ```
 
+## Sprache
+
+Die Oberfläche gibt es auf Deutsch (Standard, unabhängig von der Systemsprache) und Englisch. Umschalten: „Einstellungen" →
+„Sprache / Language", in der App auch schon bei der Einrichtung und auf dem Sperrbildschirm. Die Wahl wirkt sofort und gilt
+nur für dieses Gerät: Die App merkt sie sich in ihrer `einstellungen.json`, der Browser im `localStorage`. In den Daten steht
+sie nicht.
+
+- **Immer deutsch** bleibt, was in die Bücher geht (Journal, `klaerungen.toml`, Commit-Nachrichten, Konten), dazu
+  Kommandozeile und MCP.
+- **Beträge** liest jede Sprache auf ihre Art: „1.234,56" auf Deutsch, „1,234.56" auf Englisch. Was nicht eindeutig ist, wird
+  abgelehnt; unter dem Feld steht der gelesene Wert. Die Werte zum Kopieren für ELSTER sind immer deutsch formatiert.
+- **REST-API**: Der Kopf `X-Belegbar-Sprache: en` liefert die Meldungen (`fehler`, `hinweise`, `warnungen`, `gruende`, …) auf
+  Englisch, ohne ihn sind sie deutsch. Feldnamen, Werte und Statuscodes sind in beiden Sprachen gleich.
+
+*The user interface is available in English: Einstellungen (the last menu item) → "Sprache / Language" → English.*
+
 ## App (Desktop und Android)
 
 `crates/app` ist eine Tauri-2-App („Belegbar", `dev.belegbar.app`). Sie startet den bekannten Server
@@ -547,7 +564,7 @@ Beim ersten Start fragt die App nach dem Datenverzeichnis:
 
 Unter „Einstellungen": Datenverzeichnis, Remote, git-Umsetzung, Fingerabdruck und öffentlicher Schlüssel,
 Signieren/Auto-Push, Wechseln bzw. Löschen der lokalen Kopie, MCP-Adresse. Die zusätzlichen Endpunkte der
-App liegen unter `/api/app/*` (`zustand`, `schluessel`, `klonen`, `ordner`, `git`, `zuruecksetzen`; auf Android
+App liegen unter `/api/app/*` (`zustand`, `schluessel`, `klonen`, `ordner`, `git`, `sprache`, `zuruecksetzen`; auf Android
 auch `scannen`, `bilder`, `geteilt`, `pdf`, `entsperren`, `sperren`, `geraet`).
 Ein leeres Repository kann die App (noch) nicht anlegen – das Datenverzeichnis zuerst am Rechner einrichten.
 
@@ -655,6 +672,7 @@ mit Token zusätzlich `Authorization: Bearer` für `/api` und `/mcp`. XML-Belege
 ```sh
 cargo test                        # nutzt die erfundenen Daten in testdaten/ und temporäre git-Repositories
 cd web && npm run dev             # Vite-Dev-Server, Proxy auf BELEGBAR_BACKEND (Standard :7337)
+cd web && npm test                # Beträge je Sprache, Texte, gespeicherte Sprache
 ```
 
 Aufbau: `crates/core` (Parser, Prüfungen, UStVA, Konfiguration, git mit den Umsetzungen cli und libgit2,
@@ -662,6 +680,10 @@ SSH-Schlüssel und -Signaturen), `crates/import` (Kontoauszug-Parser, PDF-Text, 
 E-Rechnungen, Auswertung von Belegtext),
 `crates/server` (axum, REST, MCP über HTTP und stdio), `crates/cli` (Programm `belegbar`), `crates/app`
 (Tauri-App für Desktop und Android), `web/` (Oberfläche).
+
+Texte der Oberfläche stehen in `web/src/sprache/de.ts` und `en.ts`; fehlt in einer Datei ein Schlüssel, scheitert
+`npm run build`. Meldungen des Servers entstehen mit `t!("deutsch", "englisch")` (`crates/core/src/sprache.rs`, dort auch die
+Liste der englischen Begriffe).
 
 Die git-Integrationstests (`crates/server/tests/git.rs`, `belege.rs`, `klaeren.rs`) laufen je einmal mit dem git-Programm (`cli::…`)
 und mit libgit2 (`libgit2::…`).

@@ -2,7 +2,8 @@
 //! Kontoauszug, Dokumente vorhanden.
 
 use crate::model::*;
-use crate::parse;
+use crate::sprache::Text;
+use crate::{parse, t};
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use std::collections::BTreeMap;
@@ -11,7 +12,7 @@ use std::path::Path;
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Fehler {
     pub quelle: Quelle,
-    pub meldung: String,
+    pub meldung: Text,
 }
 
 #[derive(Debug, Default)]
@@ -43,7 +44,7 @@ impl Ledger {
         l
     }
 
-    fn fehler(&mut self, quelle: &Quelle, meldung: String) {
+    fn fehler(&mut self, quelle: &Quelle, meldung: Text) {
         self.fehler.push(Fehler { quelle: quelle.clone(), meldung });
     }
 
@@ -54,7 +55,7 @@ impl Ledger {
         for d in &self.direktiven {
             if let Direktive::Eroeffnung { datum, konto, meta, quelle } = d {
                 if let Some(q) = erste.get(konto) {
-                    neue_fehler.push((quelle.clone(), format!("Konto {konto} doppelt eröffnet (zuerst {q})")));
+                    neue_fehler.push((quelle.clone(), t!("Konto {konto} doppelt eröffnet (zuerst {q})", "account {konto} is opened twice (first in {q})")));
                     continue;
                 }
                 erste.insert(konto.clone(), quelle.clone());
@@ -72,15 +73,16 @@ impl Ledger {
                         b.postings.iter().enumerate().filter(|(_, p)| p.betrag.is_none()).map(|(i, _)| i).collect();
                     let summe: Decimal = b.postings.iter().filter_map(|p| p.betrag).sum();
                     match leer.as_slice() {
-                        [] if !summe.is_zero() => neue_fehler.push((b.quelle.clone(), format!(
-                            "Soll ≠ Haben: Buchung ergibt {summe} EUR statt 0"
+                        [] if !summe.is_zero() => neue_fehler.push((b.quelle.clone(), t!(
+                            "Soll ≠ Haben: Buchung ergibt {summe} EUR statt 0",
+                            "debit ≠ credit: the transaction adds up to {summe} EUR instead of 0"
                         ))),
                         [i] => b.postings[*i].betrag = Some(-summe),
-                        [_, _, ..] => neue_fehler.push((b.quelle.clone(), "mehr als ein Posting ohne Betrag".into())),
+                        [_, _, ..] => neue_fehler.push((b.quelle.clone(), t!("mehr als ein Posting ohne Betrag", "more than one posting without an amount"))),
                         _ => {}
                     }
                     if b.postings.len() < 2 {
-                        neue_fehler.push((b.quelle.clone(), "Buchung braucht mindestens zwei Postings".into()));
+                        neue_fehler.push((b.quelle.clone(), t!("Buchung braucht mindestens zwei Postings", "a transaction needs at least two postings")));
                     }
                     for p in &b.postings {
                         self.konto_offen(&p.konto, b.datum, &b.quelle, &mut neue_fehler);
@@ -107,8 +109,9 @@ impl Ledger {
         for (datum, konto, soll, quelle) in saldo_checks {
             let ist = self.saldo(&konto, datum);
             if ist != soll {
-                neue_fehler.push((quelle, format!(
+                neue_fehler.push((quelle, t!(
                     "Saldo {konto} am {datum}: laut Auszug {soll} EUR, gebucht {ist} EUR (Differenz {})",
+                    "balance of {konto} on {datum}: {soll} EUR on the statement, {ist} EUR in the journal (difference {})",
                     soll - ist
                 )));
             }
@@ -118,7 +121,7 @@ impl Ledger {
         for d in &self.direktiven {
             if let Direktive::Dokument { pfad, quelle, .. } = d {
                 if !pfad.exists() {
-                    neue_fehler.push((quelle.clone(), format!("Dokument fehlt: {}", pfad.display())));
+                    neue_fehler.push((quelle.clone(), t!("Dokument fehlt: {}", "document is missing: {}", pfad.display())));
                 }
             }
         }
@@ -128,10 +131,10 @@ impl Ledger {
         }
     }
 
-    fn konto_offen(&self, konto: &str, datum: NaiveDate, quelle: &Quelle, fehler: &mut Vec<(Quelle, String)>) {
+    fn konto_offen(&self, konto: &str, datum: NaiveDate, quelle: &Quelle, fehler: &mut Vec<(Quelle, Text)>) {
         match self.konten.get(konto) {
-            None => fehler.push((quelle.clone(), format!("Konto nicht eröffnet: {konto}"))),
-            Some((ab, _)) if *ab > datum => fehler.push((quelle.clone(), format!("Konto {konto} erst ab {ab} eröffnet"))),
+            None => fehler.push((quelle.clone(), t!("Konto nicht eröffnet: {konto}", "account is not opened: {konto}"))),
+            Some((ab, _)) if *ab > datum => fehler.push((quelle.clone(), t!("Konto {konto} erst ab {ab} eröffnet", "account {konto} is only opened from {ab}"))),
             _ => {}
         }
     }

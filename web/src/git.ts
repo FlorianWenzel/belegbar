@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import { api, fehlerText } from './api'
+import { t } from './sprache/index.ts'
 import { allesLaden } from './store'
 
 const laeuft = ref(false)
@@ -16,7 +17,7 @@ export function useSync() {
       const r = await api.sync()
       toast.add({
         severity: r.aktion === 'aktuell' ? 'info' : 'success',
-        summary: r.aktion === 'aktuell' ? 'Bereits aktuell' : 'Synchronisiert',
+        summary: r.aktion === 'aktuell' ? t.value.git.aktuell : t.value.git.synchronisiert,
         detail: r.meldung,
         life: 5000,
       })
@@ -24,13 +25,13 @@ export function useSync() {
       if (fehler.length) {
         toast.add({
           severity: 'warn',
-          summary: `Journal hat ${fehler.length} Fehler`,
+          summary: t.value.git.journalFehler(fehler.length),
           detail: fehler.slice(0, 3).map((f) => `${f.datei}:${f.zeile} ${f.meldung}`).join('\n'),
           life: 10000,
         })
       }
     } catch (e) {
-      toast.add({ severity: 'error', summary: 'Synchronisieren fehlgeschlagen', detail: fehlerText(e), life: 10000 })
+      toast.add({ severity: 'error', summary: t.value.git.syncFehlgeschlagen, detail: fehlerText(e), life: 10000 })
     } finally {
       laeuft.value = false
       allesLaden()

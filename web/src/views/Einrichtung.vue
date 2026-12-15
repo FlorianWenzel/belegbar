@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Checkbox from 'primevue/checkbox'
 import Message from 'primevue/message'
 import SchluesselAnzeige from '../components/Schluessel.vue'
+import Rich from '../components/Rich.vue'
+import SprachWahl from '../components/SprachWahl.vue'
 import { appApi, fehlerText, type Schluessel } from '../api'
+import { sprache, t } from '../sprache/index.ts'
 import { allesLaden, appStore } from '../store'
 
 const router = useRouter()
@@ -23,6 +26,8 @@ const signieren = ref(true)
 const pfad = ref('')
 const laeuft = ref(false)
 const fehler = ref<string | null>(null)
+// a message in the previous language
+watch(sprache, () => (fehler.value = null))
 
 onMounted(async () => {
   if (!schluessel.value) {
@@ -71,21 +76,22 @@ async function ordnerWaehlen(mitPfad: boolean) {
 
 <template>
   <div class="einrichtung">
+    <SprachWahl class="sprachwahl" />
     <header class="kopf">
       <span class="marke-logo" aria-hidden="true">B</span>
       <div>
-        <h1>Belegbar einrichten</h1>
-        <p class="leise">Deine Buchhaltung liegt in einem git-Repository. Die App holt es per SSH und gleicht Änderungen damit ab.</p>
+        <h1>{{ t.einrichtung.titel }}</h1>
+        <p class="leise">{{ t.einrichtung.untertitel }}</p>
       </div>
     </header>
 
     <Message v-if="app?.fehler" severity="warn" class="abstand">
-      Das bisherige Datenverzeichnis ließ sich nicht öffnen: {{ app.fehler }}
+      {{ t.einrichtung.nichtGeoeffnet(app.fehler) }}
     </Message>
 
     <div v-if="desktop" class="wahl" role="tablist">
       <Button
-        label="Repository klonen"
+        :label="t.einrichtung.klonen"
         icon="pi pi-cloud-download"
         :outlined="weg !== 'klonen'"
         role="tab"
@@ -93,7 +99,7 @@ async function ordnerWaehlen(mitPfad: boolean) {
         @click="weg = 'klonen'"
       />
       <Button
-        label="Vorhandenen Ordner wählen"
+        :label="t.einrichtung.ordner"
         icon="pi pi-folder-open"
         :outlined="weg !== 'ordner'"
         role="tab"
@@ -104,35 +110,29 @@ async function ordnerWaehlen(mitPfad: boolean) {
 
     <template v-if="weg === 'klonen'">
       <section class="panel schritt">
-        <h2><span class="nummer">1</span> Zugangsschlüssel eintragen</h2>
-        <p>
-          Die App hat einen eigenen SSH-Schlüssel erzeugt. Trage den folgenden öffentlichen Schlüssel bei
-          GitHub, GitLab oder Gitea als <strong>Deploy-Key mit Schreibzugriff</strong> für das Buchhaltungs-Repository ein.
-        </p>
+        <h2><span class="nummer">1</span> {{ t.einrichtung.schluesselEintragen }}</h2>
+        <p><Rich :text="t.einrichtung.schluesselText" /></p>
         <SchluesselAnzeige v-if="schluessel" :schluessel="schluessel" />
-        <p v-else class="leise">Schlüssel wird erzeugt …</p>
+        <p v-else class="leise">{{ t.einrichtung.schluesselWird }}</p>
         <details class="hilfe">
-          <summary>Wo trage ich den Schlüssel ein?</summary>
+          <summary>{{ t.einrichtung.wo }}</summary>
           <ul>
-            <li><strong>GitHub:</strong> Repository → Settings → Deploy keys → „Add deploy key", Haken bei „Allow write access".</li>
-            <li><strong>GitLab:</strong> Repository → Settings → Repository → Deploy keys, „Grant write permissions to this key".</li>
-            <li><strong>Gitea/Forgejo:</strong> Repository → Einstellungen → Deploy-Schlüssel, „Schreibzugriff aktivieren".</li>
-            <li>
-              Für <strong>signierte Commits</strong> denselben Schlüssel zusätzlich in deinem Konto als <em>Signing Key</em>
-              hinterlegen (GitHub: Settings → SSH and GPG keys → New SSH key, Key type „Signing Key").
-            </li>
+            <li><Rich :text="t.einrichtung.github" /></li>
+            <li><Rich :text="t.einrichtung.gitlab" /></li>
+            <li><Rich :text="t.einrichtung.gitea" /></li>
+            <li><Rich :text="t.einrichtung.signierte" /></li>
           </ul>
         </details>
       </section>
 
       <section class="panel schritt">
-        <h2><span class="nummer">2</span> Repository klonen</h2>
+        <h2><span class="nummer">2</span> {{ t.einrichtung.klonen }}</h2>
         <form class="formular" @submit.prevent="klonen">
-          <label for="url">SSH-Adresse des Repositorys</label>
+          <label for="url">{{ t.einrichtung.adresse }}</label>
           <InputText
             id="url"
             v-model="url"
-            placeholder="git@github.com:firma/buchhaltung.git"
+            :placeholder="t.einrichtung.adressePlatzhalter"
             autocapitalize="off"
             autocomplete="off"
             spellcheck="false"
@@ -140,36 +140,36 @@ async function ordnerWaehlen(mitPfad: boolean) {
           />
           <div class="zwei">
             <div class="feld">
-              <label for="name">Name für Commits <span class="leise">(optional)</span></label>
+              <label for="name">{{ t.einrichtung.name }} <span class="leise">{{ t.einrichtung.optional }}</span></label>
               <InputText id="name" v-model="name" autocomplete="name" />
             </div>
             <div class="feld">
-              <label for="email">E-Mail für Commits <span class="leise">(optional)</span></label>
+              <label for="email">{{ t.einrichtung.email }} <span class="leise">{{ t.einrichtung.optional }}</span></label>
               <InputText id="email" v-model="email" type="email" autocomplete="email" autocapitalize="off" />
             </div>
           </div>
           <div class="option">
             <Checkbox v-model="signieren" input-id="signieren" binary />
-            <label for="signieren">Commits mit diesem Schlüssel signieren (SSH-Signatur)</label>
+            <label for="signieren">{{ t.einrichtung.signieren }}</label>
           </div>
           <Message v-if="fehler" severity="error">{{ fehler }}</Message>
-          <Button type="submit" label="Klonen und loslegen" icon="pi pi-cloud-download" :loading="laeuft" :disabled="!url.trim()" />
+          <Button type="submit" :label="t.einrichtung.los" icon="pi pi-cloud-download" :loading="laeuft" :disabled="!url.trim()" />
           <p class="leise klein">
-            Unbekannte Server werden beim ersten Verbinden vermerkt; ändert sich deren Schlüssel später, verweigert die App die Verbindung.
+            {{ t.einrichtung.hostHinweis }}
           </p>
         </form>
       </section>
     </template>
 
     <section v-else class="panel schritt">
-      <h2>Vorhandenes Datenverzeichnis</h2>
-      <p>Ein Ordner mit <code>main.beancount</code> (und meist <code>belegbar.toml</code>), z. B. eine vorhandene git-Arbeitskopie. Für git gelten dann deine eigenen Einstellungen (Schlüssel, Signatur).</p>
+      <h2>{{ t.einrichtung.vorhanden }}</h2>
+      <p><Rich :text="t.einrichtung.vorhandenText" /></p>
       <div class="formular">
-        <Button label="Ordner auswählen …" icon="pi pi-folder-open" :loading="laeuft" @click="ordnerWaehlen(false)" />
-        <label for="pfad">oder Pfad eingeben</label>
+        <Button :label="t.einrichtung.ordnerAuswaehlen" icon="pi pi-folder-open" :loading="laeuft" @click="ordnerWaehlen(false)" />
+        <label for="pfad">{{ t.einrichtung.pfad }}</label>
         <div class="pfad-zeile">
-          <InputText id="pfad" v-model="pfad" placeholder="/Users/…/Buchhaltung" autocapitalize="off" spellcheck="false" />
-          <Button label="Übernehmen" :disabled="!pfad.trim() || laeuft" @click="ordnerWaehlen(true)" />
+          <InputText id="pfad" v-model="pfad" :placeholder="t.einrichtung.pfadPlatzhalter" autocapitalize="off" spellcheck="false" />
+          <Button :label="t.einrichtung.uebernehmen" :disabled="!pfad.trim() || laeuft" @click="ordnerWaehlen(true)" />
         </div>
         <Message v-if="fehler" severity="error">{{ fehler }}</Message>
       </div>
@@ -179,6 +179,7 @@ async function ordnerWaehlen(mitPfad: boolean) {
 
 <style scoped>
 .einrichtung { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
+.sprachwahl { align-self: flex-end; }
 .kopf { display: flex; gap: 0.9rem; align-items: flex-start; }
 .kopf h1 { margin: 0; font-size: 1.5rem; }
 .kopf p { margin: 0.25rem 0 0; }

@@ -4,7 +4,8 @@
 //! Fällt der Tag auf ein Wochenende oder einen bundesweiten Feiertag, gilt der nächste Werktag
 //! (§ 108 Abs. 3 AO); landesrechtliche Feiertage bleiben außer Acht – die Frist ist dann eher zu früh.
 
-use crate::{Konfig, Ledger, ustva};
+use crate::sprache::{Tag, Text};
+use crate::{Konfig, Ledger, t, ustva};
 use chrono::{Datelike, Duration, Months, NaiveDate, NaiveDateTime, Weekday};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -17,7 +18,7 @@ pub enum Art {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Frist {
     pub datum: NaiveDate,
-    pub titel: String,
+    pub titel: Text,
     pub art: Art,
     /// Tag der Erinnerung
     pub erinnerung: NaiveDate,
@@ -62,7 +63,7 @@ pub fn ustva_frist(jahr: i32, quartal: u32, dauerfrist: bool) -> Option<NaiveDat
 pub fn fristen(k: &Konfig, l: &Ledger, heute: NaiveDate) -> Vec<Frist> {
     let f = &k.fristen;
     let mut v = Vec::new();
-    let mut neu = |datum: NaiveDate, titel: String, art, vorlauf: u32| {
+    let mut neu = |datum: NaiveDate, titel: Text, art, vorlauf: u32| {
         // mehr als 10 Jahre Vorlauf ergibt keinen Sinn (und könnte überlaufen)
         let erinnerung = datum - Duration::days(i64::from(vorlauf.min(3650)));
         v.push(Frist { datum, titel, art, erinnerung, tage: (datum - heute).num_days() });
@@ -84,13 +85,13 @@ pub fn fristen(k: &Konfig, l: &Ledger, heute: NaiveDate) -> Vec<Frist> {
                 continue;
             }
             if !verbucht(&format!("{jahr}-Q{quartal}")) {
-                neu(datum, format!("UStVA Q{quartal}/{jahr}"), Art::Ustva, f.vorlauf_tage);
+                neu(datum, t!("UStVA Q{quartal}/{jahr}", "VAT return (UStVA) Q{quartal} {jahr}"), Art::Ustva, f.vorlauf_tage);
             }
         }
     }
     for t in &f.termine {
         if t.datum >= heute - Duration::days(7) {
-            neu(t.datum, t.titel.clone(), Art::Eigene, t.vorlauf_tage.unwrap_or(f.vorlauf_tage));
+            neu(t.datum, Text::roh(&t.titel), Art::Eigene, t.vorlauf_tage.unwrap_or(f.vorlauf_tage));
         }
     }
     v.sort_by(|a, b| a.datum.cmp(&b.datum).then_with(|| a.titel.cmp(&b.titel)));
@@ -101,8 +102,8 @@ pub fn fristen(k: &Konfig, l: &Ledger, heute: NaiveDate) -> Vec<Frist> {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Erinnerung {
     pub wann: NaiveDateTime,
-    pub titel: String,
-    pub text: String,
+    pub titel: Text,
+    pub text: Text,
 }
 
 /// Höchstzahl geplanter Benachrichtigungen (Android begrenzt die Alarme einer App)
@@ -118,7 +119,7 @@ pub fn erinnerungen(fristen: &[Frist], jetzt: NaiveDateTime) -> Vec<Erinnerung> 
         for tag in tage {
             let wann = tag.and_hms_opt(9, 0, 0).expect("9 Uhr");
             if wann > jetzt && wann <= jetzt + Duration::days(400) {
-                let text = if tag == f.datum { "Heute fällig".into() } else { format!("Fällig am {}", f.datum.format("%d.%m.%Y")) };
+                let text = if tag == f.datum { t!("Heute fällig", "Due today") } else { t!("Fällig am {}", "Due on {}", Tag(f.datum)) };
                 v.push(Erinnerung { wann, titel: f.titel.clone(), text });
             }
         }
@@ -179,7 +180,7 @@ mod tests {
 
     #[test]
     fn erinnerungen_am_vorabend_und_am_tag() {
-        let frist = |datum, erinnerung, titel: &str| Frist { datum, titel: titel.into(), art: Art::Eigene, erinnerung, tage: 0 };
+        let frist = |datum, erinnerung, titel: &str| Frist { datum, titel: Text::roh(titel), art: Art::Eigene, erinnerung, tage: 0 };
         let jetzt = d(2027, 1, 8).and_hms_opt(12, 0, 0).unwrap();
         let e = erinnerungen(
             &[

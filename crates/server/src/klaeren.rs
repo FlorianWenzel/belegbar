@@ -15,7 +15,8 @@ use crate::dienste::{self, DienstFehler, Ergebnis, Versioniert, komma};
 use belegbar_core::belege::{self as ablage, Begleit, relativ};
 use belegbar_core::klaerung::{self, Klaerung, Neu, Posten, ist_ungeklaert};
 use belegbar_core::konfig::{DATEINAME, RegelDef, Richtung};
-use belegbar_core::{Buchung, Direktive, Flag, Konfig, Ledger, geld, konto_passt, ustva, ustva::quote};
+use belegbar_core::sprache::{Eur, Tag};
+use belegbar_core::{Buchung, Direktive, Flag, Konfig, Ledger, Text, geld, konto_passt, t, ustva, ustva::quote};
 use belegbar_import::regeln::{self, Regelwerk};
 use belegbar_import::render::BANK_ZEICHEN;
 use chrono::{Datelike, NaiveDate};
@@ -77,7 +78,8 @@ fn satz_lesen<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Decimal>,
 #[derive(Debug, Clone, Serialize)]
 pub struct PostenDto {
     pub konto: String,
-    pub name: String,
+    /// Name laut Kontenplan (deutsch); das Sammelkonto heißt „Ungeklärt"
+    pub name: Text,
     #[serde(serialize_with = "geld")]
     pub betrag: Decimal,
     /// Posten auf einem Umsatzsteuer-/Vorsteuerkonto
@@ -110,10 +112,10 @@ pub struct Vorschau {
     pub muster: Option<String>,
     /// warum „immer so" nicht geht; Speichern wird damit abgelehnt
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub immer_fehler: Option<String>,
+    pub immer_fehler: Option<Text>,
     /// schon verbuchte UStVA-Quartale, deren Steuer sich ändert; Speichern verlangt `nachtrag_ok`
     pub nachtrag: Vec<String>,
-    pub hinweise: Vec<String>,
+    pub hinweise: Vec<Text>,
 }
 
 #[derive(Debug, Serialize)]
@@ -141,7 +143,7 @@ pub struct KontoDto {
 #[derive(Debug, Serialize)]
 pub struct KontoVorschlag {
     pub konto: String,
-    pub grund: String,
+    pub grund: Text,
 }
 
 /// Woher die Vorbelegung des Steuersatzes kommt
@@ -181,7 +183,7 @@ pub struct Auskunft {
     pub empfaenger: Option<String>,
     /// warum „immer so" nicht angeboten wird
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub empfaenger_grund: Option<String>,
+    pub empfaenger_grund: Option<Text>,
     /// andere ungeklärte Buchungen desselben Empfängers
     pub gleiche: Vec<Gleiche>,
 }
@@ -207,7 +209,7 @@ fn ist_steuerkonto(k: &Konfig, konto: &str) -> bool {
 fn posten_dto(l: &Ledger, k: &Konfig, posten: &[Posten]) -> Vec<PostenDto> {
     let dto = |p: &Posten| PostenDto {
         konto: p.konto.clone(),
-        name: if p.konto == k.konten.ungeklaert { "Ungeklärt".into() } else { kontoname(l, &p.konto) },
+        name: if p.konto == k.konten.ungeklaert { t!("Ungeklärt", "Unexplained") } else { Text::roh(kontoname(l, &p.konto)) },
         betrag: p.betrag,
         steuer: ist_steuerkonto(k, &p.konto),
     };
@@ -221,15 +223,21 @@ fn gegenposten(b: &Buchung, bank: &str) -> Vec<Posten> {
 }
 
 /// Buchungen von Belegbar selbst (UStVA-Abschluss, Auslagen) und ohne Bankbewegung lassen sich nicht klären.
-fn klaerbar(b: &Buchung, bank: &str) -> Result<(), &'static str> {
+fn klaerbar(b: &Buchung, bank: &str) -> Result<(), Text> {
     if b.meta.contains_key("ustva_abschluss") || b.meta.contains_key("auslage") {
-        Err("diese Buchung hat Belegbar selbst erzeugt")
+        Err(t!("diese Buchung hat Belegbar selbst erzeugt", "Belegbar created this transaction itself"))
     } else if b.betrag(bank).is_zero() {
-        Err("die Buchung bewegt das Bankkonto nicht – bitte direkt im Journal ändern")
+        Err(t!(
+            "die Buchung bewegt das Bankkonto nicht – bitte direkt im Journal ändern",
+            "this transaction doesn’t touch the bank account – please change it in the journal"
+        ))
     } else if gegenposten(b, bank).is_empty() {
-        Err("die Buchung hat kein Gegenkonto")
+        Err(t!("die Buchung hat kein Gegenkonto", "the transaction has no other account besides the bank account"))
     } else if !b.meta.contains_key("bank") && gegenposten(b, bank).len() > 2 {
-        Err("diese Buchung ist von Hand auf mehrere Konten verteilt – bitte direkt im Journal ändern")
+        Err(t!(
+            "diese Buchung ist von Hand auf mehrere Konten verteilt – bitte direkt im Journal ändern",
+            "this transaction was split across several accounts by hand – please change it in the journal"
+        ))
     } else {
         Ok(())
     }
@@ -244,7 +252,7 @@ fn finden<'a>(alle: &'a [(String, &'a Buchung)], schluessel: &str) -> Ergebnis<&
     alle.iter()
         .find(|(s, _)| s == schluessel)
         .map(|(_, b)| *b)
-        .ok_or_else(|| DienstFehler { status: 404, meldung: format!("keine Buchung mit dem Schlüssel {schluessel}") })
+        .ok_or_else(|| DienstFehler::unbekannt(t!("keine Buchung mit dem Schlüssel {schluessel}", "no transaction with the key {schluessel}")))
 }
 
 // ---------------------------------------------------------------- Empfänger
@@ -260,22 +268,22 @@ const ALLGEMEIN: &[&str] = &[
 ];
 
 /// Prüft, ob `muster` einen Empfänger eindeutig genug bezeichnet.
-fn muster_pruefen(muster: &str) -> Result<(), String> {
+fn muster_pruefen(muster: &str) -> Result<(), Text> {
     if muster.chars().filter(|c| c.is_alphanumeric()).count() < 4 {
-        return Err(format!("„{muster}\" ist zu kurz, um den Empfänger sicher wiederzuerkennen"));
+        return Err(t!("„{muster}\" ist zu kurz, um den Empfänger sicher wiederzuerkennen", "“{muster}” is too short to recognise the payee reliably"));
     }
     let woerter = ablage::slug(muster);
     let eigen = woerter.split('-').any(|w| w.len() >= 3 && w.chars().any(|c| c.is_ascii_alphabetic()) && !ALLGEMEIN.contains(&w));
     if !eigen {
-        return Err(format!("„{muster}\" ist zu allgemein: Dahinter können verschiedene Empfänger stecken"));
+        return Err(t!("„{muster}\" ist zu allgemein: Dahinter können verschiedene Empfänger stecken", "“{muster}” is too general: it could be different payees"));
     }
     Ok(())
 }
 
 /// Text, an dem der Empfänger wiedererkannt wird: der Payee, sofern der Banktext mit ihm beginnt, ohne
 /// wechselnde Teile am Ende (Nummern, „via …").
-fn empfaenger(b: &Buchung, bank: &str) -> Result<String, String> {
-    let gegenpartei = voller_empfaenger(b, bank).ok_or("Der Banktext nennt den Empfänger nicht eindeutig")?;
+fn empfaenger(b: &Buchung, bank: &str) -> Result<String, Text> {
+    let gegenpartei = voller_empfaenger(b, bank).ok_or_else(empfaenger_unklar)?;
     let stabil: Vec<&str> = gegenpartei
         .split(' ')
         .take_while(|w| *w != "via" && w.chars().filter(char::is_ascii_digit).count() < 4)
@@ -283,6 +291,10 @@ fn empfaenger(b: &Buchung, bank: &str) -> Result<String, String> {
     let m = stabil.join(" ").trim().to_string();
     muster_pruefen(&m)?;
     Ok(m)
+}
+
+fn empfaenger_unklar() -> Text {
+    t!("Der Banktext nennt den Empfänger nicht eindeutig", "The bank’s text doesn’t clearly name the payee")
 }
 
 /// Gegenpartei laut Bank, wenn sie sich aus der Buchung ergibt
@@ -417,7 +429,7 @@ fn konto_vorschlaege(alle: &[(String, &Buchung)], b: &Buchung, muster: Option<&s
     for x in frueher {
         for p in gegenposten(x, bank).iter().filter(|p| !ist_steuerkonto(k, &p.konto)) {
             if v.len() < 3 && konten.iter().any(|c| c.konto == p.konto) && !v.iter().any(|y| y.konto == p.konto) {
-                v.push(KontoVorschlag { konto: p.konto.clone(), grund: format!("zuletzt am {}", x.datum.format("%d.%m.%Y")) });
+                v.push(KontoVorschlag { konto: p.konto.clone(), grund: t!("zuletzt am {}", "last used on {}", Tag(x.datum)) });
             }
         }
     }
@@ -426,13 +438,13 @@ fn konto_vorschlaege(alle: &[(String, &Buchung)], b: &Buchung, muster: Option<&s
 
 // ---------------------------------------------------------------- Konto
 
-fn zielkonto_pruefen(k: &Konfig, konto: &str) -> Result<(), String> {
+fn zielkonto_pruefen(k: &Konfig, konto: &str) -> Result<(), Text> {
     if konto == k.konten.ungeklaert {
-        Err("das ist das Sammelkonto für Ungeklärtes – bitte ein richtiges Konto wählen".into())
+        Err(t!("das ist das Sammelkonto für Ungeklärtes – bitte ein richtiges Konto wählen", "that’s the account for everything unexplained – please choose a proper account"))
     } else if konto_passt(konto, &k.konten.bank) {
-        Err(format!("{konto} ist das Bankkonto selbst"))
+        Err(t!("{konto} ist das Bankkonto selbst", "{konto} is the bank account itself"))
     } else if ist_steuerkonto(k, konto) {
-        Err(format!("{konto} ist ein Steuerkonto – die Steuer bucht Belegbar über den Steuersatz"))
+        Err(t!("{konto} ist ein Steuerkonto – die Steuer bucht Belegbar über den Steuersatz", "{konto} is a VAT account – Belegbar records the VAT using the VAT rate"))
     } else {
         Ok(())
     }
@@ -453,38 +465,41 @@ fn konto_aufloesen(l: &Ledger, angabe: &str) -> Ergebnis<String> {
             [n] => return Ok((*n).clone()),
             v => {
                 let liste = v.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ");
-                return Err(DienstFehler::ungueltig(format!("„{angabe}\" ist nicht eindeutig: {liste}")));
+                return Err(DienstFehler::ungueltig(t!("„{angabe}\" ist nicht eindeutig: {liste}", "“{angabe}” could be more than one account: {liste}")));
             }
         }
     }
-    Err(DienstFehler::ungueltig(format!("Konto {angabe} gibt es im Kontenplan nicht")))
+    Err(DienstFehler::ungueltig(t!("Konto {angabe} gibt es im Kontenplan nicht", "account {angabe} is not in the chart of accounts")))
 }
 
 /// Plant ein neues Aufwandskonto in `konten.beancount` und liefert seinen Kontonamen.
 fn konto_anlegen(root: &Path, l: &mut Ledger, n: &NeuesKonto, datum: NaiveDate, a: &mut Aenderungen) -> Ergebnis<String> {
-    let name = sauber(Some(n.name.clone())).ok_or_else(|| DienstFehler::ungueltig("neues Konto: Name fehlt"))?.replace('"', "'");
+    let name = sauber(Some(n.name.clone())).ok_or_else(|| DienstFehler::ungueltig(t!("neues Konto: Name fehlt", "new account: the name is missing")))?.replace('"', "'");
     if name.chars().count() > 120 {
-        return Err(DienstFehler::ungueltig("neues Konto: Name ist zu lang (höchstens 120 Zeichen)"));
+        return Err(DienstFehler::ungueltig(t!("neues Konto: Name ist zu lang (höchstens 120 Zeichen)", "new account: the name is too long (120 characters at most)")));
     }
     let skr04 = sauber(n.skr04.clone());
     if skr04.as_ref().is_some_and(|s| !(4..=8).contains(&s.len()) || !s.bytes().all(|b| b.is_ascii_digit())) {
-        return Err(DienstFehler::ungueltig("SKR04-Nummer: 4 bis 8 Ziffern, oder leer lassen"));
+        return Err(DienstFehler::ungueltig(t!("SKR04-Nummer: 4 bis 8 Ziffern, oder leer lassen", "SKR04 number: 4 to 8 digits, or leave it empty")));
     }
     for (konto, (_, m)) in &l.konten {
         let gleich = |feld: &str, w: &str| m.get(feld).is_some_and(|x| x.trim().to_lowercase() == w.to_lowercase());
         if gleich("name", &name) || skr04.as_ref().is_some_and(|s| gleich("skr04", s)) {
-            return Err(DienstFehler::konflikt(format!("Dieses Konto gibt es schon: „{}\" ({konto})", kontoname(l, konto))));
+            return Err(DienstFehler::konflikt(t!("Dieses Konto gibt es schon: „{}\" ({konto})", "This account already exists: “{}” ({konto})", kontoname(l, konto))));
         }
     }
     let teil = klaerung::kontobestandteil(&name)
-        .ok_or_else(|| DienstFehler::ungueltig("neues Konto: Der Name braucht mindestens einen Buchstaben oder eine Ziffer"))?;
+        .ok_or_else(|| DienstFehler::ungueltig(t!("neues Konto: Der Name braucht mindestens einen Buchstaben oder eine Ziffer", "new account: the name needs at least one letter or digit")))?;
     let belegt = |k: &str| l.konten.keys().any(|x| x.to_lowercase() == k.to_lowercase());
     let konto = std::iter::once(format!("Expenses:{teil}"))
         .chain((2..).map(|i| format!("Expenses:{teil}{i}")))
         .find(|k| !belegt(k))
         .expect("unendliche Folge");
     if !root.join(KONTENPLAN).is_file() || !l.eingebunden(&root.join(KONTENPLAN)) {
-        return Err(DienstFehler::konflikt(format!("{KONTENPLAN} fehlt oder ist nicht in main.beancount eingebunden – bitte das Konto von Hand anlegen")));
+        return Err(DienstFehler::konflikt(t!(
+            "{KONTENPLAN} fehlt oder ist nicht in main.beancount eingebunden – bitte das Konto von Hand anlegen",
+            "{KONTENPLAN} is missing or not included in main.beancount – please add the account by hand"
+        )));
     }
     // ab dem frühesten Datum des Kontenplans, damit das Konto auch für ältere Buchungen gilt
     let ab = l.konten.values().map(|(d, _)| *d).min().unwrap_or(datum).min(datum);
@@ -506,31 +521,45 @@ fn konto_anlegen(root: &Path, l: &mut Ledger, n: &NeuesKonto, datum: NaiveDate, 
 }
 
 /// Gegenposten zu einem Bankbetrag auf `konto` mit `satz` % Steuer, mit allen Prüfungen.
-fn posten_berechnen(l: &Ledger, k: &Konfig, konto: &str, satz: u32, betrag: Decimal, datum: NaiveDate, hinweise: &mut Vec<String>) -> Ergebnis<Vec<Posten>> {
-    let offen = |c: &str, was: &str| match l.konten.get(c) {
+fn posten_berechnen(l: &Ledger, k: &Konfig, konto: &str, satz: u32, betrag: Decimal, datum: NaiveDate, hinweise: &mut Vec<Text>) -> Ergebnis<Vec<Posten>> {
+    let offen = |c: &str, was: &Text| match l.konten.get(c) {
         Some((ab, _)) if *ab <= datum => Ok(()),
-        _ => Err(DienstFehler::konflikt(format!("{was} {c} ist am {} nicht eröffnet – erst im Kontenplan anlegen", datum.format("%d.%m.%Y")))),
+        _ => Err(DienstFehler::konflikt(t!(
+            "{was} {c} ist am {} nicht eröffnet – erst im Kontenplan anlegen",
+            "{was} {c} is not open on {} – add it to the chart of accounts first",
+            Tag(datum)
+        ))),
     };
-    offen(konto, "Konto")?;
+    offen(konto, &t!("Konto", "account"))?;
     zielkonto_pruefen(k, konto).map_err(DienstFehler::ungueltig)?;
     if konto.starts_with("Income:") {
         let name = kontoname(l, konto);
         let ust = l.konten.get(konto).and_then(|(_, m)| m.get("ust")).map(|u| u.trim().to_string());
         match ust.as_deref() {
             Some(u @ ("19" | "7")) if u != satz.to_string() => {
-                return Err(DienstFehler::ungueltig(format!("„{name}\" ist ein Konto für Einnahmen mit {u} % Umsatzsteuer – bitte {u} % wählen oder ein anderes Konto")));
+                return Err(DienstFehler::ungueltig(t!(
+                    "„{name}\" ist ein Konto für Einnahmen mit {u} % Umsatzsteuer – bitte {u} % wählen oder ein anderes Konto",
+                    "“{name}” is an account for income with {u}% VAT – please choose {u}% or another account"
+                )));
             }
             Some("0" | "frei") if satz != 0 => {
-                return Err(DienstFehler::ungueltig(format!("„{name}\" ist ein Konto für steuerfreie Einnahmen – bitte „keine\" wählen oder ein anderes Konto")));
+                return Err(DienstFehler::ungueltig(t!(
+                    "„{name}\" ist ein Konto für steuerfreie Einnahmen – bitte „keine\" wählen oder ein anderes Konto",
+                    "“{name}” is an account for tax-free income – please choose “none” or another account"
+                )));
             }
             Some("19" | "7" | "0" | "frei") => {}
             _ if satz != 0 => {
-                return Err(DienstFehler::konflikt(format!(
-                    "Für „{name}\" ist kein Steuersatz hinterlegt – im Kontenplan bei {konto} `ust: \"{satz}\"` ergänzen, sonst stimmt die UStVA nicht"
+                return Err(DienstFehler::konflikt(t!(
+                    "Für „{name}\" ist kein Steuersatz hinterlegt – im Kontenplan bei {konto} `ust: \"{satz}\"` ergänzen, sonst stimmt die UStVA nicht",
+                    "“{name}” has no VAT rate – add `ust: \"{satz}\"` to {konto} in the chart of accounts, otherwise the VAT return (UStVA) will be wrong"
                 )));
             }
             _ => {
-                let h = format!("Für „{name}\" ist kein Steuersatz hinterlegt; für die UStVA im Kontenplan bei {konto} `ust` ergänzen");
+                let h = t!(
+                    "Für „{name}\" ist kein Steuersatz hinterlegt; für die UStVA im Kontenplan bei {konto} `ust` ergänzen",
+                    "“{name}” has no VAT rate; add `ust` to {konto} in the chart of accounts for the VAT return (UStVA)"
+                );
                 if !hinweise.contains(&h) {
                     hinweise.push(h);
                 }
@@ -541,7 +570,7 @@ fn posten_berechnen(l: &Ledger, k: &Konfig, konto: &str, satz: u32, betrag: Deci
         return Ok(vec![Posten { konto: konto.into(), betrag: -betrag }]);
     }
     let steuerkonto = k.konten.steuerkonto(konto, satz).map_err(DienstFehler::konflikt)?;
-    offen(steuerkonto, "Steuerkonto")?;
+    offen(steuerkonto, &t!("Steuerkonto", "VAT account"))?;
     Ok(regeln::brutto_aufteilen(-betrag, satz, konto, steuerkonto).into_iter().map(|g| Posten { konto: g.konto, betrag: g.betrag }).collect())
 }
 
@@ -568,8 +597,9 @@ impl Plan {
             return Err(DienstFehler::konflikt(f.clone()));
         }
         if !self.vorschau.nachtrag.is_empty() && !an.nachtrag_ok {
-            return Err(DienstFehler::konflikt(format!(
+            return Err(DienstFehler::konflikt(t!(
                 "Die UStVA {} ist schon verbucht, und die Steuer ändert sich. Mit `nachtrag_ok` (Kommandozeile: --nachtrag) trotzdem speichern und danach die Korrektur verbuchen",
+                "The VAT return (UStVA) {} is already posted, and this changes the VAT. Use `nachtrag_ok` (command line: --nachtrag) to save anyway, then post the correction",
                 self.vorschau.nachtrag.join(", ")
             )));
         }
@@ -585,7 +615,7 @@ impl Plan {
             let posten = gegenposten(b, bank);
             let gleich = posten.len() == g.posten.len() && posten.iter().zip(&g.posten).all(|(x, y)| x.konto == y.konto && x.betrag == y.betrag);
             if !gleich || (b.flag == Flag::Pruefen) != g.ungeklaert || b.text != g.text.replace('"', "'") {
-                return Err(DienstFehler::intern(format!("Buchung {} steht danach nicht wie geplant im Journal", g.buchung)));
+                return Err(DienstFehler::intern(t!("Buchung {} steht danach nicht wie geplant im Journal", "transaction {} did not end up in the journal as planned", g.buchung)));
             }
         }
         Ok(())
@@ -598,19 +628,22 @@ pub(crate) fn planen(root: &Path, k: &Konfig, l: &mut Ledger, schluessel: &str, 
     fehlerfrei(l)?;
     let arten = [an.konto.is_some(), an.neues_konto.is_some(), an.bestaetigen, an.zuruecksetzen].iter().filter(|x| **x).count();
     if arten != 1 {
-        return Err(DienstFehler::ungueltig("genau eines angeben: `konto`, `neues_konto`, `bestaetigen` oder `zuruecksetzen`"));
+        return Err(DienstFehler::ungueltig(t!(
+            "genau eines angeben: `konto`, `neues_konto`, `bestaetigen` oder `zuruecksetzen`",
+            "give exactly one of `konto`, `neues_konto`, `bestaetigen` or `zuruecksetzen`"
+        )));
     }
     let waehlt_konto = an.konto.is_some() || an.neues_konto.is_some();
     if !waehlt_konto && (an.immer || !an.auch.is_empty() || an.ust_satz.is_some()) {
-        return Err(DienstFehler::ungueltig("`immer`, `auch` und `ust_satz` gelten nur zusammen mit einem Konto"));
+        return Err(DienstFehler::ungueltig(t!("`immer`, `auch` und `ust_satz` gelten nur zusammen mit einem Konto", "`immer`, `auch` and `ust_satz` only work together with an account")));
     }
     let text_neu = sauber(an.text.clone()).map(|t| t.replace('"', "'"));
     if text_neu.as_ref().is_some_and(|t| t.chars().count() > 200) {
-        return Err(DienstFehler::ungueltig("Beschreibung: höchstens 200 Zeichen"));
+        return Err(DienstFehler::ungueltig(t!("Beschreibung: höchstens 200 Zeichen", "description: 200 characters at most")));
     }
     let satz = match an.ust_satz {
         None => 0,
-        Some(s) => satz_bekannt(s).ok_or_else(|| DienstFehler::ungueltig("ust_satz: 19, 7 oder 0"))?,
+        Some(s) => satz_bekannt(s).ok_or_else(|| DienstFehler::ungueltig(t!("ust_satz: 19, 7 oder 0", "ust_satz (VAT rate): 19, 7 or 0")))?,
     };
     let bank = k.konten.bank.clone();
     let datum = finden(&ablage::schluessel_alle(l, &bank), schluessel)?.datum;
@@ -623,16 +656,16 @@ pub(crate) fn planen(root: &Path, k: &Konfig, l: &mut Ledger, schluessel: &str, 
     let b = finden(&alle, schluessel)?;
     if an.bestaetigen && (b.flag != Flag::Pruefen || klaerung::auf_sammelkonto(b, k)) {
         return Err(DienstFehler::konflikt(if b.flag == Flag::Ok && !klaerung::auf_sammelkonto(b, k) {
-            "die Buchung ist schon geklärt"
+            t!("die Buchung ist schon geklärt", "the transaction is already explained")
         } else {
-            "die Buchung hat noch kein richtiges Konto – bitte angeben, wofür sie war"
+            t!("die Buchung hat noch kein richtiges Konto – bitte angeben, wofür sie war", "the transaction has no proper account yet – please say what it was for")
         }));
     }
     if !an.bestaetigen {
         klaerbar(b, &bank).map_err(DienstFehler::konflikt)?;
     }
     if text_neu.as_ref().is_some_and(|t| *t != b.text) && !b.meta.contains_key("bank") {
-        return Err(DienstFehler::konflikt("den Text einer von Hand geschriebenen Buchung bitte im Journal ändern"));
+        return Err(DienstFehler::konflikt(t!("den Text einer von Hand geschriebenen Buchung bitte im Journal ändern", "please change the text of a transaction written by hand in the journal")));
     }
     let mut hinweise = Vec::new();
 
@@ -681,7 +714,7 @@ pub(crate) fn planen(root: &Path, k: &Konfig, l: &mut Ledger, schluessel: &str, 
         let x = finden(&alle, s)?;
         let passt = klaerung::auf_sammelkonto(x, k) && muster.as_ref().is_some_and(|m| trifft(x, m, r, &bank)) && klaerbar(x, &bank).is_ok();
         let c = konto.as_ref().filter(|_| passt).ok_or_else(|| {
-            DienstFehler::konflikt(format!("Buchung {s} ist keine ungeklärte Buchung desselben Empfängers"))
+            DienstFehler::konflikt(t!("Buchung {s} ist keine ungeklärte Buchung desselben Empfängers", "transaction {s} is not an unexplained transaction of the same payee"))
         })?;
         let posten = posten_berechnen(l, k, c, satz, x.betrag(&bank), x.datum, &mut hinweise)?;
         ziele.push(Ziel { schluessel: s.clone(), alt: x, neu: neu(x, s, None, posten, false) });
@@ -723,14 +756,18 @@ pub(crate) fn planen(root: &Path, k: &Konfig, l: &mut Ledger, schluessel: &str, 
     let daten = beleg.or(verknuepft.as_ref());
     if waehlt_konto {
         if steuer.is_some() && !einnahme && daten.is_none() {
-            hinweise.push("Vorsteuer darfst du nur mit einer Rechnung abziehen – an dieser Buchung hängt noch kein Beleg".into());
+            hinweise.push(t!(
+                "Vorsteuer darfst du nur mit einer Rechnung abziehen – an dieser Buchung hängt noch kein Beleg",
+                "You may only deduct input VAT (Vorsteuer) if you have an invoice – this transaction has no receipt yet"
+            ));
         }
         if let Some(s) = daten.and_then(|d| d.ust_satz).filter(|s| *s != Decimal::from(satz)) {
-            hinweise.push(format!("Auf dem Beleg stehen {} % Umsatzsteuer, gewählt ist {}", s.normalize(), if satz == 0 { "keine".into() } else { format!("{satz} %") }));
+            let gewaehlt = if satz == 0 { t!("keine", "none") } else { t!("{satz} %", "{satz}%") };
+            hinweise.push(t!("Auf dem Beleg stehen {} % Umsatzsteuer, gewählt ist {gewaehlt}", "The receipt says {}% VAT, but you chose {gewaehlt}", s.normalize()));
         } else if let (Some(v), Some(d)) = (steuer, daten)
             && let Some(x) = d.ust_betrag.filter(|x| x.abs() != v.betrag.abs() && d.betrag.is_some_and(|b| b.abs() == haupt.alt.betrag(&bank).abs()))
         {
-            hinweise.push(format!("Auf dem Beleg stehen {} € Umsatzsteuer, gebucht werden {} €", komma(x), komma(v.betrag)));
+            hinweise.push(t!("Auf dem Beleg stehen {} Umsatzsteuer, gebucht werden {}", "The receipt says {} VAT, but {} will be recorded", Eur(x), Eur(v.betrag)));
         }
     }
 
@@ -766,11 +803,11 @@ pub(crate) fn planen(root: &Path, k: &Konfig, l: &mut Ledger, schluessel: &str, 
 }
 
 /// Vom Nutzer gekürztes oder vorgeschlagenes Muster; es muss am Anfang der Gegenpartei stehen.
-fn muster_bestimmen(b: &Buchung, wunsch: Option<&str>, bank: &str) -> Result<String, String> {
+fn muster_bestimmen(b: &Buchung, wunsch: Option<&str>, bank: &str) -> Result<String, Text> {
     let Some(w) = wunsch.map(str::trim).filter(|w| !w.is_empty()) else { return empfaenger(b, bank) };
-    let voll = voller_empfaenger(b, bank).ok_or("Der Banktext nennt den Empfänger nicht eindeutig")?;
+    let voll = voller_empfaenger(b, bank).ok_or_else(empfaenger_unklar)?;
     if !voll.starts_with(w) {
-        return Err(format!("Der Text muss der Anfang von „{voll}\" sein"));
+        return Err(t!("Der Text muss der Anfang von „{voll}\" sein", "The text must be the beginning of “{voll}”"));
     }
     muster_pruefen(w)?;
     Ok(w.into())
@@ -794,7 +831,7 @@ fn journal_aendern(root: &Path, ziele: &[Ziel], bank: &str, a: &mut Aenderungen)
                 posten: (gegenposten(z.alt, bank) != z.neu.posten).then_some(&z.neu.posten),
             };
             t = klaerung::buchung_aendern(&t, z.alt.quelle.zeile, bank, &neu)
-                .map_err(|e| DienstFehler::konflikt(format!("{datei}:{}: {e}", z.alt.quelle.zeile)))?;
+                .map_err(|e| DienstFehler::konflikt(Text::beide(|| format!("{datei}:{}: {e}", z.alt.quelle.zeile))))?;
         }
         if t != alt {
             a.insert(datei, Some(t.into_bytes()));
@@ -823,7 +860,7 @@ fn ergibt_import(w: &Regelwerk, z: &Ziel, bank: &str) -> bool {
 }
 
 fn klaerungen_schreiben(root: &Path, k: &Konfig, alle: &[(String, &Buchung)], ziele: &[Ziel], a: &mut Aenderungen) -> Ergebnis<()> {
-    let w = Regelwerk::neu(k).map_err(|e| DienstFehler::intern(format!("{DATEINAME}: {e}")))?;
+    let w = Regelwerk::neu(k).map_err(|e| DienstFehler::intern(Text::beide(|| format!("{DATEINAME}: {e}"))))?;
     let mut je_jahr: BTreeMap<i32, Vec<&Ziel>> = BTreeMap::new();
     for z in ziele.iter().filter(|z| aus_import(root, z.alt)) {
         je_jahr.entry(z.alt.datum.year()).or_default().push(z);
@@ -835,7 +872,7 @@ fn klaerungen_schreiben(root: &Path, k: &Konfig, alle: &[(String, &Buchung)], zi
         let bisher = if vorhanden.is_empty() {
             vec![]
         } else {
-            klaerung::aus_text(&vorhanden).map_err(|e| DienstFehler::konflikt(format!("{datei}: {e}")))?
+            klaerung::aus_text(&vorhanden).map_err(|e| DienstFehler::konflikt(Text::beide(|| format!("{datei}: {e}"))))?
         };
         let mut neu: Vec<Klaerung> = bisher.clone();
         for z in liste {
@@ -872,7 +909,7 @@ fn verknuepfungen_umhaengen(root: &Path, l: &Ledger, z: &Ziel, bank: &str, a: &m
         {
             let datei = relativ(root, &quelle.datei);
             let t = klaerung::dokument_konto(&lesen(root, &datei, a)?, quelle.zeile, konto, &konto_neu)
-                .map_err(|e| DienstFehler::konflikt(format!("{datei}: {e}")))?;
+                .map_err(|e| DienstFehler::konflikt(Text::beide(|| format!("{datei}: {e}"))))?;
             a.insert(datei, Some(t.into_bytes()));
         }
     }
@@ -908,6 +945,10 @@ fn verbuchte_quartale(l: &Ledger, k: &Konfig, ziele: &[Ziel]) -> Vec<String> {
     v
 }
 
+fn auflisten(v: &[Text], trenner: &str) -> String {
+    v.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(trenner)
+}
+
 // ---------------------------------------------------------------- „Immer so"
 
 /// Dauerhafte Zuordnung eines Empfängers: wird zur Buchungsregel in `belegbar.toml`.
@@ -927,21 +968,22 @@ impl FesteZuordnung<'_> {
     fn eintragen(&self, root: &Path, l: &Ledger, k: &Konfig, ziele: &[Ziel], a: &mut Aenderungen) -> Ergebnis<Konfig> {
         self.widersprueche(l, k, ziele)?;
         let alt = lesen(root, DATEINAME, a)?;
-        let w = Regelwerk::neu(k).map_err(|e| DienstFehler::intern(format!("{DATEINAME}: {e}")))?;
-        let bw = regeln::bewegung_aus(self.b, self.bank).ok_or_else(|| DienstFehler::konflikt("die Buchung stammt nicht aus einem Kontoauszug"))?;
+        let w = Regelwerk::neu(k).map_err(|e| DienstFehler::intern(Text::beide(|| format!("{DATEINAME}: {e}"))))?;
+        let bw = regeln::bewegung_aus(self.b, self.bank).ok_or_else(|| DienstFehler::konflikt(t!("die Buchung stammt nicht aus einem Kontoauszug", "the transaction is not from a bank statement")))?;
         let ersetzen = match w.erste(&bw) {
             Some(i) if self.eigene(&k.regeln[i]) => Some(i),
             Some(i) => {
-                return Err(DienstFehler::konflikt(format!(
+                return Err(DienstFehler::konflikt(t!(
                     "Für diesen Empfänger gibt es in {DATEINAME} schon eine eigene Zuordnung ({}) – bitte dort ändern",
+                    "{DATEINAME} already has its own rule for this payee ({}) – please change it there",
                     k.regeln[i].bezeichnung(i)
                 )));
             }
             None => None,
         };
         let neu = self.toml(&alt, ersetzen)?;
-        let mut k_neu = Konfig::aus_text(&neu).map_err(|e| DienstFehler::intern(format!("{DATEINAME}: {e}")))?;
-        Regelwerk::neu(&k_neu).map_err(|e| DienstFehler::intern(format!("{DATEINAME}: {e}")))?;
+        let mut k_neu = Konfig::aus_text(&neu).map_err(|e| DienstFehler::intern(Text::beide(|| format!("{DATEINAME}: {e}"))))?;
+        Regelwerk::neu(&k_neu).map_err(|e| DienstFehler::intern(Text::beide(|| format!("{DATEINAME}: {e}"))))?;
         k_neu.git = k.git.clone();
         if neu != alt {
             a.insert(DATEINAME.into(), Some(neu.into_bytes()));
@@ -951,18 +993,19 @@ impl FesteZuordnung<'_> {
 
     /// Vorhandene Buchungen, auf die der Text auch passt, die aber auf einem anderen Konto stehen
     fn widersprueche(&self, l: &Ledger, k: &Konfig, ziele: &[Ziel]) -> Ergebnis<()> {
-        let mut treffer: Vec<String> = l
+        let mut treffer: Vec<Text> = l
             .buchungen()
             .filter(|x| !ziele.iter().any(|z| std::ptr::eq(z.alt, *x)) && !klaerung::auf_sammelkonto(x, k))
             .filter(|x| trifft(x, self.muster, self.richtung, self.bank))
             .filter_map(|x| {
-                let andere: Vec<String> = gegenposten(x, self.bank)
+                let andere: Vec<Text> = gegenposten(x, self.bank)
                     .iter()
                     .filter(|p| p.konto != self.konto && !ist_steuerkonto(k, &p.konto))
-                    .map(|p| format!("„{}\"", kontoname(l, &p.konto)))
+                    .map(|p| t!("„{}\"", "“{}”", kontoname(l, &p.konto)))
                     .collect();
                 (!andere.is_empty()).then(|| {
-                    format!("{} {} ({} €): {}", x.datum.format("%d.%m.%Y"), x.payee, komma(x.betrag(self.bank)), andere.join(", "))
+                    let (tag, betrag) = (Tag(x.datum), Eur(x.betrag(self.bank)));
+                    Text::beide(|| format!("{tag} {} ({betrag}): {}", x.payee, auflisten(&andere, ", ")))
                 })
             })
             .collect();
@@ -972,11 +1015,12 @@ impl FesteZuordnung<'_> {
         let n = treffer.len();
         treffer.reverse(); // neueste zuerst
         treffer.truncate(5);
-        let mehr = if n > 5 { format!("; und {} weitere", n - 5) } else { String::new() };
-        Err(DienstFehler::konflikt(format!(
-            "„{}\" kommt auch in Buchungen mit anderem Zweck vor, deshalb geht „immer so\" hier nicht: {}{mehr}",
-            self.muster,
-            treffer.join("; ")
+        let mehr = if n > 5 { t!("; und {} weitere", "; and {} more", n - 5) } else { Text::roh("") };
+        let liste = Text::beide(|| auflisten(&treffer, "; "));
+        Err(DienstFehler::konflikt(t!(
+            "„{}\" kommt auch in Buchungen mit anderem Zweck vor, deshalb geht „immer so\" hier nicht: {liste}{mehr}",
+            "“{}” also appears in transactions with another purpose, so “always do this” isn’t possible here: {liste}{mehr}",
+            self.muster
         )))
     }
 
@@ -992,8 +1036,8 @@ impl FesteZuordnung<'_> {
 
     fn toml(&self, alt: &str, ersetzen: Option<usize>) -> Ergebnis<String> {
         use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, value};
-        let kaputt = |e: String| DienstFehler::konflikt(format!("{DATEINAME}: {e}"));
-        let mut doc: DocumentMut = alt.parse().map_err(|e: toml_edit::TomlError| kaputt(e.to_string()))?;
+        let kaputt = |e: Text| DienstFehler::konflikt(Text::beide(|| format!("{DATEINAME}: {e}")));
+        let mut doc: DocumentMut = alt.parse().map_err(|e: toml_edit::TomlError| kaputt(Text::roh(e)))?;
         let vorlage = |s: &str| s.replace('{', "{{").replace('}', "}}");
         // unveränderter Text: künftig der jeweilige Verwendungszweck, sonst die Beschreibung des Nutzers
         let standard = self.b.meta.get("bank").is_some_and(|t| regeln::zweck(t) == self.text);
@@ -1024,9 +1068,9 @@ impl FesteZuordnung<'_> {
             .entry("regel")
             .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()))
             .as_array_of_tables_mut()
-            .ok_or_else(|| kaputt("`regel` steht nicht als [[regel]] in der Datei".into()))?;
+            .ok_or_else(|| kaputt(t!("`regel` steht nicht als [[regel]] in der Datei", "`regel` is not written as [[regel]] in the file")))?;
         match ersetzen {
-            Some(i) => setzen(liste.get_mut(i).ok_or_else(|| kaputt("Regel nicht gefunden".into()))?),
+            Some(i) => setzen(liste.get_mut(i).ok_or_else(|| kaputt(t!("Regel nicht gefunden", "rule not found")))?),
             None => {
                 let mut t = Table::new();
                 t.decor_mut().set_prefix(if alt.trim().is_empty() { "" } else { "\n" });
@@ -1078,15 +1122,26 @@ pub struct Anfrage {
     pub angaben: Angaben,
 }
 
+/// Antwort auf eine [`Anfrage`]
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum Ausgefuehrt {
+    Vorschau(Vorschau),
+    Geklaert(Geklaert),
+    Zugeordnet(Box<belege::Zugeordnet>),
+}
+
 impl Anfrage {
-    pub fn aus_json(mut v: serde_json::Value) -> Result<Anfrage, String> {
-        fn feld<T: serde::de::DeserializeOwned>(o: &mut serde_json::Map<String, serde_json::Value>, name: &str) -> Result<Option<T>, String> {
-            o.remove(name).map(serde_json::from_value).transpose().map(Option::flatten).map_err(|e| format!("`{name}` ungültig: {e}"))
+    pub fn aus_json(mut v: serde_json::Value) -> Result<Anfrage, Text> {
+        fn feld<T: serde::de::DeserializeOwned>(o: &mut serde_json::Map<String, serde_json::Value>, name: &str) -> Result<Option<T>, Text> {
+            let wert = o.remove(name).map(serde_json::from_value).transpose().map(Option::flatten);
+            wert.map_err(|e| t!("`{name}` ungültig: {e}", "invalid `{name}`: {e}"))
         }
-        let o = v.as_object_mut().ok_or("Objekt erwartet")?;
-        let buchung = feld(o, "buchung")?.ok_or("`buchung` fehlt (Schlüssel der Buchung)")?;
+        let o = v.as_object_mut().ok_or_else(|| t!("Objekt erwartet", "expected an object"))?;
+        let buchung =
+            feld(o, "buchung")?.ok_or_else(|| t!("`buchung` fehlt (Schlüssel der Buchung)", "`buchung` is missing (key of the transaction)"))?;
         let (beleg, nur_pruefen) = (feld(o, "beleg")?, feld(o, "nur_pruefen")?.unwrap_or(false));
-        let angaben = serde_json::from_value(v).map_err(|e| format!("ungültige Angaben: {e}"))?;
+        let angaben = serde_json::from_value(v).map_err(|e| t!("ungültige Angaben: {e}", "invalid values: {e}"))?;
         Ok(Anfrage { buchung, beleg, nur_pruefen, angaben })
     }
 
@@ -1097,14 +1152,13 @@ impl Anfrage {
     }
 
     /// Schreibt (oder zeigt mit `nur_pruefen` die Vorschau).
-    pub fn ausfuehren(&self, root: &Path, commit: bool) -> Ergebnis<serde_json::Value> {
-        let json = |v: serde_json::Result<serde_json::Value>| v.map_err(|e| DienstFehler::intern(e.to_string()));
+    pub fn ausfuehren(&self, root: &Path, commit: bool) -> Ergebnis<Ausgefuehrt> {
         if self.nur_pruefen {
-            return json(serde_json::to_value(vorschau(root, &self.buchung, &self.angaben, self.beleg.as_deref())?));
+            return vorschau(root, &self.buchung, &self.angaben, self.beleg.as_deref()).map(Ausgefuehrt::Vorschau);
         }
         match &self.beleg {
-            Some(d) => json(serde_json::to_value(belege::zuordnen_und_klaeren(root, d, &self.buchung, Some(&self.angaben), commit)?)),
-            None => json(serde_json::to_value(klaeren(root, &self.buchung, &self.angaben, commit)?)),
+            Some(d) => belege::zuordnen_und_klaeren(root, d, &self.buchung, Some(&self.angaben), commit).map(|z| Ausgefuehrt::Zugeordnet(Box::new(z))),
+            None => klaeren(root, &self.buchung, &self.angaben, commit).map(Ausgefuehrt::Geklaert),
         }
     }
 }

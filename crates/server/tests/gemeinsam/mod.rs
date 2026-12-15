@@ -201,7 +201,7 @@ Kontoinhaber: Beispiel GmbH
 }
 
 /// Minimales PDF (Courier, WinAnsi) mit einer Textzeile je Zeile von `text`.
-fn text_pdf(text: &str) -> Vec<u8> {
+pub fn text_pdf(text: &str) -> Vec<u8> {
     let mut inhalt = b"BT /F1 8 Tf 10 TL 20 800 Td\n".to_vec();
     for zeile in text.lines() {
         inhalt.push(b'(');

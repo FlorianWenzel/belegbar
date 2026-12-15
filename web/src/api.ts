@@ -1,5 +1,7 @@
 // Typed client for the Belegbar backend (`belegbar serve`, default http://127.0.0.1:7337).
 // Decimals are transported as strings ("617.64"), dates as "YYYY-MM-DD".
+// Messages (`fehler`, `hinweise`, …) come in the language named in the request header X-Belegbar-Sprache.
+import { sprache, t, type Sprache } from './sprache/index.ts'
 
 export type Dezimal = string
 export type Datum = string
@@ -253,6 +255,8 @@ export interface AppZustand {
   erinnerungen: boolean
   /** consent to Google ML Kit (Android); missing until the user was asked */
   mlkit?: boolean
+  /** language of the app on this device */
+  sprache: Sprache
 }
 
 export interface KlonAnfrage {
@@ -417,7 +421,6 @@ export class ApiError extends Error {
   }
 }
 
-export const OFFLINE_MELDUNG = 'Server nicht erreichbar – `belegbar serve` starten'
 
 /**
  * Access token of the server (`belegbar serve --token`, always in the app). The server injects it
@@ -428,23 +431,24 @@ export const token: string | null =
     ? (document.querySelector('meta[name="belegbar-token"]')?.getAttribute('content') ?? null)
     : null
 
-function kopfzeilen(extra?: HeadersInit): Headers {
+function kopfzeilen(extra: HeadersInit | undefined, mitSprache: boolean): Headers {
   const h = new Headers(extra)
+  if (mitSprache) h.set('X-Belegbar-Sprache', sprache.value)
   if (!h.has('Accept')) h.set('Accept', 'application/json')
   if (token) h.set('Authorization', `Bearer ${token}`)
   return h
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+async function request<T>(url: string, init?: RequestInit, mitSprache = true): Promise<T> {
   let res: Response
   try {
-    res = await fetch(url, { ...init, headers: kopfzeilen(init?.headers) })
+    res = await fetch(url, { ...init, headers: kopfzeilen(init?.headers, mitSprache) })
   } catch {
-    throw new ApiError(OFFLINE_MELDUNG, 0, true)
+    throw new ApiError(t.value.api.offline, 0, true)
   }
   // The Vite proxy answers 502/503/504 when the backend is down.
   if ([502, 503, 504].includes(res.status)) {
-    throw new ApiError(OFFLINE_MELDUNG, res.status, true)
+    throw new ApiError(t.value.api.offline, res.status, true)
   }
   const text = await res.text()
   let body: unknown = undefined
@@ -454,7 +458,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       // Non-JSON answer, e.g. the SPA index.html because /api is not served.
       if (!res.ok) throw new ApiError(`HTTP ${res.status}: ${text.slice(0, 200)}`, res.status)
-      throw new ApiError('Unerwartete Antwort vom Server (kein JSON)', res.status)
+      throw new ApiError(t.value.api.keinJson, res.status)
     }
   }
   if (!res.ok) {
@@ -541,10 +545,10 @@ const json = (body: unknown): RequestInit => ({
 
 /** Setup endpoints of the app (`/api/app/*`); absent when served by `belegbar serve`. */
 export const appApi = {
-  /** null: not running inside the app */
-  zustand: async (): Promise<AppZustand | null> => {
+  /** null: not running inside the app. `mitSprache = false`: the app answers in the language of the device */
+  zustand: async (mitSprache = true): Promise<AppZustand | null> => {
     try {
-      return await request<AppZustand>('/api/app/zustand')
+      return await request<AppZustand>('/api/app/zustand', undefined, mitSprache)
     } catch (e) {
       if (e instanceof ApiError && !e.offline) return null
       throw e
@@ -561,6 +565,8 @@ export const appApi = {
   bilder: () => request<BelegeHinzugefuegt>('/api/app/bilder', { method: 'POST' }),
   /** Android: files shared to the app → inbox */
   geteilt: () => request<BelegeHinzugefuegt>('/api/app/geteilt', { method: 'POST' }),
+  /** language of the app on this device (also while locked) */
+  sprache: (s: Sprache) => request<AppZustand>('/api/app/sprache', json({ sprache: s })),
   entsperren: () => request<AppZustand>('/api/app/entsperren', { method: 'POST' }),
   sperren: () => request<AppZustand>('/api/app/sperren', { method: 'POST' }),
   /** settings of this device (Android): app lock, deadline notifications */

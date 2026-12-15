@@ -7,6 +7,7 @@ import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import Fehlermeldung from '../components/Fehlermeldung.vue'
 import { api, commitText, fehlerText, istOffline, type Commit, type ImportErgebnis } from '../api'
+import { t } from '../sprache/index.ts'
 import { allesLaden } from '../store'
 
 const toast = useToast()
@@ -40,11 +41,11 @@ async function hochladen(e: FileUploadUploaderEvent) {
     const uebersprungen = ergebnisse.length - importiert.length
     toast.add({
       severity: neu > 0 ? 'success' : 'info',
-      summary: neu > 0 ? `${neu} Buchungen importiert` : 'Nichts Neues importiert',
+      summary: neu > 0 ? t.value.import.importiert(neu) : t.value.import.nichtsNeues,
       detail: [
-        `${ergebnisse.length} Datei(en)`,
-        uebersprungen ? `${uebersprungen} übersprungen` : '',
-        offen ? `${offen} ungeklärt` : '',
+        t.value.import.dateien(ergebnisse.length),
+        uebersprungen ? t.value.import.uebersprungen(uebersprungen) : '',
+        offen ? t.value.import.ungeklaert(offen) : '',
         commitText(antwort.commit),
       ]
         .filter(Boolean)
@@ -52,16 +53,16 @@ async function hochladen(e: FileUploadUploaderEvent) {
       life: 5000,
     })
     if (antwort.push_fehler) {
-      toast.add({ severity: 'warn', summary: 'Push fehlgeschlagen', detail: `Der Commit ist lokal gespeichert. ${antwort.push_fehler}`, life: 10000 })
+      toast.add({ severity: 'warn', summary: t.value.allgemein.pushFehlgeschlagen, detail: t.value.allgemein.pushDetail(antwort.push_fehler), life: 10000 })
     }
     if (offen > 0) {
-      toast.add({ severity: 'warn', summary: `${offen} ungeklärt`, detail: 'Gib in der Übersicht an, wofür diese Buchungen waren.', life: 7000 })
+      toast.add({ severity: 'warn', summary: t.value.import.ungeklaert(offen), detail: t.value.import.angeben, life: 7000 })
     }
     upload.value?.clear()
   } catch (err) {
     fehler.value = fehlerText(err)
     offline.value = istOffline(err)
-    toast.add({ severity: 'error', summary: 'Import fehlgeschlagen', detail: fehler.value, life: 8000 })
+    toast.add({ severity: 'error', summary: t.value.import.fehlgeschlagen, detail: fehler.value, life: 8000 })
   } finally {
     laeuft.value = false
     allesLaden()
@@ -74,8 +75,8 @@ const zeitFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '
 <template>
   <header class="seitenkopf">
     <div>
-      <h1>Import</h1>
-      <p>Kontoauszüge (PDF, derzeit FYRST) einlesen und zuordnen. Was Belegbar nicht erkennt, bleibt „Ungeklärt“, bis du angibst, wofür es war. Bereits importierte Umsätze werden übersprungen.</p>
+      <h1>{{ t.import.titel }}</h1>
+      <p>{{ t.import.untertitel }}</p>
     </div>
   </header>
 
@@ -90,19 +91,19 @@ const zeitFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '
       :max-file-size="50_000_000"
       custom-upload
       :disabled="laeuft"
-      choose-label="PDFs auswählen"
-      upload-label="Importieren"
-      cancel-label="Leeren"
-      invalid-file-type-message="{0}: Nur PDF-Dateien sind erlaubt."
-      invalid-file-size-message="{0}: Datei ist zu groß (max. {1})."
+      :choose-label="t.import.waehlen"
+      :upload-label="t.import.importieren"
+      :cancel-label="t.import.leeren"
+      :invalid-file-type-message="t.import.nurPdf"
+      :invalid-file-size-message="t.import.zuGross"
       @uploader="hochladen"
     >
       <template #empty>
         <div class="dropzone">
           <i class="pi pi-cloud-upload" aria-hidden="true" />
-          <p class="nur-maus">Kontoauszüge hierher ziehen</p>
-          <p class="leise klein nur-maus">oder über „PDFs auswählen“ hinzufügen</p>
-          <p class="nur-touch">Kontoauszüge über „PDFs auswählen“ hinzufügen</p>
+          <p class="nur-maus">{{ t.import.ziehen }}</p>
+          <p class="leise klein nur-maus">{{ t.import.oderWaehlen }}</p>
+          <p class="nur-touch">{{ t.import.touch }}</p>
         </div>
       </template>
     </FileUpload>
@@ -110,20 +111,20 @@ const zeitFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '
     <div class="optionen">
       <Checkbox v-model="force" input-id="force" binary />
       <label for="force">
-        Überschreiben
-        <span class="leise klein">– Auszug erneut importieren, auch wenn er schon eingelesen wurde</span>
+        {{ t.import.ueberschreiben }}
+        <span class="leise klein">{{ t.import.ueberschreibenHinweis }}</span>
       </label>
     </div>
   </section>
 
   <section v-if="laeufe.length" class="panel" style="margin-top: 1rem">
     <div class="panel-kopf">
-      <h2>Ergebnisse</h2>
-      <RouterLink to="/journal" class="klein">Zum Journal →</RouterLink>
+      <h2>{{ t.import.ergebnisse }}</h2>
+      <RouterLink to="/journal" class="klein">{{ t.import.zumJournal }}</RouterLink>
     </div>
     <div v-for="(lauf, i) in laeufe" :key="i" class="lauf">
       <div class="leise klein">
-        {{ zeitFormat.format(lauf.zeit) }} Uhr
+        {{ t.import.uhr(zeitFormat.format(lauf.zeit)) }}
         <template v-if="lauf.commit"> · <RouterLink to="/verlauf" class="mono" :title="lauf.commit.nachricht">{{ commitText(lauf.commit) }}</RouterLink></template>
       </div>
       <ul class="liste">
@@ -131,12 +132,12 @@ const zeitFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '
           <i class="pi pi-file-pdf leise" aria-hidden="true" />
           <span class="datei">{{ r.datei }}</span>
           <span class="tags">
-            <Tag v-if="r.uebersprungen" value="übersprungen (schon importiert)" severity="secondary" />
-            <Tag v-else :value="`${r.buchungen} importiert`" :severity="r.buchungen ? 'success' : 'secondary'" />
-            <Tag v-if="r.offen && !r.uebersprungen" :value="`${r.offen} ungeklärt`" severity="warn" />
+            <Tag v-if="r.uebersprungen" :value="t.import.uebersprungenTag" severity="secondary" />
+            <Tag v-else :value="t.import.importiertTag(r.buchungen)" :severity="r.buchungen ? 'success' : 'secondary'" />
+            <Tag v-if="r.offen && !r.uebersprungen" :value="t.import.ungeklaert(r.offen)" severity="warn" />
           </span>
         </li>
-        <li v-if="!lauf.ergebnisse.length" class="leise">Keine Dateien verarbeitet.</li>
+        <li v-if="!lauf.ergebnisse.length" class="leise">{{ t.import.keineDateien }}</li>
       </ul>
     </div>
   </section>

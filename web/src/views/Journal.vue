@@ -16,6 +16,7 @@ import Fehlermeldung from '../components/Fehlermeldung.vue'
 import { useToast } from 'primevue/usetoast'
 import { api, commitText, fehlerText, istOffline, type Buchung, type Posting } from '../api'
 import { aktuellesJahr, betragOhneWaehrung, datum, num } from '../format'
+import { t } from '../sprache/index.ts'
 import { allesLaden, statusLaden, statusStore } from '../store'
 
 interface Zeile extends Buchung {
@@ -63,9 +64,9 @@ const zeilen = computed<Zeile[]>(() =>
         datum(b.datum),
         b.payee,
         b.text,
-        b.ungeklaert ? 'ungeklärt' : 'geklärt',
+        b.ungeklaert ? t.value.journal.suchwortUngeklaert : t.value.journal.suchwortGeklaert,
         betragOhneWaehrung(betrag),
-        ...b.postings.map((p) => `${p.konto} ${kontoNamen.value[p.konto]?.name ?? ''}`),
+        ...b.postings.map((p) => `${p.konto} ${kontoName(p.konto) ?? ''}`),
         ...Object.entries(b.meta).map(([k, v]) => `${k} ${v}`),
       ]
         .join(' ')
@@ -77,7 +78,7 @@ const zeilen = computed<Zeile[]>(() =>
 const gefiltert = computed(() => {
   const teile = suche.value.toLowerCase().split(/\s+/).filter(Boolean)
   return zeilen.value.filter(
-    (z) => (!nurUngeklaert.value || z.ungeklaert) && teile.every((t) => z.suchtext.includes(t)),
+    (z) => (!nurUngeklaert.value || z.ungeklaert) && teile.every((teil) => z.suchtext.includes(teil)),
   )
 })
 
@@ -103,11 +104,14 @@ async function laden() {
 async function kontenLaden() {
   try {
     const [s] = await Promise.all([api.salden(), statusStore.status ? null : statusLaden()])
-    const ungeklaert = statusStore.status?.konten.ungeklaert
-    kontoNamen.value = Object.fromEntries(s.konten.map((k) => [k.konto, { name: k.konto === ungeklaert ? 'Ungeklärt' : k.name, skr04: k.skr04 }]))
+    kontoNamen.value = Object.fromEntries(s.konten.map((k) => [k.konto, { name: k.name, skr04: k.skr04 }]))
   } catch {
     /* optional – names are only decoration */
   }
+}
+function kontoName(konto: string): string | undefined {
+  const k = kontoNamen.value[konto]
+  return k && konto === statusStore.status?.konten.ungeklaert ? t.value.allgemein.ungeklaert : k?.name
 }
 
 watch(jahr, (j) => {
@@ -137,11 +141,11 @@ async function loesen(datei: string) {
   loest.value = datei
   try {
     const r = await api.belegLoesen(datei)
-    toast.add({ severity: 'success', summary: 'Zuordnung gelöst', detail: ['Der Beleg liegt wieder im Eingang', commitText(r.commit)].filter(Boolean).join(' · '), life: 5000 })
+    toast.add({ severity: 'success', summary: t.value.journal.zuordnungGeloest, detail: [t.value.journal.wiederImEingang, commitText(r.commit)].filter(Boolean).join(' · '), life: 5000 })
     allesLaden()
     await laden()
   } catch (e) {
-    toast.add({ severity: 'error', summary: 'Nicht gelöst', detail: fehlerText(e), life: 8000 })
+    toast.add({ severity: 'error', summary: t.value.journal.nichtGeloest, detail: fehlerText(e), life: 8000 })
   } finally {
     loest.value = null
   }
@@ -156,27 +160,27 @@ function metaEintraege(m: Record<string, string>) {
 <template>
   <header class="seitenkopf">
     <div>
-      <h1>Journal</h1>
+      <h1>{{ t.journal.titel }}</h1>
       <p>
-        {{ buchungen.length }} Buchungen {{ jahr }}
-        <template v-if="anzahlUngeklaert"> · <span style="color: var(--p-amber-600)">{{ anzahlUngeklaert }} ungeklärt</span></template>
+        {{ t.journal.anzahl(buchungen.length, jahr) }}
+        <template v-if="anzahlUngeklaert"> · <span style="color: var(--p-amber-600)">{{ t.journal.ungeklaert(anzahlUngeklaert) }}</span></template>
       </p>
     </div>
     <div class="werkzeuge">
-      <Select v-model="jahr" :options="jahre" aria-label="Jahr" style="width: 7rem" />
+      <Select v-model="jahr" :options="jahre" :aria-label="t.allgemein.jahr" style="width: 7rem" />
       <ToggleButton
         v-model="nurUngeklaert"
-        on-label="Nur ungeklärte"
-        off-label="Nur ungeklärte"
+        :on-label="t.journal.nurUngeklaerte"
+        :off-label="t.journal.nurUngeklaerte"
         on-icon="pi pi-filter-fill"
         off-icon="pi pi-filter"
         :disabled="!anzahlUngeklaert && !nurUngeklaert"
       />
       <IconField>
         <InputIcon class="pi pi-search" />
-        <InputText v-model="suche" placeholder="Suchen…" aria-label="Suchen" class="suchfeld" />
+        <InputText v-model="suche" :placeholder="t.journal.suchenPlatzhalter" :aria-label="t.journal.suchen" class="suchfeld" />
       </IconField>
-      <Button icon="pi pi-refresh" severity="secondary" text :loading="laedt" aria-label="Neu laden" v-tooltip.bottom="'Neu laden'" @click="laden" />
+      <Button icon="pi pi-refresh" severity="secondary" text :loading="laedt" :aria-label="t.allgemein.neuLaden" v-tooltip.bottom="t.allgemein.neuLaden" @click="laden" />
     </div>
   </header>
 
@@ -201,35 +205,35 @@ function metaEintraege(m: Record<string, string>) {
     >
       <template #empty>
         <div class="leise" style="padding: 1rem 0">
-          {{ suche || nurUngeklaert ? 'Keine Treffer für den Filter.' : `Keine Buchungen für ${jahr}.` }}
+          {{ suche || nurUngeklaert ? t.journal.keineTreffer : t.journal.keineBuchungen(jahr) }}
         </div>
       </template>
 
       <Column expander style="width: 2.5rem" />
-      <Column field="ungeklaert" header="Status" sortable style="width: 7rem" header-class="nur-breit" body-class="nur-breit">
+      <Column field="ungeklaert" :header="t.journal.status" sortable style="width: 7rem" header-class="nur-breit" body-class="nur-breit">
         <template #body="{ data }">
-          <Tag v-if="!data.ungeklaert" value="Geklärt" severity="success" />
-          <Tag v-else value="Ungeklärt" severity="warn" />
+          <Tag v-if="!data.ungeklaert" :value="t.allgemein.geklaert" severity="success" />
+          <Tag v-else :value="t.allgemein.ungeklaert" severity="warn" />
         </template>
       </Column>
-      <Column field="datum" header="Datum" sortable style="width: 7rem">
+      <Column field="datum" :header="t.allgemein.datum" sortable style="width: 7rem">
         <template #body="{ data }"><span style="white-space: nowrap">{{ datum(data.datum) }}</span></template>
       </Column>
-      <Column field="payee" header="Empfänger / Zahler" sortable>
+      <Column field="payee" :header="t.journal.empfaengerZahler" sortable>
         <template #body="{ data }">
           <div class="payee">{{ data.payee }}</div>
           <div class="leise klein nur-schmal">{{ data.text }}</div>
           <div v-if="data.ungeklaert" class="klaeren-zeile">
-            <Tag value="Ungeklärt" severity="warn" class="nur-schmal" />
-            <Button v-if="data.klaerbar" label="Klären" size="small" outlined class="tippbar" :aria-label="`Klären: ${data.payee}`" @click="klaeren = data.schluessel" />
+            <Tag :value="t.allgemein.ungeklaert" severity="warn" class="nur-schmal" />
+            <Button v-if="data.klaerbar" :label="t.allgemein.klaeren" size="small" outlined class="tippbar" :aria-label="t.allgemein.klaerenVon(data.payee)" @click="klaeren = data.schluessel" />
           </div>
         </template>
       </Column>
-      <Column field="text" header="Buchungstext" header-class="nur-breit" body-class="nur-breit">
+      <Column field="text" :header="t.journal.buchungstext" header-class="nur-breit" body-class="nur-breit">
         <template #body="{ data }"><span class="leise">{{ data.text }}</span></template>
       </Column>
       <Column field="betrag" sortable header-class="zahl" body-class="zahl" style="width: 8.5rem">
-        <template #header><span class="zahl-kopf">Betrag</span></template>
+        <template #header><span class="zahl-kopf">{{ t.allgemein.betrag }}</span></template>
         <template #body="{ data }"><Geld :wert="data.betrag" /></template>
       </Column>
       <Column style="width: 4.5rem" body-class="zahl symbole">
@@ -241,8 +245,8 @@ function metaEintraege(m: Record<string, string>) {
             target="_blank"
             rel="noopener"
             class="beleg-link"
-            :aria-label="`Beleg öffnen: ${data.payee}`"
-            v-tooltip.left="'Beleg öffnen'"
+            :aria-label="t.journal.belegOeffnenVon(data.payee)"
+            v-tooltip.left="t.journal.belegOeffnen"
           >
             <i class="pi pi-receipt" />
           </a>
@@ -252,8 +256,8 @@ function metaEintraege(m: Record<string, string>) {
             target="_blank"
             rel="noopener"
             class="beleg-link"
-            :aria-label="`Kontoauszug öffnen: ${data.payee}`"
-            v-tooltip.left="'Kontoauszug öffnen'"
+            :aria-label="t.journal.auszugOeffnenVon(data.payee)"
+            v-tooltip.left="t.journal.auszugOeffnen"
           >
             <i class="pi pi-file-pdf" />
           </a>
@@ -264,14 +268,14 @@ function metaEintraege(m: Record<string, string>) {
         <div class="details">
           <table class="postings">
             <thead>
-              <tr><th>Konto</th><th class="zahl">Betrag</th></tr>
+              <tr><th>{{ t.allgemein.konto }}</th><th class="zahl">{{ t.allgemein.betrag }}</th></tr>
             </thead>
             <tbody>
               <tr v-for="(p, i) in data.postings" :key="i">
                 <td>
                   <span v-if="kontoNamen[p.konto]?.skr04" class="mono leise">{{ kontoNamen[p.konto].skr04 }} </span>
-                  {{ kontoNamen[p.konto]?.name || p.konto }}
-                  <div v-if="kontoNamen[p.konto]?.name" class="mono leise klein">{{ p.konto }}</div>
+                  {{ kontoName(p.konto) || p.konto }}
+                  <div v-if="kontoName(p.konto)" class="mono leise klein">{{ p.konto }}</div>
                 </td>
                 <td class="zahl"><Geld :wert="p.betrag" /></td>
               </tr>
@@ -279,7 +283,7 @@ function metaEintraege(m: Record<string, string>) {
           </table>
           <div v-if="data.klaerbar" class="quelle">
             <Button
-              :label="data.ungeklaert ? 'Wofür war das?' : 'Zuordnung ändern'"
+              :label="data.ungeklaert ? t.allgemein.wofuer : t.journal.zuordnungAendern"
               :icon="data.ungeklaert ? 'pi pi-question-circle' : 'pi pi-pencil'"
               size="small"
               outlined
@@ -297,7 +301,7 @@ function metaEintraege(m: Record<string, string>) {
               <a :href="b.url ?? undefined" target="_blank" rel="noopener" class="mono umbruch">{{ b.datei }}</a>
               <Button
                 v-if="!data.meta.auslage"
-                label="Zuordnung lösen"
+                :label="t.journal.zuordnungLoesen"
                 icon="pi pi-link"
                 severity="secondary"
                 text
@@ -313,8 +317,8 @@ function metaEintraege(m: Record<string, string>) {
 
       <template #footer>
         <div class="fuss leise klein">
-          <span>{{ gefiltert.length }} von {{ buchungen.length }} Buchungen</span>
-          <span>Saldo Auswahl: <Geld :wert="summeGefiltert" stark /></span>
+          <span>{{ t.journal.gefiltert(gefiltert.length, buchungen.length) }}</span>
+          <span>{{ t.journal.saldoAuswahl }} <Geld :wert="summeGefiltert" stark /></span>
         </div>
       </template>
     </DataTable>

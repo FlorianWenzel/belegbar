@@ -53,6 +53,15 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
 
+/** Sprache dieses Geräts laut Einstellungen der App: „de“ oder „en“; jeder Aufruf von Rust gibt sie mit. */
+@InvokeArg
+class SprachArgs {
+  var sprache: String = "de"
+}
+
+/** Fehler mit Meldung in beiden Sprachen; welche gilt, steht erst beim Melden fest. */
+class NativFehler(val de: String, val en: String) : IOException(de)
+
 @InvokeArg
 class PfadArgs {
   lateinit var pfad: String
@@ -86,7 +95,7 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
   @Volatile private var mlkit = false
   private var mlkitGestartet = false
   /** nur im Hintergrund-Thread benutzt */
-  private val teilenFehler = mutableListOf<String>()
+  private val teilenFehler = mutableListOf<Throwable>()
 
   override fun load(webView: WebView) {
     this.webView = webView
@@ -128,12 +137,13 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
         try {
           // nur fremde Inhalte: file:// oder der eigene FileProvider würden private Dateien der App öffnen
           if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority.orEmpty().startsWith(activity.packageName)) {
-            throw IOException("nicht erlaubte Adresse ${uri.scheme}://${uri.authority}")
+            val adresse = "${uri.scheme}://${uri.authority}"
+            throw NativFehler("nicht erlaubte Adresse $adresse", "address not allowed: $adresse")
           }
           kopieren(uri, geteilt)
         } catch (e: Exception) {
           Log.w(TAG, "Geteilte Datei nicht übernommen: $e")
-          teilenFehler.add("Geteilte Datei nicht übernommen: ${e.message}")
+          teilenFehler.add(e)
         }
       }
       activity.runOnUiThread { webView?.evaluateJavascript("window.dispatchEvent(new Event('belegbar-teilen'))", null) }
@@ -146,7 +156,8 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
     zustimmung(invoke)
     val fertig = geteilt.listFiles().orEmpty().filter { it.isDirectory && !it.name.endsWith(UNFERTIG) }.sortedBy { it.lastModified() }
     antwort(fertig.flatMap { it.listFiles().orEmpty().toList() }.map { mitText(it) }).apply {
-      put("fehler", JSONArray(teilenFehler))
+      val en = englisch(invoke)
+      put("fehler", JSONArray(teilenFehler.map { (if (en) "Shared file not added: " else "Geteilte Datei nicht übernommen: ") + meldung(it, en) }))
       teilenFehler.clear()
     }
   }
@@ -247,7 +258,7 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
       startActivityForResult(invoke, intent, "fotografiert")
     } catch (e: Exception) {
-      invoke.reject("Keine Kamera-App verfügbar: ${e.message}")
+      invoke.reject((if (englisch(invoke)) "No camera app available: " else "Keine Kamera-App verfügbar: ") + e.message)
     }
   }
 
@@ -315,13 +326,18 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
 
   // ---------------------------------------------------------------- Hilfen
 
+  private fun englisch(invoke: Invoke) = invoke.parseArgs(SprachArgs::class.java).sprache == "en"
+
+  private fun meldung(e: Throwable, englisch: Boolean): String =
+    if (e is NativFehler) (if (englisch) e.en else e.de) else e.message ?: e.toString()
+
   private fun imHintergrund(invoke: Invoke, arbeit: () -> JSObject) {
     hintergrund.execute {
       try {
         invoke.resolve(arbeit())
       } catch (e: Throwable) { // auch OutOfMemoryError bei riesigen Bildern
         Log.w(TAG, "fehlgeschlagen", e)
-        invoke.reject(e.message ?: e.toString())
+        invoke.reject(meldung(e, englisch(invoke)))
       }
     }
   }
@@ -411,7 +427,7 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
     val halb = File(ziel, ordner.name + UNFERTIG).apply { mkdirs() }
     try {
       var datei = File(halb, dateiname(name ?: anzeigename(uri)))
-      val quelle = activity.contentResolver.openInputStream(uri) ?: throw IOException("nicht lesbar")
+      val quelle = activity.contentResolver.openInputStream(uri) ?: throw NativFehler("nicht lesbar", "can’t be read")
       quelle.use { ein ->
         datei.outputStream().use { aus ->
           val puffer = ByteArray(64 * 1024)
@@ -420,13 +436,13 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
             val n = ein.read(puffer)
             if (n < 0) break
             summe += n
-            if (summe > MAX_BYTES) throw IOException("größer als 32 MB")
+            if (summe > MAX_BYTES) throw NativFehler("größer als 32 MB", "larger than 32 MB")
             aus.write(puffer, 0, n)
           }
         }
       }
       datei = alsJpeg(datei)
-      if (!halb.renameTo(ordner)) throw IOException("Umbenennen fehlgeschlagen")
+      if (!halb.renameTo(ordner)) throw NativFehler("Umbenennen fehlgeschlagen", "renaming failed")
       return File(ordner, datei.name)
     } catch (e: Throwable) {
       halb.deleteRecursively()

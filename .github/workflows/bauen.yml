@@ -71,7 +71,7 @@ jobs:
         if: runner.os == 'Windows'
         run: echo 'OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe' >> "$GITHUB_ENV"
       - name: Web-Oberfläche
-        run: cd web && npm ci && npm run build
+        run: cd web && npm ci && npm run build && npm test
       - name: Tests
         env:
           BELEGBAR_TEST_SSH_URL: git@github.com:FlorianWenzel/belegbar-demo.git

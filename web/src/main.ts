@@ -10,6 +10,8 @@ import './style.css'
 
 import App from './App.vue'
 import { router } from './router'
+import { t } from './sprache/index.ts'
+import { appLaden } from './store'
 
 // Calm teal primary instead of Aura's default emerald.
 const Belegbar = definePreset(Aura, {
@@ -21,34 +23,17 @@ const Belegbar = definePreset(Aura, {
   },
 })
 
-createApp(App)
-  .use(router)
-  .use(PrimeVue, {
-    theme: { preset: Belegbar, options: { darkModeSelector: 'system' } },
-    locale: {
-      accept: 'Ja',
-      reject: 'Nein',
-      choose: 'Auswählen',
-      upload: 'Hochladen',
-      cancel: 'Abbrechen',
-      emptyMessage: 'Keine Einträge',
-      emptyFilterMessage: 'Keine Treffer',
-      emptySearchMessage: 'Keine Treffer',
-      emptySelectionMessage: 'Keine Auswahl',
-      pending: 'Ausstehend',
-      completed: 'Abgeschlossen',
-      fileSizeTypes: ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'],
-      dayNames: ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'],
-      dayNamesShort: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'],
-      dayNamesMin: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'],
-      monthNames: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
-      monthNamesShort: ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'],
-      firstDayOfWeek: 1,
-      dateFormat: 'dd.mm.yy',
-      aria: { close: 'Schließen', expandRow: 'Zeile aufklappen', collapseRow: 'Zeile zuklappen' },
-    },
-  })
-  .use(ToastService)
-  .use(ConfirmationService)
-  .directive('tooltip', Tooltip)
-  .mount('#app')
+// Erst der Zustand der App: Er nennt die Sprache dieses Geräts, sonst blitzt beim Start die andere auf.
+appLaden().then(() =>
+  createApp(App)
+    .use(router)
+    .use(PrimeVue, {
+      theme: { preset: Belegbar, options: { darkModeSelector: 'system' } },
+      // nach einem Wechsel der Sprache setzt App.vue die Texte neu
+      locale: structuredClone(t.value.primevue),
+    })
+    .use(ToastService)
+    .use(ConfirmationService)
+    .directive('tooltip', Tooltip)
+    .mount('#app'),
+)

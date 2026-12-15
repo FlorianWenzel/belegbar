@@ -1,0 +1,4 @@
+<resources>
+    <!-- Android zeigt diesen Eintrag im Teilen-Menü, also in der Sprache des Systems (nicht der App) -->
+    <string name="teilen">Belegbar: add receipt</string>
+</resources>

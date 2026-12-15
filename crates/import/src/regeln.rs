@@ -11,7 +11,8 @@
 //! `{konten.<rolle>}`; `{{` und `}}` stehen für geschweifte Klammern.
 
 use crate::fyrst::Bewegung;
-use belegbar_core::Buchung;
+use belegbar_core::sprache::Text;
+use belegbar_core::{Buchung, t};
 use belegbar_core::konfig::{Konfig, RegelDef, Richtung};
 use regex::{Captures, Regex};
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -88,7 +89,7 @@ struct Vorlage(Vec<Teil>);
 
 impl Vorlage {
     /// `gruppen` = Anzahl der Gruppen im regulären Ausdruck der Regel (0 ohne Ausdruck).
-    fn neu(s: &str, k: &Konfig, gruppen: usize) -> Result<Vorlage, String> {
+    fn neu(s: &str, k: &Konfig, gruppen: usize) -> Result<Vorlage, Text> {
         let mut teile = Vec::new();
         let mut text = String::new();
         let mut zeichen = s.chars().peekable();
@@ -102,14 +103,14 @@ impl Vorlage {
                     zeichen.next();
                     text.push('}');
                 }
-                '}' => return Err(format!("`}}` ohne `{{` in „{s}\" (als `}}}}` schreiben)")),
+                '}' => return Err(t!("`}}` ohne `{{` in „{s}\" (als `}}}}` schreiben)", "`}}` without `{{` in “{s}” (write it as `}}}}`)")),
                 '{' => {
                     let mut name = String::new();
                     loop {
                         match zeichen.next() {
                             Some('}') => break,
                             Some(ch) => name.push(ch),
-                            None => return Err(format!("Platzhalter ohne `}}` in „{s}\"")),
+                            None => return Err(t!("Platzhalter ohne `}}` in „{s}\"", "placeholder without `}}` in “{s}”")),
                         }
                     }
                     let wert = match name.as_str() {
@@ -127,8 +128,9 @@ impl Vorlage {
                         n if n.parse::<usize>().is_ok() => {
                             let g: usize = n.parse().unwrap();
                             if g == 0 || g > gruppen {
-                                return Err(format!(
-                                    "Platzhalter {{{g}}} in „{s}\": der Ausdruck `regex` hat {gruppen} Gruppe(n)"
+                                return Err(t!(
+                                    "Platzhalter {{{g}}} in „{s}\": der Ausdruck `regex` hat {gruppen} Gruppe(n)",
+                                    "placeholder {{{g}}} in “{s}”: the expression `regex` has {gruppen} group(s)"
                                 ));
                             }
                             if !text.is_empty() {
@@ -137,7 +139,7 @@ impl Vorlage {
                             teile.push(Teil::Gruppe(g));
                             continue;
                         }
-                        n => return Err(format!("unbekannter Platzhalter {{{n}}} in „{s}\"")),
+                        n => return Err(t!("unbekannter Platzhalter {{{n}}} in „{s}\"", "unknown placeholder {{{n}}} in “{s}”")),
                     };
                     match wert {
                         Ok(w) => text.push_str(&w),
@@ -192,15 +194,15 @@ struct Regel {
     ohne_beleg: bool,
 }
 
-fn kompilieren(muster: &str, wo: &str) -> Result<Regex, String> {
-    Regex::new(muster).map_err(|e| format!("{wo}: ungültiger Ausdruck: {e}"))
+fn kompilieren(muster: &str, wo: &str) -> Result<Regex, Text> {
+    Regex::new(muster).map_err(|e| t!("{wo}: ungültiger Ausdruck: {e}", "{wo}: invalid expression: {e}"))
 }
 
 impl Regel {
-    fn neu(d: &RegelDef, k: &Konfig) -> Result<Regel, String> {
+    fn neu(d: &RegelDef, k: &Konfig) -> Result<Regel, Text> {
         let regex = d.regex.as_deref().map(|r| kompilieren(r, "regex")).transpose()?;
         let gruppen = regex.as_ref().map_or(0, |r| r.captures_len() - 1);
-        let vorlage = |s: &str, feld: &str| Vorlage::neu(s, k, gruppen).map_err(|e| format!("{feld}: {e}"));
+        let vorlage = |s: &str, feld: &str| Vorlage::neu(s, k, gruppen).map_err(|e| Text::beide(|| format!("{feld}: {e}")));
         let steuer = match (d.vorsteuer, d.ust_satz) {
             (Some(satz), _) => Some((satz, k.konten.vorsteuer_19.clone())),
             (None, Some(satz)) => Some((satz, k.konten.steuerkonto(&d.konto, satz)?.to_string())),
@@ -215,12 +217,12 @@ impl Regel {
             konto: vorlage(&d.konto, "konto")?,
             steuer,
             ohne_beleg: d.beleg_noetig == Some(false),
-            meta: d.meta.iter().map(|(n, v)| Ok((n.clone(), vorlage(v, &format!("meta.{n}"))?))).collect::<Result<_, String>>()?,
+            meta: d.meta.iter().map(|(n, v)| Ok((n.clone(), vorlage(v, &format!("meta.{n}"))?))).collect::<Result<_, Text>>()?,
             meta_regex: d
                 .meta_regex
                 .iter()
                 .map(|(n, r)| Ok((n.clone(), kompilieren(r, &format!("meta_regex.{n}"))?)))
-                .collect::<Result<_, String>>()?,
+                .collect::<Result<_, Text>>()?,
             regex,
         })
     }
@@ -269,12 +271,12 @@ pub struct Regelwerk {
 }
 
 impl Regelwerk {
-    pub fn neu(k: &Konfig) -> Result<Regelwerk, String> {
+    pub fn neu(k: &Konfig) -> Result<Regelwerk, Text> {
         let regeln = k
             .regeln
             .iter()
             .enumerate()
-            .map(|(i, d)| Regel::neu(d, k).map_err(|e| format!("Regel {}: {e}", d.bezeichnung(i))))
+            .map(|(i, d)| Regel::neu(d, k).map_err(|e| t!("Regel {}: {e}", "rule {}: {e}", d.bezeichnung(i))))
             .collect::<Result<_, _>>()?;
         Ok(Regelwerk { regeln, ungeklaert: k.konten.ungeklaert.clone() })
     }

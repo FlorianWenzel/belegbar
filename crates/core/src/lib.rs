@@ -14,9 +14,11 @@ pub mod konfig;
 pub mod ledger;
 pub mod model;
 pub mod parse;
+pub mod sprache;
 pub mod system;
 pub mod ustva;
 
 pub use konfig::{Firma, Konfig, Konten};
 pub use ledger::{Fehler, Ledger};
 pub use model::*;
+pub use sprache::{Sprache, Text};

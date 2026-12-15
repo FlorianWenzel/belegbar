@@ -6,6 +6,8 @@
 //! gegen seinen alten und neuen Saldo geprüft.
 
 use anyhow::{Context, Result, anyhow, bail};
+use belegbar_core::sprache::{Eur, Tag, Text};
+use belegbar_core::t;
 use chrono::NaiveDate;
 use regex::Regex;
 use rust_decimal::Decimal;
@@ -67,7 +69,7 @@ fn betrag(vorzeichen: &str, ziffern: &str) -> Decimal {
 }
 
 fn datum(t: &str, m: &str, j: &str) -> Result<NaiveDate> {
-    NaiveDate::from_ymd_opt(j.parse()?, m.parse()?, t.parse()?).ok_or_else(|| anyhow!("ungültiges Datum {t}.{m}.{j}"))
+    NaiveDate::from_ymd_opt(j.parse()?, m.parse()?, t.parse()?).ok_or_else(|| anyhow!(t!("ungültiges Datum {t}.{m}.{j}", "invalid date {t}.{m}.{j}")))
 }
 
 /// Umgebungsvariable für die Textextraktion: `pdftotext` (nur poppler), `intern` (nur die
@@ -80,7 +82,7 @@ pub fn pdf_text(pfad: &Path) -> Result<String> {
     let modus = std::env::var(EXTRAKTION_UMGEBUNG).unwrap_or_default();
     match modus.trim() {
         "intern" => return pdf_text_intern(pfad),
-        "pdftotext" => return pdftotext(pfad)?.ok_or_else(|| anyhow!("pdftotext nicht gefunden – `brew install poppler`")),
+        "pdftotext" => return pdftotext(pfad)?.ok_or_else(|| anyhow!(t!("pdftotext nicht gefunden – `brew install poppler`", "pdftotext was not found – `brew install poppler`"))),
         _ => {}
     }
     if cfg!(windows) {
@@ -95,7 +97,7 @@ pub fn pdf_text(pfad: &Path) -> Result<String> {
 
 /// Eingebaute Extraktion (reines Rust, ohne poppler).
 pub fn pdf_text_intern(pfad: &Path) -> Result<String> {
-    let daten = std::fs::read(pfad).with_context(|| format!("{} nicht lesbar", pfad.display()))?;
+    let daten = std::fs::read(pfad).with_context(|| t!("{} nicht lesbar", "can’t read {}", pfad.display()))?;
     crate::pdftext::layout_text(&daten)
 }
 
@@ -130,7 +132,12 @@ fn datum_im_zeitraum(t: &str, m: &str, von: NaiveDate, bis: NaiveDate) -> Result
         .iter()
         .filter_map(|j| datum(t, m, j).ok())
         .find(|d| *d >= frueh && *d <= bis)
-        .ok_or_else(|| anyhow!("Buchung vom {t}.{m}. liegt außerhalb des Auszugszeitraums {} – {}", von.format("%d.%m.%Y"), bis.format("%d.%m.%Y")))
+        .ok_or_else(|| anyhow!(t!(
+            "Buchung vom {t}.{m}. liegt außerhalb des Auszugszeitraums {} – {}",
+            "the transaction dated {t}.{m}. is outside the statement period {} – {}",
+            Tag(von),
+            Tag(bis)
+        )))
 }
 
 /// Valuta `tt.mm.` ohne Jahr: das Jahr, mit dem sie dem Buchungsdatum am nächsten liegt.
@@ -141,24 +148,24 @@ fn valuta_nahe(t: &str, m: &str, buchung: NaiveDate) -> Result<NaiveDate> {
         .iter()
         .filter_map(|j| datum(t, m, &j.to_string()).ok())
         .min_by_key(|d| (*d - buchung).num_days().abs())
-        .ok_or_else(|| anyhow!("ungültiges Valutadatum {t}.{m}."))
+        .ok_or_else(|| anyhow!(t!("ungültiges Valutadatum {t}.{m}.", "invalid value date {t}.{m}.")))
 }
 
 pub fn lesen(pfad: &Path) -> Result<Auszug> {
     let name = pfad.file_name().unwrap_or_default().to_string_lossy().to_string();
-    parse_text(&pdf_text(pfad)?, pfad).with_context(|| name)
+    parse_text(&pdf_text(pfad)?, pfad).context(name)
 }
 
 pub fn parse_text(text: &str, pfad: &Path) -> Result<Auszug> {
     let zeilen: Vec<&str> = text.lines().collect();
 
-    let z = zeilen.iter().find_map(|l| ZEITRAUM.captures(l)).ok_or_else(|| anyhow!("Zeitraum nicht gefunden"))?;
+    let z = zeilen.iter().find_map(|l| ZEITRAUM.captures(l)).ok_or_else(|| anyhow!(t!("Zeitraum nicht gefunden", "no statement period found (is this a FYRST bank statement?)")))?;
     let von = datum(&z[1], &z[2], &z[3])?;
     let bis = datum(&z[4], &z[5], &z[6])?;
 
     // Alter Saldo: Kopfzeile, Betrag am Ende der nächsten Zeile
-    let i = zeilen.iter().position(|l| ALTER_SALDO.is_match(l)).ok_or_else(|| anyhow!("alter Saldo fehlt"))?;
-    let c = BETRAG_AM_ENDE.captures(zeilen.get(i + 1).unwrap_or(&"")).ok_or_else(|| anyhow!("alter Saldo unlesbar"))?;
+    let i = zeilen.iter().position(|l| ALTER_SALDO.is_match(l)).ok_or_else(|| anyhow!(t!("alter Saldo fehlt", "the opening balance is missing")))?;
+    let c = BETRAG_AM_ENDE.captures(zeilen.get(i + 1).unwrap_or(&"")).ok_or_else(|| anyhow!(t!("alter Saldo unlesbar", "can’t read the opening balance")))?;
     let alter_saldo = betrag(&c[1], &c[2]);
 
     let mut bewegungen: Vec<Bewegung> = Vec::new();
@@ -216,17 +223,21 @@ pub fn parse_text(text: &str, pfad: &Path) -> Result<Auszug> {
 
     let frueh = von - chrono::Duration::days(TOLERANZ_TAGE);
     if let Some(b) = bewegungen.iter().find(|b| b.datum < frueh || b.datum > bis) {
-        bail!(
+        bail!(t!(
             "Buchung vom {} liegt außerhalb des Auszugszeitraums {} – {}",
-            b.datum.format("%d.%m.%Y"),
-            von.format("%d.%m.%Y"),
-            bis.format("%d.%m.%Y")
-        );
+            "the transaction dated {} is outside the statement period {} – {}",
+            Tag(b.datum),
+            Tag(von),
+            Tag(bis)
+        ));
     }
-    let neuer_saldo = neuer_saldo.ok_or_else(|| anyhow!("neuer Saldo nicht gefunden"))?;
+    let neuer_saldo = neuer_saldo.ok_or_else(|| anyhow!(t!("neuer Saldo nicht gefunden", "the closing balance was not found")))?;
     let summe: Decimal = bewegungen.iter().map(|b| b.betrag).sum();
     if alter_saldo + summe != neuer_saldo {
-        bail!("alter Saldo {alter_saldo} + Umsätze {summe} ≠ neuer Saldo {neuer_saldo}");
+        bail!(Text::neu(
+            || format!("alter Saldo {alter_saldo} + Umsätze {summe} ≠ neuer Saldo {neuer_saldo}"),
+            || format!("opening balance {} + transactions {} ≠ closing balance {}", Eur(alter_saldo), Eur(summe), Eur(neuer_saldo)),
+        ));
     }
     Ok(Auszug { pfad: pfad.to_path_buf(), von, bis, alter_saldo, neuer_saldo, bewegungen })
 }

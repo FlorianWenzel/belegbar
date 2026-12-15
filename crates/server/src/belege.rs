@@ -8,7 +8,8 @@
 use crate::dienste::{self, DienstFehler, Ergebnis, Sicherung, Versioniert, beleg_url, festhalten, git_zum_schreiben, komma};
 use crate::klaeren;
 use belegbar_core::belege::{self as ablage, Begleit, Beleg, BelegStatus, Herkunft, Vorschlag};
-use belegbar_core::{Konfig, Ledger, geld, konto_passt, ustva::quote};
+use belegbar_core::sprache::{Tag, Zahl, anzahl};
+use belegbar_core::{Konfig, Ledger, Text, geld, konto_passt, t, ustva::quote};
 use belegbar_import::{belegtext, erechnung, regeln::Regelwerk};
 use chrono::{Datelike, NaiveDate};
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -43,15 +44,15 @@ impl Angaben {
     fn pruefen(mut self) -> Ergebnis<Angaben> {
         for (name, b) in [("betrag", self.betrag), ("ust_betrag", self.ust_betrag)] {
             if b.is_some_and(|b| b.normalize().scale() > 2 || b.abs() >= Decimal::from(1_000_000_000)) {
-                return Err(DienstFehler::ungueltig(format!("{name}: höchstens zwei Nachkommastellen")));
+                return Err(DienstFehler::ungueltig(t!("{name}: höchstens zwei Nachkommastellen", "{name}: no more than two decimal places")));
             }
         }
         if self.ust_satz.is_some_and(|s| s < Decimal::ZERO || s > Decimal::from(100)) {
-            return Err(DienstFehler::ungueltig("ust_satz muss zwischen 0 und 100 liegen"));
+            return Err(DienstFehler::ungueltig(t!("ust_satz muss zwischen 0 und 100 liegen", "ust_satz (VAT rate) must be between 0 and 100")));
         }
         self.waehrung = sauber(self.waehrung).map(|w| w.to_uppercase());
         if self.waehrung.as_ref().is_some_and(|w| w.len() != 3 || !w.bytes().all(|b| b.is_ascii_uppercase())) {
-            return Err(DienstFehler::ungueltig("waehrung: dreistelliges Kürzel, z. B. EUR"));
+            return Err(DienstFehler::ungueltig(t!("waehrung: dreistelliges Kürzel, z. B. EUR", "waehrung (currency): three-letter code, e.g. EUR")));
         }
         self.lieferant = sauber(self.lieferant);
         self.rechnungsnummer = sauber(self.rechnungsnummer);
@@ -118,7 +119,7 @@ pub(crate) fn anwenden(
         }
         Ok(())
     };
-    if let Err(e) = schreiben().map_err(|e| DienstFehler::intern(format!("Schreiben fehlgeschlagen: {e}"))).and_then(|()| pruefen()) {
+    if let Err(e) = schreiben().map_err(|e| DienstFehler::intern(t!("Schreiben fehlgeschlagen: {e}", "writing failed: {e}"))).and_then(|()| pruefen()) {
         sicherung.wiederherstellen();
         return Err(e);
     }
@@ -141,7 +142,10 @@ pub(crate) fn anwenden(
 pub(crate) fn fehlerfrei(l: &Ledger) -> Ergebnis<()> {
     match l.fehler.first() {
         None => Ok(()),
-        Some(f) => Err(DienstFehler::konflikt(format!("Journal hat {} Fehler – erst prüfen und beheben: {}", l.fehler.len(), f.meldung))),
+        Some(f) => Err(DienstFehler::konflikt(Text::neu(
+            || format!("Journal hat {} Fehler – erst prüfen und beheben: {}", l.fehler.len(), f.meldung),
+            || format!("the journal has {} – check and fix it first: {}", anzahl(l.fehler.len(), "error", "errors"), f.meldung),
+        ))),
     }
 }
 
@@ -153,10 +157,10 @@ pub(crate) fn lesen(root: &Path, rel: &str, a: &Aenderungen) -> Ergebnis<String>
         None => match std::fs::read(root.join(rel)) {
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
-            Err(e) => return Err(DienstFehler::intern(format!("{rel}: {e}"))),
+            Err(e) => return Err(DienstFehler::intern(Text::roh(format!("{rel}: {e}")))),
         },
     };
-    String::from_utf8(roh).map_err(|_| DienstFehler::konflikt(format!("{rel}: kein gültiges UTF-8")))
+    String::from_utf8(roh).map_err(|_| DienstFehler::konflikt(t!("{rel}: kein gültiges UTF-8", "{rel}: not valid UTF-8")))
 }
 
 /// Hängt `text` an eine Journaldatei an und bindet sie bei Bedarf in `main.beancount` ein.
@@ -207,7 +211,7 @@ pub struct Hinzugefuegt {
     pub belege: Vec<BelegDto>,
     /// nicht abgelegt, weil derselbe Inhalt (SHA-256) schon vorhanden ist
     pub doppelt: Vec<Doppelt>,
-    pub hinweise: Vec<String>,
+    pub hinweise: Vec<Text>,
     #[serde(flatten)]
     pub versioniert: Versioniert,
 }
@@ -247,14 +251,14 @@ fn aufnehmen(
     angaben: Angaben,
     quelle: Option<Herkunft>,
     firma: &str,
-    hinweise: &mut Vec<String>,
+    hinweise: &mut Vec<Text>,
 ) -> Ergebnis<(Begleit, &'static str)> {
     let name = &d.name;
     if d.daten.len() > MAX_BYTES {
-        return Err(DienstFehler::ungueltig(format!("{name}: größer als {} MB", MAX_BYTES / 1024 / 1024)));
+        return Err(DienstFehler::ungueltig(t!("{name}: größer als {} MB", "{name}: larger than {} MB", MAX_BYTES / 1024 / 1024)));
     }
     let Some(endung) = endung(&d.daten) else {
-        return Err(DienstFehler::ungueltig(format!("{name}: kein PDF, JPG, PNG oder XML (E-Rechnung)")));
+        return Err(DienstFehler::ungueltig(t!("{name}: kein PDF, JPG, PNG oder XML (E-Rechnung)", "{name}: not a PDF, JPG, PNG or XML (e-invoice)")));
     };
     let jetzt = chrono::Local::now();
     let mut b = Begleit {
@@ -269,8 +273,8 @@ fn aufnehmen(
         Ok(Some((r, h))) => r.uebernehmen(&mut b, h),
         Ok(None) => {}
         // PDF mit kaputtem XML ist trotzdem ein lesbarer Beleg
-        Err(e) if endung == "pdf" => hinweise.push(format!("{name}: {e} – bitte die Daten von Hand ergänzen")),
-        Err(e) => return Err(DienstFehler::ungueltig(format!("{name}: {e}"))),
+        Err(e) if endung == "pdf" => hinweise.push(t!("{name}: {e} – bitte die Daten von Hand ergänzen", "{name}: {e} – please enter the details yourself")),
+        Err(e) => return Err(DienstFehler::ungueltig(Text::beide(|| format!("{name}: {e}")))),
     }
     if let Some(t) = &d.text {
         belegtext::auswerten(t, jetzt.date_naive(), firma).ergaenzen(&mut b);
@@ -305,19 +309,19 @@ pub(crate) fn kurz(b: &Begleit, original: &str) -> String {
 /// einer einzelnen Datei) und Vorschläge aus dem erkannten Text.
 pub fn hinzufuegen(root: &Path, dateien: &[Datei], angaben: Angaben, quelle: Option<Herkunft>, commit: bool) -> Ergebnis<Hinzugefuegt> {
     if dateien.is_empty() {
-        return Err(DienstFehler::ungueltig("keine Datei angegeben"));
+        return Err(DienstFehler::ungueltig(t!("keine Datei angegeben", "no file given")));
     }
     let angaben = angaben.pruefen()?;
     if dateien.len() > 1
         && [angaben.lieferant.is_some(), angaben.betrag.is_some(), angaben.datum.is_some(), angaben.rechnungsnummer.is_some()].contains(&true)
     {
-        return Err(DienstFehler::ungueltig("Angaben zum Beleg sind nur bei einer einzelnen Datei möglich"));
+        return Err(DienstFehler::ungueltig(t!("Angaben zum Beleg sind nur bei einer einzelnen Datei möglich", "receipt details are only possible with a single file")));
     }
     vorher_holen(root, commit)?;
     let k = dienste::konfig(root)?;
     let vorhanden = ablage::alle(root);
     let mut a = Aenderungen::new();
-    let (mut neu, mut doppelt, mut hinweise): (Vec<Beleg>, Vec<Doppelt>, Vec<String>) = Default::default();
+    let (mut neu, mut doppelt, mut hinweise): (Vec<Beleg>, Vec<Doppelt>, Vec<Text>) = Default::default();
     for d in dateien {
         let (b, endung) = aufnehmen(d, angaben.clone(), quelle, &k.firma.name, &mut hinweise)?;
         if let Some(v) = gleicher_inhalt(root, &vorhanden, &b.sha256).or_else(|| neu.iter().find(|n| n.daten.sha256 == b.sha256)) {
@@ -347,14 +351,14 @@ pub fn hinzufuegen(root: &Path, dateien: &[Datei], angaben: Angaben, quelle: Opt
 /// Ein Beleg im Eingang; Fehler, wenn es ihn dort nicht gibt oder seine Begleitdatei kaputt ist.
 pub(crate) fn im_eingang(root: &Path, datei: &str) -> Ergebnis<Beleg> {
     if !ablage::pfad_sicher(datei) {
-        return Err(DienstFehler::ungueltig(format!("ungültiger Pfad: {datei}")));
+        return Err(DienstFehler::ungueltig(t!("ungültiger Pfad: {datei}", "invalid path: {datei}")));
     }
     let b = ablage::alle(root)
         .into_iter()
         .find(|b| b.datei == datei && b.datei.starts_with(&format!("{}/", ablage::EINGANG)))
-        .ok_or_else(|| DienstFehler { status: 404, meldung: format!("kein Beleg im Eingang: {datei}") })?;
+        .ok_or_else(|| DienstFehler::unbekannt(t!("kein Beleg im Eingang: {datei}", "no receipt in the inbox: {datei}")))?;
     match &b.fehler {
-        Some(e) => Err(DienstFehler::konflikt(format!("Begleitdatei nicht lesbar – bitte korrigieren: {e}"))),
+        Some(e) => Err(DienstFehler::konflikt(t!("Begleitdatei nicht lesbar – bitte korrigieren: {e}", "can’t read the receipt’s data file – please fix it: {e}"))),
         None => Ok(b),
     }
 }
@@ -376,7 +380,7 @@ pub fn aendern(root: &Path, datei: &str, angaben: Angaben, ignorieren: bool, com
     angaben.setzen(&mut b.daten);
     b.daten.status = if ignorieren { BelegStatus::Ignoriert } else { BelegStatus::Offen };
     if b.daten.sha256.is_empty() {
-        let roh = std::fs::read(root.join(datei)).map_err(|e| DienstFehler::intern(format!("{datei}: {e}")))?;
+        let roh = std::fs::read(root.join(datei)).map_err(|e| DienstFehler::intern(Text::roh(format!("{datei}: {e}"))))?;
         b.daten.sha256 = ablage::sha256_hex(&roh);
     }
     let a = Aenderungen::from([(b.begleit.clone(), Some(b.daten.als_text().into_bytes()))]);
@@ -425,7 +429,7 @@ pub struct Uebersicht {
 
 /// Aufwandsbuchungen ohne Beleg, ohne die Buchungen aus Regeln mit `beleg_noetig = false`
 pub fn ohne_beleg(root: &Path, l: &Ledger, k: &Konfig) -> Ergebnis<Vec<OhneBeleg>> {
-    let regeln = Regelwerk::neu(k).map_err(|e| DienstFehler::intern(format!("belegbar.toml: {e}")))?;
+    let regeln = Regelwerk::neu(k).map_err(|e| DienstFehler::intern(Text::beide(|| format!("belegbar.toml: {e}"))))?;
     let bank = &k.konten.bank;
     let z = ablage::zuordnung(root, l, bank);
     Ok(ablage::schluessel_alle(l, bank)
@@ -469,10 +473,10 @@ fn links_rel(jahr: i32) -> String {
 
 /// Plant das Verschieben eines Belegs (samt Begleitdatei) und liefert ihn am neuen Ort.
 fn verschieben(root: &Path, mut b: Beleg, ziel: &str, a: &mut Aenderungen) -> Ergebnis<Beleg> {
-    let roh = std::fs::read(root.join(&b.datei)).map_err(|e| DienstFehler::intern(format!("{}: {e}", b.datei)))?;
+    let roh = std::fs::read(root.join(&b.datei)).map_err(|e| DienstFehler::intern(Text::roh(format!("{}: {e}", b.datei))))?;
     let begleit = ablage::begleit_pfad(ziel);
     if root.join(ziel).exists() || root.join(&begleit).exists() {
-        return Err(DienstFehler::konflikt(format!("{ziel} existiert schon")));
+        return Err(DienstFehler::konflikt(t!("{ziel} existiert schon", "{ziel} already exists")));
     }
     a.insert(b.datei.clone(), None);
     if root.join(&b.begleit).exists() {
@@ -489,7 +493,7 @@ fn verschieben(root: &Path, mut b: Beleg, ziel: &str, a: &mut Aenderungen) -> Er
 /// Hinzufügen noch gefehlt haben).
 fn endgueltiger_name(root: &Path, b: &mut Beleg, ersatz: NaiveDate) -> Ergebnis<String> {
     if b.daten.sha256.is_empty() {
-        let roh = std::fs::read(root.join(&b.datei)).map_err(|e| DienstFehler::intern(format!("{}: {e}", b.datei)))?;
+        let roh = std::fs::read(root.join(&b.datei)).map_err(|e| DienstFehler::intern(Text::roh(format!("{}: {e}", b.datei))))?;
         b.daten.sha256 = ablage::sha256_hex(&roh);
     }
     let endung = b.datei.rsplit_once('.').map_or("", |(_, e)| e);
@@ -507,7 +511,7 @@ pub struct Zugeordnet {
     /// Schlüssel der Buchung
     pub buchung: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hinweis: Option<String>,
+    pub hinweis: Option<Text>,
     /// Ergebnis der Klärung, wenn sie im selben Schritt erfolgte
     #[serde(skip_serializing_if = "Option::is_none")]
     pub klaerung: Option<klaeren::Vorschau>,
@@ -542,10 +546,16 @@ pub fn zuordnen_und_klaeren(root: &Path, datei: &str, buchung: &str, klaerung: O
     let (_, ziel) = ablage::schluessel_alle(&l, bank)
         .into_iter()
         .find(|(s, _)| s == buchung)
-        .ok_or_else(|| DienstFehler { status: 404, meldung: format!("keine Buchung mit dem Schlüssel {buchung}") })?;
+        .ok_or_else(|| DienstFehler::unbekannt(t!("keine Buchung mit dem Schlüssel {buchung}", "no transaction with the key {buchung}")))?;
     let betrag = ablage::zahlbetrag(ziel, bank);
     let hinweis = b.daten.betrag.filter(|x| x.abs() != betrag.abs()).map(|x| {
-        format!("Beträge weichen ab: Beleg {} {}, Buchung {} EUR", komma(x), b.daten.waehrung, komma(betrag))
+        t!(
+            "Beträge weichen ab: Beleg {} {}, Buchung {} EUR",
+            "The amounts differ: receipt {} {}, transaction {} EUR",
+            Zahl(x),
+            b.daten.waehrung,
+            Zahl(betrag)
+        )
     });
     b.daten.status = BelegStatus::Zugeordnet;
     b.daten.buchung = Some(buchung.into());
@@ -569,7 +579,7 @@ pub fn zuordnen_und_klaeren(root: &Path, datei: &str, buchung: &str, klaerung: O
             p.pruefen(&l, bank)?;
         }
         let verknuepft = ablage::zuordnung(root, &l, bank).belege.get(buchung).is_some_and(|d| d.contains(&neu));
-        if verknuepft { Ok(()) } else { Err(DienstFehler::intern(format!("{links} wird vom Journal nicht gelesen"))) }
+        if verknuepft { Ok(()) } else { Err(DienstFehler::intern(t!("{links} wird vom Journal nicht gelesen", "the journal doesn’t include {links}"))) }
     })?;
     Ok(Zugeordnet { beleg: b.into(), buchung: buchung.into(), hinweis, klaerung: plan.map(|p| p.vorschau), versioniert })
 }
@@ -593,17 +603,20 @@ fn ohne_direktive(text: &str, datei: &str) -> Option<String> {
 /// Macht eine Zuordnung rückgängig: Verknüpfung entfernen, Beleg zurück in den Eingang.
 pub fn loesen(root: &Path, datei: &str, commit: bool) -> Ergebnis<Geaendert> {
     if !ablage::pfad_sicher(datei) {
-        return Err(DienstFehler::ungueltig(format!("ungültiger Pfad: {datei}")));
+        return Err(DienstFehler::ungueltig(t!("ungültiger Pfad: {datei}", "invalid path: {datei}")));
     }
     vorher_holen(root, commit)?;
     let k = dienste::konfig(root)?;
     let mut b = ablage::alle(root)
         .into_iter()
         .find(|b| b.datei == datei && b.fehler.is_none() && b.datei.starts_with(&format!("{}/", ablage::RECHNUNGEN)))
-        .ok_or_else(|| DienstFehler { status: 404, meldung: format!("kein zugeordneter Beleg: {datei}") })?;
+        .ok_or_else(|| DienstFehler::unbekannt(t!("kein zugeordneter Beleg: {datei}", "not a matched receipt: {datei}")))?;
     let links = datei.split('/').nth(2).and_then(|j| j.parse().ok()).map(links_rel).unwrap_or_default();
     let neu = std::fs::read_to_string(root.join(&links)).ok().and_then(|t| ohne_direktive(&t, datei)).ok_or_else(|| {
-        DienstFehler::konflikt(format!("keine Verknüpfung in {links} – der Beleg einer privaten Auslage gehört fest zu ihrer Buchung"))
+        DienstFehler::konflikt(t!(
+            "keine Verknüpfung in {links} – der Beleg einer privaten Auslage gehört fest zu ihrer Buchung",
+            "no link in {links} – the receipt of an expense paid privately always stays with its transaction"
+        ))
     })?;
     b.daten.status = BelegStatus::Offen;
     b.daten.buchung = None;
@@ -614,7 +627,7 @@ pub fn loesen(root: &Path, datei: &str, commit: bool) -> Ergebnis<Geaendert> {
     let versioniert = anwenden(root, &k, commit, &a, (&betreff, &format!("{datei} → {}", b.datei)), || {
         // vorhandene Fehler im Journal sollen das Lösen nicht verhindern, der Beleg darf aber nicht fehlen
         match dienste::laden(root).fehler.iter().find(|f| f.meldung.contains(dateiname(datei))) {
-            Some(f) => Err(DienstFehler::konflikt(format!("Der Beleg wird noch verwendet: {}", f.meldung))),
+            Some(f) => Err(DienstFehler::konflikt(t!("Der Beleg wird noch verwendet: {}", "The receipt is still in use: {}", f.meldung))),
             None => Ok(()),
         }
     })?;
@@ -657,7 +670,7 @@ pub struct AuslageGebucht {
     pub netto: Decimal,
     #[serde(serialize_with = "geld")]
     pub vorsteuer: Decimal,
-    pub hinweise: Vec<String>,
+    pub hinweise: Vec<Text>,
     #[serde(flatten)]
     pub versioniert: Versioniert,
 }
@@ -665,7 +678,7 @@ pub struct AuslageGebucht {
 /// Bucht eine privat bezahlte Ausgabe: Aufwand (+ Vorsteuer) gegen `konten.gesellschafter_verrechnung`
 /// in `journal/<jahr>/auslagen.beancount`; der Beleg kommt direkt nach `belege/rechnungen/<jahr>/`.
 pub fn auslage_buchen(root: &Path, au: Auslage, beleg: AuslageBeleg, commit: bool) -> Ergebnis<AuslageGebucht> {
-    let pflicht = |s: &str, feld: &str| sauber(Some(s.into())).ok_or_else(|| DienstFehler::ungueltig(format!("{feld} fehlt")));
+    let pflicht = |s: &str, feld: &str| sauber(Some(s.into())).ok_or_else(|| DienstFehler::ungueltig(t!("{feld} fehlt", "{feld} is missing")));
     let (lieferant, buchungstext, konto) = (pflicht(&au.lieferant, "lieferant")?, pflicht(&au.text, "text")?, pflicht(&au.konto, "konto")?);
     let satz = au.ust_satz.unwrap_or_default().normalize();
     let angaben = Angaben {
@@ -678,7 +691,7 @@ pub fn auslage_buchen(root: &Path, au: Auslage, beleg: AuslageBeleg, commit: boo
     }
     .pruefen()?;
     if au.betrag <= Decimal::ZERO {
-        return Err(DienstFehler::ungueltig("betrag muss größer als 0 sein"));
+        return Err(DienstFehler::ungueltig(t!("betrag muss größer als 0 sein", "betrag (amount) must be greater than 0")));
     }
     vorher_holen(root, commit)?;
     let k = dienste::konfig(root)?;
@@ -688,7 +701,7 @@ pub fn auslage_buchen(root: &Path, au: Auslage, beleg: AuslageBeleg, commit: boo
     // Konten
     let gegen = &k.konten.gesellschafter_verrechnung;
     if !konto.starts_with("Expenses:") {
-        return Err(DienstFehler::ungueltig(format!("{konto} ist kein Aufwandskonto (Expenses:…)")));
+        return Err(DienstFehler::ungueltig(t!("{konto} ist kein Aufwandskonto (Expenses:…)", "{konto} is not an expense account (Expenses:…)")));
     }
     let vorsteuer_konto = if satz.is_zero() {
         None
@@ -696,18 +709,24 @@ pub fn auslage_buchen(root: &Path, au: Auslage, beleg: AuslageBeleg, commit: boo
         Some(k.konten.vorsteuer_19.clone())
     } else if satz == Decimal::from(7) {
         Some(k.konten.vorsteuer_7.clone().ok_or_else(|| {
-            DienstFehler::konflikt("für 7 % Vorsteuer fehlt das Konto `vorsteuer_7` in belegbar.toml ([konten])")
+            DienstFehler::konflikt(t!(
+                "für 7 % Vorsteuer fehlt das Konto `vorsteuer_7` in belegbar.toml ([konten])",
+                "7% input VAT (Vorsteuer) needs the account `vorsteuer_7` in belegbar.toml ([konten])"
+            ))
         })?)
     } else {
-        return Err(DienstFehler::ungueltig("ust_satz: 19, 7 oder 0"));
+        return Err(DienstFehler::ungueltig(t!("ust_satz: 19, 7 oder 0", "ust_satz (VAT rate): 19, 7 or 0")));
     };
     for (c, rolle) in [(Some(&konto), "konto"), (Some(gegen), "gesellschafter_verrechnung"), (vorsteuer_konto.as_ref(), "vorsteuer")] {
         if let Some(c) = c
             && l.konten.get(c).is_none_or(|(ab, _)| *ab > au.datum)
         {
-            return Err(DienstFehler::konflikt(format!(
-                "Konto {c} ({rolle}) ist am {} nicht eröffnet – erst im Kontenplan anlegen, z. B.: 2020-01-01 open {c} EUR",
-                au.datum
+            return Err(DienstFehler::konflikt(Text::neu(
+                || format!("Konto {c} ({rolle}) ist am {} nicht eröffnet – erst im Kontenplan anlegen, z. B.: 2020-01-01 open {c} EUR", au.datum),
+                || {
+                    let tag = Tag(au.datum);
+                    format!("account {c} ({rolle}) is not open on {tag} – add it to the chart of accounts first, e.g.: 2020-01-01 open {c} EUR")
+                },
             )));
         }
     }
@@ -733,7 +752,7 @@ pub fn auslage_buchen(root: &Path, au: Auslage, beleg: AuslageBeleg, commit: boo
         AuslageBeleg::Neu(d) => {
             let (mut b, endung) = aufnehmen(&d, angaben.clone(), None, &k.firma.name, &mut hinweise)?;
             if let Some(v) = gleicher_inhalt(root, &ablage::alle(root), &b.sha256) {
-                return Err(DienstFehler::konflikt(format!("derselbe Beleg ist schon abgelegt: {}", v.datei)));
+                return Err(DienstFehler::konflikt(t!("derselbe Beleg ist schon abgelegt: {}", "the same receipt is already there: {}", v.datei)));
             }
             (beleg_betrag, beleg_steuer) = (b.betrag, b.ust_betrag);
             uebernehmen(&mut b);
@@ -751,7 +770,13 @@ pub fn auslage_buchen(root: &Path, au: Auslage, beleg: AuslageBeleg, commit: boo
         }
     };
     if let Some(x) = beleg_betrag.filter(|x| *x != au.betrag) {
-        hinweise.push(format!("Der Beleg nennt {} {}, gebucht sind {} EUR", komma(x), b.daten.waehrung, komma(au.betrag)));
+        hinweise.push(t!(
+            "Der Beleg nennt {} {}, gebucht sind {} EUR",
+            "The receipt says {} {}, but {} EUR were recorded",
+            Zahl(x),
+            b.daten.waehrung,
+            Zahl(au.betrag)
+        ));
     }
 
     // Beträge: netto kaufmännisch gerundet wie beim Import; nennt der Beleg die Steuer (Rundung je
@@ -788,7 +813,7 @@ pub fn auslage_buchen(root: &Path, au: Auslage, beleg: AuslageBeleg, commit: boo
         let l = dienste::laden(root);
         fehlerfrei(&l)?;
         let gebucht = l.buchungen().any(|x| x.meta.get("beleg_datei") == Some(&b.datei));
-        if gebucht { Ok(()) } else { Err(DienstFehler::intern(format!("{journal} wird vom Journal nicht gelesen"))) }
+        if gebucht { Ok(()) } else { Err(DienstFehler::intern(t!("{journal} wird vom Journal nicht gelesen", "the journal doesn’t include {journal}"))) }
     })?;
     Ok(AuslageGebucht { beleg: b.into(), datei: journal, netto, vorsteuer, hinweise, versioniert })
 }

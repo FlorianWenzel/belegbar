@@ -7,11 +7,14 @@
 //! (`Authorization: Bearer <token>`) für `/api` und `/mcp`; die Oberfläche bekommt es als
 //! `<meta name="belegbar-token">` in der ausgelieferten `index.html` – eine fremde Seite im Browser
 //! kann diese wegen der Same-Origin-Policy nicht lesen.
+//!
+//! Meldungen gibt die REST-API auf Deutsch oder Englisch aus, je Anfrage wählbar (siehe [`sprache`]).
 
 pub mod belege;
 pub mod dienste;
 pub mod klaeren;
 pub mod mcp;
+pub mod sprache;
 pub mod stdio;
 
 use axum::body::Bytes;
@@ -22,10 +25,13 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
 use axum::{Json, Router};
+use belegbar_core::sprache::mit_programmen_in;
+use belegbar_core::{Text, t};
 use chrono::NaiveDate;
 use dienste::{DienstFehler, Filter};
+use sprache::{antwort, fehler};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -85,9 +91,12 @@ pub fn token_erzeugen() -> String {
 }
 
 /// Prüft ein vorgegebenes Token: mindestens 16 Zeichen aus `A–Z a–z 0–9 - . _ ~ + / =`.
-pub fn token_pruefen_format(t: &str) -> Result<(), String> {
+pub fn token_pruefen_format(t: &str) -> Result<(), Text> {
     if t.len() < 16 || !t.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~+/=".contains(&b)) {
-        return Err("Zugriffstoken: mindestens 16 Zeichen aus A–Z, a–z, 0–9 und - . _ ~ + / =".into());
+        return Err(t!(
+            "Zugriffstoken: mindestens 16 Zeichen aus A–Z, a–z, 0–9 und - . _ ~ + / =",
+            "access token: at least 16 characters from A–Z, a–z, 0–9 and - . _ ~ + / ="
+        ));
     }
     Ok(())
 }
@@ -134,7 +143,7 @@ pub fn git_zeile(root: &Path, commit: bool) -> String {
             s.branch.as_deref().unwrap_or("–"),
             if s.auto_push == Some(true) { ", auto_push" } else { "" }
         ),
-        Ok(s) => format!("nicht aktiv – {}", s.grund.unwrap_or_default()),
+        Ok(s) => format!("nicht aktiv – {}", s.grund.as_deref().unwrap_or_default()),
         Err(e) => format!("Fehler – {}", e.meldung),
     }
 }
@@ -191,7 +200,7 @@ pub async fn eingebettet_ausliefern(
     }
     match quelle("index.html") {
         Some((inhalt, mime)) => index_antwort(&inhalt, &mime, token.as_deref()),
-        None => fehler(StatusCode::NOT_FOUND, "Oberfläche nicht eingebettet"),
+        None => fehler(StatusCode::NOT_FOUND, t!("Oberfläche nicht eingebettet", "the user interface is not included")),
     }
 }
 
@@ -210,7 +219,7 @@ async fn verzeichnis_ausliefern(dist: PathBuf, token: Option<String>, req: Reque
     }
     match tokio::fs::read(dist.join("index.html")).await {
         Ok(html) => index_antwort(&html, "text/html; charset=utf-8", token.as_deref()),
-        Err(_) => fehler(StatusCode::NOT_FOUND, "Oberfläche nicht gebaut (index.html fehlt)"),
+        Err(_) => fehler(StatusCode::NOT_FOUND, t!("Oberfläche nicht gebaut (index.html fehlt)", "the user interface is not built (index.html is missing)")),
     }
 }
 
@@ -241,7 +250,7 @@ pub fn router_mit_web(zustand: Zustand, web: Web) -> Router {
         .route("/api/belege/aendern", post(beleg_aendern))
         .route("/api/auslagen", post(auslage_buchen).layer(DefaultBodyLimit::max(64 * 1024 * 1024)))
         .route("/api/aufwandskonten", get(aufwandskonten))
-        .route("/api/{*rest}", any(|| async { fehler(StatusCode::NOT_FOUND, "unbekannter API-Pfad") }))
+        .route("/api/{*rest}", any(|| async { fehler(StatusCode::NOT_FOUND, t!("unbekannter API-Pfad", "unknown API path")) }))
         .route("/mcp", post(mcp_post).get(mcp_get).delete(mcp_get))
         .route_layer(middleware::from_fn_with_state(token.clone(), token_verlangen))
         .with_state(zustand);
@@ -254,14 +263,10 @@ pub fn router_mit_web(zustand: Zustand, web: Web) -> Router {
         Web::Eingebettet(quelle) => r.fallback(move |req: Request| eingebettet_ausliefern(quelle.clone(), token.clone(), req)),
     };
     // Host/Origin-Prüfung für alles: API, MCP, Belege und Oberfläche
-    r.layer(middleware::from_fn(herkunft_pruefen))
+    r.layer(middleware::from_fn(herkunft_pruefen)).layer(middleware::from_fn(sprache::anfrage))
 }
 
 // ---------------------------------------------------------------- Hilfen
-
-fn fehler(status: StatusCode, meldung: impl Into<String>) -> Response {
-    (status, Json(json!({ "fehler": meldung.into() }))).into_response()
-}
 
 impl IntoResponse for DienstFehler {
     fn into_response(self) -> Response {
@@ -271,9 +276,10 @@ impl IntoResponse for DienstFehler {
 
 /// Führt blockierende Arbeit (Dateizugriffe, pdftotext) außerhalb des Async-Runtimes aus.
 async fn blockierend<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, Response> {
-    tokio::task::spawn_blocking(f)
+    let s = sprache::aktuelle();
+    tokio::task::spawn_blocking(move || mit_programmen_in(s, f))
         .await
-        .map_err(|e| fehler(StatusCode::INTERNAL_SERVER_ERROR, format!("interner Fehler: {e}")))
+        .map_err(|e| fehler(StatusCode::INTERNAL_SERVER_ERROR, t!("interner Fehler: {e}", "internal error: {e}")))
 }
 
 fn lokal(wert: &str, mit_schema: bool) -> bool {
@@ -307,7 +313,7 @@ pub fn herkunft_erlaubt(headers: &HeaderMap) -> bool {
 /// Middleware: Host/Origin müssen auf localhost zeigen (403 sonst).
 pub async fn herkunft_pruefen(req: Request, next: Next) -> Response {
     if !herkunft_erlaubt(req.headers()) {
-        return fehler(StatusCode::FORBIDDEN, "Zugriff nur von localhost erlaubt");
+        return fehler(StatusCode::FORBIDDEN, t!("Zugriff nur von localhost erlaubt", "access is only allowed from localhost"));
     }
     next.run(req).await
 }
@@ -343,7 +349,7 @@ pub fn token_erlaubt(headers: &HeaderMap, token: Option<&str>) -> bool {
 /// Middleware: verlangt das Zugriffstoken (401 sonst).
 pub async fn token_verlangen(State(token): State<Option<String>>, req: Request, next: Next) -> Response {
     if !token_erlaubt(req.headers(), token.as_deref()) {
-        let mut r = fehler(StatusCode::UNAUTHORIZED, "Zugriffstoken fehlt oder ist falsch (Authorization: Bearer …)");
+        let mut r = fehler(StatusCode::UNAUTHORIZED, t!("Zugriffstoken fehlt oder ist falsch (Authorization: Bearer …)", "the access token is missing or wrong (Authorization: Bearer …)"));
         r.headers_mut().insert(header::WWW_AUTHENTICATE, header::HeaderValue::from_static("Bearer"));
         return r;
     }
@@ -354,7 +360,7 @@ pub async fn token_verlangen(State(token): State<Option<String>>, req: Request, 
 
 async fn status(State(z): Z) -> Response {
     match blockierend(move || dienste::status(&z.root)).await {
-        Ok(Ok(s)) => Json(s).into_response(),
+        Ok(Ok(s)) => antwort(s),
         Ok(Err(e)) => e.into_response(),
         Err(r) => r,
     }
@@ -362,7 +368,7 @@ async fn status(State(z): Z) -> Response {
 
 async fn konfig(State(z): Z) -> Response {
     match blockierend(move || dienste::konfig_info(&z.root)).await {
-        Ok(Ok(k)) => Json(k).into_response(),
+        Ok(Ok(k)) => antwort(k),
         Ok(Err(e)) => e.into_response(),
         Err(r) => r,
     }
@@ -377,11 +383,11 @@ struct BuchungenQuery {
 
 async fn buchungen(State(z): Z, q: Result<Query<BuchungenQuery>, QueryRejection>) -> Response {
     let Ok(Query(q)) = q else {
-        return fehler(StatusCode::BAD_REQUEST, "ungültige Parameter (jahr=JJJJ, monat=1–12)");
+        return fehler(StatusCode::BAD_REQUEST, t!("ungültige Parameter (jahr=JJJJ, monat=1–12)", "invalid parameters (jahr=YYYY, monat=1–12)"));
     };
     let f = Filter { jahr: q.jahr, monat: q.monat, suche: q.suche };
     match blockierend(move || dienste::buchungen(&z.root, &f)).await {
-        Ok(b) => Json(b).into_response(),
+        Ok(b) => antwort(b),
         Err(r) => r,
     }
 }
@@ -396,12 +402,12 @@ async fn salden(State(z): Z, q: Result<Query<SaldenQuery>, QueryRejection>) -> R
         Ok(None) => None,
         Ok(Some(d)) => match NaiveDate::parse_from_str(&d, "%Y-%m-%d") {
             Ok(d) => Some(d),
-            Err(_) => return fehler(StatusCode::BAD_REQUEST, format!("Datum ungültig: {d} (JJJJ-MM-TT)")),
+            Err(_) => return fehler(StatusCode::BAD_REQUEST, t!("Datum ungültig: {d} (JJJJ-MM-TT)", "invalid date: {d} (YYYY-MM-DD)")),
         },
-        Err(_) => return fehler(StatusCode::BAD_REQUEST, "ungültige Parameter"),
+        Err(_) => return fehler(StatusCode::BAD_REQUEST, t!("ungültige Parameter", "invalid parameters")),
     };
     match blockierend(move || dienste::salden(&z.root, datum)).await {
-        Ok(s) => Json(s).into_response(),
+        Ok(s) => antwort(s),
         Err(r) => r,
     }
 }
@@ -410,10 +416,10 @@ type JahrQuartal = Result<UrlPfad<(i32, u32)>, PathRejection>;
 
 async fn ustva(State(z): Z, p: JahrQuartal) -> Response {
     let Ok(UrlPfad((jahr, quartal))) = p else {
-        return fehler(StatusCode::BAD_REQUEST, "Pfad: /api/ustva/<jahr>/<quartal 1–4>");
+        return fehler(StatusCode::BAD_REQUEST, t!("Pfad: /api/ustva/<jahr>/<quartal 1–4>", "path: /api/ustva/<year>/<quarter 1–4>"));
     };
     match blockierend(move || dienste::ustva(&z.root, jahr, quartal)).await {
-        Ok(Ok(u)) => Json(u).into_response(),
+        Ok(Ok(u)) => antwort(u),
         Ok(Err(e)) => e.into_response(),
         Err(r) => r,
     }
@@ -421,7 +427,7 @@ async fn ustva(State(z): Z, p: JahrQuartal) -> Response {
 
 async fn ustva_buchen(State(z): Z, p: JahrQuartal) -> Response {
     let Ok(UrlPfad((jahr, quartal))) = p else {
-        return fehler(StatusCode::BAD_REQUEST, "Pfad: /api/ustva/<jahr>/<quartal 1–4>/buchen");
+        return fehler(StatusCode::BAD_REQUEST, t!("Pfad: /api/ustva/<jahr>/<quartal 1–4>/buchen", "path: /api/ustva/<year>/<quarter 1–4>/buchen"));
     };
     let r = blockierend(move || {
         let _sperre = z.sperre();
@@ -429,7 +435,7 @@ async fn ustva_buchen(State(z): Z, p: JahrQuartal) -> Response {
     })
     .await;
     match r {
-        Ok(Ok(u)) => Json(u).into_response(),
+        Ok(Ok(u)) => antwort(u),
         Ok(Err(e)) => e.into_response(),
         Err(r) => r,
     }
@@ -443,22 +449,22 @@ async fn import(State(z): Z, mut mp: Multipart) -> Response {
         let feld = match mp.next_field().await {
             Ok(Some(f)) => f,
             Ok(None) => break,
-            Err(e) => return fehler(StatusCode::BAD_REQUEST, format!("Upload fehlerhaft: {e}")),
+            Err(e) => return fehler(StatusCode::BAD_REQUEST, t!("Upload fehlerhaft: {e}", "the upload failed: {e}")),
         };
         match feld.name() {
             Some("pdf") => {
                 let name = feld.file_name().unwrap_or("upload.pdf").to_string();
                 let daten = match feld.bytes().await {
                     Ok(d) => d,
-                    Err(e) => return fehler(StatusCode::BAD_REQUEST, format!("{name}: Upload fehlerhaft: {e}")),
+                    Err(e) => return fehler(StatusCode::BAD_REQUEST, t!("{name}: Upload fehlerhaft: {e}", "{name}: the upload failed: {e}")),
                 };
                 let tmp = tempfile::Builder::new().prefix("belegbar-upload-").suffix(".pdf").tempfile();
                 let mut tmp = match tmp {
                     Ok(t) => t,
-                    Err(e) => return fehler(StatusCode::INTERNAL_SERVER_ERROR, format!("Temporärdatei: {e}")),
+                    Err(e) => return fehler(StatusCode::INTERNAL_SERVER_ERROR, t!("Temporärdatei: {e}", "temporary file: {e}")),
                 };
                 if let Err(e) = tmp.write_all(&daten).and_then(|_| tmp.flush()) {
-                    return fehler(StatusCode::INTERNAL_SERVER_ERROR, format!("Temporärdatei: {e}"));
+                    return fehler(StatusCode::INTERNAL_SERVER_ERROR, t!("Temporärdatei: {e}", "temporary file: {e}"));
                 }
                 dateien.push((tmp, name));
             }
@@ -478,7 +484,7 @@ async fn import(State(z): Z, mut mp: Multipart) -> Response {
     })
     .await;
     match r {
-        Ok(Ok(i)) => Json(i).into_response(),
+        Ok(Ok(i)) => antwort(i),
         Ok(Err(e)) => e.into_response(),
         Err(r) => r,
     }
@@ -489,7 +495,7 @@ async fn import(State(z): Z, mut mp: Multipart) -> Response {
 /// Ergebnis eines Dienstes als JSON-Antwort
 fn json_antwort<T: serde::Serialize>(r: Result<Result<T, DienstFehler>, Response>) -> Response {
     match r {
-        Ok(Ok(v)) => Json(v).into_response(),
+        Ok(Ok(v)) => antwort(v),
         Ok(Err(e)) => e.into_response(),
         Err(r) => r,
     }
@@ -505,16 +511,16 @@ async fn aufwandskonten(State(z): Z) -> Response {
 
 /// Liest ein Formular: Dateien (`datei`) und Textfelder (leere entfallen).
 async fn formular(mut mp: Multipart) -> Result<(Vec<belege::Datei>, serde_json::Map<String, Value>), Response> {
-    let schlecht = |m: String| fehler(StatusCode::BAD_REQUEST, m);
+    let schlecht = |m: Text| fehler(StatusCode::BAD_REQUEST, m);
     let (mut dateien, mut felder) = (Vec::new(), serde_json::Map::new());
-    while let Some(feld) = mp.next_field().await.map_err(|e| schlecht(format!("Upload fehlerhaft: {e}")))? {
+    while let Some(feld) = mp.next_field().await.map_err(|e| schlecht(t!("Upload fehlerhaft: {e}", "the upload failed: {e}")))? {
         let Some(name) = feld.name().map(str::to_string) else { continue };
         if name == "datei" {
             let dateiname = feld.file_name().unwrap_or("beleg").to_string();
-            let daten = feld.bytes().await.map_err(|e| schlecht(format!("{dateiname}: Upload fehlerhaft: {e}")))?;
+            let daten = feld.bytes().await.map_err(|e| schlecht(t!("{dateiname}: Upload fehlerhaft: {e}", "{dateiname}: the upload failed: {e}")))?;
             dateien.push(belege::Datei { name: dateiname, daten: daten.to_vec(), text: None });
         } else {
-            let wert = feld.text().await.map_err(|e| schlecht(format!("{name}: {e}")))?;
+            let wert = feld.text().await.map_err(|e| schlecht(Text::roh(format!("{name}: {e}"))))?;
             if !wert.trim().is_empty() {
                 felder.insert(name, Value::String(wert.trim().to_string()));
             }
@@ -524,7 +530,7 @@ async fn formular(mut mp: Multipart) -> Result<(Vec<belege::Datei>, serde_json::
 }
 
 fn aus_feldern<T: serde::de::DeserializeOwned>(felder: serde_json::Map<String, Value>) -> Result<T, Response> {
-    serde_json::from_value(Value::Object(felder)).map_err(|e| fehler(StatusCode::BAD_REQUEST, format!("ungültige Angaben: {e}")))
+    serde_json::from_value(Value::Object(felder)).map_err(|e| fehler(StatusCode::BAD_REQUEST, t!("ungültige Angaben: {e}", "invalid values: {e}")))
 }
 
 /// `multipart/form-data`: ein oder mehrere Felder `datei`, optional die Angaben zum Beleg
@@ -549,7 +555,7 @@ async fn beleg_hinzufuegen(State(z): Z, mp: Multipart) -> Response {
 
 /// JSON-Body lesen; Fehler in der üblichen Form `{fehler}`
 fn koerper<T: serde::de::DeserializeOwned>(body: &Bytes) -> Result<T, Response> {
-    serde_json::from_slice(body).map_err(|e| fehler(StatusCode::BAD_REQUEST, format!("ungültige Anfrage: {e}")))
+    serde_json::from_slice(body).map_err(|e| fehler(StatusCode::BAD_REQUEST, t!("ungültige Anfrage: {e}", "invalid request: {e}")))
 }
 
 #[derive(Deserialize)]
@@ -562,7 +568,7 @@ struct KlaerenQuery {
 /// Konten, Vorschläge und Vorbelegung für „Wofür war das?"
 async fn klaeren_auskunft(State(z): Z, q: Result<Query<KlaerenQuery>, QueryRejection>) -> Response {
     let Ok(Query(q)) = q else {
-        return fehler(StatusCode::BAD_REQUEST, "Parameter `buchung` (Schlüssel) fehlt");
+        return fehler(StatusCode::BAD_REQUEST, t!("Parameter `buchung` (Schlüssel) fehlt", "the parameter `buchung` (key) is missing"));
     };
     json_antwort(blockierend(move || klaeren::auskunft(&z.root, &q.buchung, q.beleg.as_deref())).await)
 }
@@ -655,7 +661,7 @@ async fn auslage_buchen(State(z): Z, mp: Multipart) -> Response {
     let beleg = match (dateien.pop(), dateien.is_empty(), felder.remove("eingang")) {
         (Some(d), true, None) => belege::AuslageBeleg::Neu(d),
         (None, _, Some(Value::String(e))) => belege::AuslageBeleg::Eingang(e),
-        _ => return fehler(StatusCode::BAD_REQUEST, "genau ein Beleg nötig: `datei` oder `eingang`"),
+        _ => return fehler(StatusCode::BAD_REQUEST, t!("genau ein Beleg nötig: `datei` oder `eingang`", "exactly one receipt is needed: `datei` or `eingang`")),
     };
     let auslage = match aus_feldern(felder) {
         Ok(a) => a,
@@ -674,7 +680,7 @@ async fn auslage_buchen(State(z): Z, mp: Multipart) -> Response {
 
 async fn git_status(State(z): Z) -> Response {
     match blockierend(move || dienste::git_status(&z.root)).await {
-        Ok(Ok(s)) => Json(s).into_response(),
+        Ok(Ok(s)) => antwort(s),
         Ok(Err(e)) => e.into_response(),
         Err(r) => r,
     }
@@ -687,7 +693,7 @@ async fn git_sync(State(z): Z) -> Response {
     })
     .await;
     match r {
-        Ok(Ok(s)) => Json(s).into_response(),
+        Ok(Ok(s)) => antwort(s),
         Ok(Err(e)) => e.into_response(),
         Err(r) => r,
     }
@@ -700,11 +706,11 @@ struct VerlaufQuery {
 
 async fn verlauf(State(z): Z, q: Result<Query<VerlaufQuery>, QueryRejection>) -> Response {
     let Ok(Query(q)) = q else {
-        return fehler(StatusCode::BAD_REQUEST, "ungültige Parameter (n = Anzahl Commits)");
+        return fehler(StatusCode::BAD_REQUEST, t!("ungültige Parameter (n = Anzahl Commits)", "invalid parameters (n = number of commits)"));
     };
     let n = q.n.unwrap_or(20);
     match blockierend(move || dienste::verlauf(&z.root, n)).await {
-        Ok(Ok(v)) => Json(v).into_response(),
+        Ok(Ok(v)) => antwort(v),
         Ok(Err(e)) => e.into_response(),
         Err(r) => r,
     }

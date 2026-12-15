@@ -9,6 +9,8 @@ import { api, fehlerText, istOffline, type CommitInfo } from '../api'
 import { gitStore, gitLaden } from '../store'
 import { useSync } from '../git'
 import { datumZeit } from '../format'
+import Rich from '../components/Rich.vue'
+import { t } from '../sprache/index.ts'
 
 const commits = ref<CommitInfo[]>([])
 const laedt = ref(false)
@@ -55,29 +57,30 @@ onMounted(laden)
 const SICHTBAR = 4
 
 function signatur(c: CommitInfo): { text: string; severity: string; icon: string } {
-  if (!c.signiert) return { text: 'unsigniert', severity: 'secondary', icon: 'pi pi-minus-circle' }
-  if (c.signatur_gueltig) return { text: 'signiert', severity: 'success', icon: 'pi pi-verified' }
-  if (c.signatur === 'B') return { text: 'Signatur ungültig', severity: 'danger', icon: 'pi pi-times-circle' }
-  if (c.signatur === 'E') return { text: 'signiert (nicht prüfbar)', severity: 'warn', icon: 'pi pi-question-circle' }
-  return { text: 'signiert (abgelaufen)', severity: 'warn', icon: 'pi pi-exclamation-circle' }
+  const v = t.value.verlauf
+  if (!c.signiert) return { text: v.unsigniert, severity: 'secondary', icon: 'pi pi-minus-circle' }
+  if (c.signatur_gueltig) return { text: v.signiert, severity: 'success', icon: 'pi pi-verified' }
+  if (c.signatur === 'B') return { text: v.ungueltig, severity: 'danger', icon: 'pi pi-times-circle' }
+  if (c.signatur === 'E') return { text: v.nichtPruefbar, severity: 'warn', icon: 'pi pi-question-circle' }
+  return { text: v.abgelaufen, severity: 'warn', icon: 'pi pi-exclamation-circle' }
 }
 </script>
 
 <template>
   <header class="seitenkopf">
     <div>
-      <h1>Verlauf</h1>
+      <h1>{{ t.verlauf.titel }}</h1>
       <p v-if="git?.aktiv">
-        Jede Änderung durch Belegbar ist ein git-Commit · Branch <code>{{ git.branch ?? 'detached' }}</code>
+        <Rich :text="t.verlauf.untertitel(git.branch ?? 'detached')" />
         <template v-if="git.remote_url"> · {{ git.remote }} <span class="mono">{{ git.remote_url }}</span></template>
       </p>
-      <p v-else>Änderungsverlauf des Datenverzeichnisses (git)</p>
+      <p v-else>{{ t.verlauf.untertitelOhne }}</p>
     </div>
     <div class="werkzeuge">
-      <Button icon="pi pi-refresh" text rounded severity="secondary" aria-label="Neu laden" v-tooltip.left="'Neu laden'" :loading="laedt" @click="laden" />
+      <Button icon="pi pi-refresh" text rounded severity="secondary" :aria-label="t.allgemein.neuLaden" v-tooltip.left="t.allgemein.neuLaden" :loading="laedt" @click="laden" />
       <Button
         v-if="git?.aktiv"
-        label="Synchronisieren"
+        :label="t.git.sync"
         icon="pi pi-sync"
         :loading="syncLaeuft"
         :disabled="!git.remote"
@@ -89,44 +92,43 @@ function signatur(c: CommitInfo): { text: string; severity: string; icon: string
   <Fehlermeldung v-if="fehler" :text="fehler" :offline="offline" @retry="laden" />
 
   <Message v-if="git && !git.aktiv" severity="secondary" :closable="false" class="hinweis-block">
-    git ist nicht aktiv: {{ git.grund }}. Mit <code>git init</code> im Datenverzeichnis wird jede Änderung durch
-    Belegbar automatisch als Commit festgehalten.
+    <Rich :text="t.verlauf.inaktiv(git.grund ?? '')" />
   </Message>
 
   <template v-else>
     <div v-if="git?.aktiv" class="kennzahlen">
       <div class="panel kennzahl">
-        <span class="label">Abstand zum Remote</span>
+        <span class="label">{{ t.verlauf.abstand }}</span>
         <span class="wert">↑{{ git.ahead ?? '–' }} ↓{{ git.behind ?? '–' }}</span>
-        <span class="hinweis">{{ git.letzter_fetch ? `Stand ${datumZeit(git.letzter_fetch)}` : 'noch nie gefetcht' }}</span>
+        <span class="hinweis">{{ git.letzter_fetch ? t.allgemein.stand(datumZeit(git.letzter_fetch)) : t.git.nieGefetcht }}</span>
       </div>
       <div class="panel kennzahl">
-        <span class="label">Nicht committet</span>
+        <span class="label">{{ t.verlauf.nichtCommittet }}</span>
         <span class="wert">{{ git.geaendert?.length ?? 0 }}</span>
-        <span class="hinweis">{{ git.geaendert?.length ? 'Dateien mit Änderungen' : 'Arbeitskopie sauber' }}</span>
+        <span class="hinweis">{{ git.geaendert?.length ? t.verlauf.dateienMitAenderungen : t.verlauf.sauber }}</span>
       </div>
       <div class="panel kennzahl">
-        <span class="label">Automatisch pushen</span>
-        <span class="wert">{{ git.auto_push ? 'an' : 'aus' }}</span>
-        <span class="hinweis">[git] auto_push in belegbar.toml</span>
+        <span class="label">{{ t.verlauf.autoPush }}</span>
+        <span class="wert">{{ git.auto_push ? t.verlauf.an : t.verlauf.aus }}</span>
+        <span class="hinweis">{{ t.verlauf.autoPushHinweis }}</span>
       </div>
     </div>
 
     <section v-if="git?.geaendert?.length" class="panel" style="margin-bottom: 1rem">
-      <div class="panel-kopf"><h2>Nicht committete Dateien</h2></div>
+      <div class="panel-kopf"><h2>{{ t.verlauf.nichtCommitteteDateien }}</h2></div>
       <ul class="liste">
         <li v-for="d in git.geaendert" :key="d"><i class="pi pi-pencil leise" aria-hidden="true" /><span class="mono">{{ d }}</span></li>
       </ul>
     </section>
 
     <section class="panel">
-      <div class="panel-kopf"><h2>Commits</h2></div>
+      <div class="panel-kopf"><h2>{{ t.verlauf.commits }}</h2></div>
       <template v-if="laedt && !commits.length">
         <Skeleton height="3rem" class="mb" />
         <Skeleton height="3rem" class="mb" />
         <Skeleton height="3rem" />
       </template>
-      <p v-else-if="!commits.length" class="leise">Noch keine Commits.</p>
+      <p v-else-if="!commits.length" class="leise">{{ t.verlauf.keineCommits }}</p>
       <ul v-else class="liste commits">
         <li v-for="c in commits" :key="c.hash" class="commit">
           <div class="commit-kopf">
@@ -141,13 +143,13 @@ function signatur(c: CommitInfo): { text: string; severity: string; icon: string
           <ul class="dateien klein">
             <li v-for="d in offen.has(c.hash) ? c.dateien : c.dateien.slice(0, SICHTBAR)" :key="d" class="mono">{{ d }}</li>
             <li v-if="c.dateien.length > SICHTBAR && !offen.has(c.hash)">
-              <a href="#" @click.prevent="offen.add(c.hash)">… {{ c.dateien.length - SICHTBAR }} weitere</a>
+              <a href="#" @click.prevent="offen.add(c.hash)">{{ t.verlauf.weitere(c.dateien.length - SICHTBAR) }}</a>
             </li>
           </ul>
         </li>
       </ul>
       <div v-if="commits.length >= anzahl" class="mehr">
-        <Button label="Ältere laden" text size="small" icon="pi pi-angle-down" :loading="laedt" @click="mehr" />
+        <Button :label="t.verlauf.aeltere" text size="small" icon="pi pi-angle-down" :loading="laedt" @click="mehr" />
       </div>
     </section>
   </template>

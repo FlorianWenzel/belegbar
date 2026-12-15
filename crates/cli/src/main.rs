@@ -178,7 +178,7 @@ fn signatur(c: &CommitInfo) -> &'static str {
 fn git_status(d: &Daten) -> Result<bool> {
     let s = dienst(dienste::git_status(&d.root))?;
     if !s.aktiv {
-        println!("git nicht aktiv: {}", s.grund.unwrap_or_default());
+        println!("git nicht aktiv: {}", s.grund.as_deref().unwrap_or_default());
         return Ok(true);
     }
     println!("Branch:   {}", s.branch.as_deref().unwrap_or("(detached HEAD)"));

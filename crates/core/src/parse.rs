@@ -1,6 +1,8 @@
 //! Zeilenbasierter Parser für die Beancount-Teilmenge.
 
 use crate::model::*;
+use crate::sprache::Text;
+use crate::t;
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use std::path::{Path, PathBuf};
@@ -9,7 +11,7 @@ use std::str::FromStr;
 #[derive(Debug, Clone)]
 pub struct ParseFehler {
     pub quelle: Quelle,
-    pub meldung: String,
+    pub meldung: Text,
 }
 
 #[derive(Debug, Default)]
@@ -27,15 +29,16 @@ enum Tok {
 }
 
 /// Zerlegt eine Zeile in Wörter und Strings in Anführungszeichen; `;` beginnt einen Kommentar.
-fn tokens(s: &str) -> Result<Vec<Tok>, String> {
+fn tokens(s: &str) -> Result<Vec<Tok>, Text> {
     let mut out = Vec::new();
     let mut chars = s.chars().peekable();
     while let Some(&c) = chars.peek() {
         if c.is_whitespace() && !matches!(c, ' ' | '\t' | '\r') {
-            return Err(format!(
-                "unzulässiges Leerzeichen U+{:04X}{} – Beancount erlaubt zum Einrücken und Trennen nur Leerzeichen und Tabs",
-                c as u32,
-                if c == '\u{a0}' { " (geschütztes Leerzeichen)" } else { "" }
+            let art = if c == '\u{a0}' { t!(" (geschütztes Leerzeichen)", " (non-breaking space)") } else { Text::roh("") };
+            return Err(t!(
+                "unzulässiges Leerzeichen U+{:04X}{art} – Beancount erlaubt zum Einrücken und Trennen nur Leerzeichen und Tabs",
+                "invalid space U+{:04X}{art} – Beancount only allows spaces and tabs for indenting and separating",
+                c as u32
             ));
         } else if c.is_whitespace() {
             chars.next();
@@ -49,7 +52,7 @@ fn tokens(s: &str) -> Result<Vec<Tok>, String> {
                     Some('\\') => buf.extend(chars.next()),
                     Some('"') => break,
                     Some(ch) => buf.push(ch),
-                    None => return Err("String ohne schließendes Anführungszeichen".into()),
+                    None => return Err(t!("String ohne schließendes Anführungszeichen", "string without a closing quotation mark")),
                 }
             }
             out.push(Tok::Str(buf));
@@ -68,8 +71,12 @@ fn tokens(s: &str) -> Result<Vec<Tok>, String> {
     Ok(out)
 }
 
-const KONTO_REGEL: &str =
-    "Wurzel Assets/Liabilities/Equity/Income/Expenses, jeder weitere Bestandteil beginnt mit einem Großbuchstaben oder einer Ziffer";
+fn kontoname_ungueltig(konto: &str) -> Text {
+    t!(
+        "ungültiger Kontoname: {konto} – Wurzel Assets/Liabilities/Equity/Income/Expenses, jeder weitere Bestandteil beginnt mit einem Großbuchstaben oder einer Ziffer",
+        "invalid account name: {konto} – it starts with Assets/Liabilities/Equity/Income/Expenses, and every further part starts with a capital letter or a digit"
+    )
+}
 
 /// Kontoname nach Beancount: Wurzel (`Assets`, …) und mindestens ein weiterer Bestandteil; jeder
 /// Bestandteil beginnt mit einem Großbuchstaben oder einer Ziffer, danach Buchstaben, Ziffern oder `-`.
@@ -92,16 +99,16 @@ fn ist_zahl(s: &str) -> bool {
     !ganz.is_empty() && ganz.bytes().all(|b| b.is_ascii_digit()) && nach.bytes().all(|b| b.is_ascii_digit())
 }
 
-fn betrag_eur(toks: &[Tok]) -> Result<Decimal, String> {
+fn betrag_eur(toks: &[Tok]) -> Result<Decimal, Text> {
     match toks {
         [Tok::Wort(zahl), Tok::Wort(w)] if w == "EUR" => {
             if !ist_zahl(zahl) {
-                return Err(format!("ungültiger Betrag: {zahl} (erlaubt: z. B. 1000.00 oder -12.5)"));
+                return Err(t!("ungültiger Betrag: {zahl} (erlaubt: z. B. 1000.00 oder -12.5)", "invalid amount: {zahl} (allowed: e.g. 1000.00 or -12.5)"));
             }
-            Decimal::from_str(zahl).map_err(|_| format!("ungültiger Betrag: {zahl}"))
+            Decimal::from_str(zahl).map_err(|_| t!("ungültiger Betrag: {zahl}", "invalid amount: {zahl}"))
         }
-        [Tok::Wort(_), Tok::Wort(w)] => Err(format!("nur EUR unterstützt, nicht {w}")),
-        _ => Err("Betrag erwartet: <zahl> EUR".into()),
+        [Tok::Wort(_), Tok::Wort(w)] => Err(t!("nur EUR unterstützt, nicht {w}", "only EUR is supported, not {w}")),
+        _ => Err(t!("Betrag erwartet: <zahl> EUR", "expected an amount: <number> EUR")),
     }
 }
 
@@ -111,7 +118,7 @@ pub fn datei(pfad: &Path, erg: &mut Ergebnis) {
     let text = match std::fs::read_to_string(pfad) {
         Ok(t) => t,
         Err(e) => {
-            erg.fehler.push(ParseFehler { quelle: quelle0(0), meldung: format!("nicht lesbar: {e}") });
+            erg.fehler.push(ParseFehler { quelle: quelle0(0), meldung: t!("nicht lesbar: {e}", "can’t be read: {e}") });
             return;
         }
     };
@@ -129,7 +136,7 @@ pub fn datei(pfad: &Path, erg: &mut Ergebnis) {
     for (i, roh) in text.lines().enumerate() {
         let zeile = i + 1;
         let quelle = quelle0(zeile);
-        let fehler = |erg: &mut Ergebnis, m: String| erg.fehler.push(ParseFehler { quelle: quelle.clone(), meldung: m });
+        let fehler = |erg: &mut Ergebnis, m: Text| erg.fehler.push(ParseFehler { quelle: quelle.clone(), meldung: m });
 
         let eingerueckt = roh.starts_with(' ') || roh.starts_with('\t');
         let toks = match tokens(roh) {
@@ -148,7 +155,7 @@ pub fn datei(pfad: &Path, erg: &mut Ergebnis) {
 
         if eingerueckt {
             let Some(d) = offen.as_mut() else {
-                fehler(erg, "eingerückte Zeile ohne Direktive".into());
+                fehler(erg, t!("eingerückte Zeile ohne Direktive", "indented line without a directive"));
                 continue;
             };
             match (&toks[0], d) {
@@ -181,9 +188,9 @@ pub fn datei(pfad: &Path, erg: &mut Ergebnis) {
                     b.postings.push(Posting { konto: konto.clone(), betrag });
                 }
                 (Tok::Wort(konto), Direktive::Buchung(_)) if konto.contains(':') && !konto.ends_with(':') => {
-                    fehler(erg, format!("ungültiger Kontoname: {konto} – {KONTO_REGEL}"))
+                    fehler(erg, kontoname_ungueltig(konto))
                 }
-                _ => fehler(erg, format!("unbekannte Zeile: {}", roh.trim())),
+                _ => fehler(erg, t!("unbekannte Zeile: {}", "unknown line: {}", roh.trim())),
             }
             continue;
         }
@@ -204,12 +211,12 @@ pub fn datei(pfad: &Path, erg: &mut Ergebnis) {
                             datei(&p, erg);
                         }
                     }
-                    Err(e) => fehler(erg, format!("include-Muster ungültig: {e}")),
+                    Err(e) => fehler(erg, t!("include-Muster ungültig: {e}", "invalid include pattern: {e}")),
                 }
             }
             [Tok::Wort(d), Tok::Wort(art), rest @ ..] if d.len() == 10 && d.as_bytes()[4] == b'-' => {
                 let Ok(datum) = NaiveDate::parse_from_str(d, "%Y-%m-%d") else {
-                    fehler(erg, format!("ungültiges Datum: {d}"));
+                    fehler(erg, t!("ungültiges Datum: {d}", "invalid date: {d}"));
                     continue;
                 };
                 match (art.as_str(), rest) {
@@ -233,7 +240,7 @@ pub fn datei(pfad: &Path, erg: &mut Ergebnis) {
                             [n] => (String::new(), (*n).clone()),
                             [] => (String::new(), String::new()),
                             _ => {
-                                fehler(erg, "zu viele Strings im Buchungskopf".into());
+                                fehler(erg, t!("zu viele Strings im Buchungskopf", "too many strings in the first line of the transaction"));
                                 continue;
                             }
                         };
@@ -248,12 +255,12 @@ pub fn datei(pfad: &Path, erg: &mut Ergebnis) {
                         }));
                     }
                     ("open" | "balance" | "document", [Tok::Wort(konto), ..]) if konto.contains(':') => {
-                        fehler(erg, format!("ungültiger Kontoname: {konto} – {KONTO_REGEL}"))
+                        fehler(erg, kontoname_ungueltig(konto))
                     }
-                    _ => fehler(erg, format!("unbekannte Direktive: {}", roh.trim())),
+                    _ => fehler(erg, t!("unbekannte Direktive: {}", "unknown directive: {}", roh.trim())),
                 }
             }
-            _ => fehler(erg, format!("unbekannte Zeile: {}", roh.trim())),
+            _ => fehler(erg, t!("unbekannte Zeile: {}", "unknown line: {}", roh.trim())),
         }
     }
     abschliessen(offen.take(), erg);
@@ -284,7 +291,7 @@ mod tests {
     }
 
     /// Lädt `text` als Datei und liefert die Fehlermeldungen.
-    fn fehler_von(name: &str, text: &str) -> Vec<String> {
+    fn fehler_von(name: &str, text: &str) -> Vec<Text> {
         let dir = std::env::temp_dir().join(format!("belegbar-parse-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let datei = dir.join("main.beancount");
@@ -298,7 +305,7 @@ mod tests {
     fn lehnt_nicht_beancount_syntax_ab() {
         let konten = "2020-01-01 open Assets:Bank\n2020-01-01 open Expenses:Software\n";
         let buchung = |a: &str| format!("{konten}2026-01-05 * \"X\" \"Y\"\n  Expenses:Software  {a} EUR\n  Assets:Bank\n");
-        assert_eq!(fehler_von("ok", &buchung("1000.00")), Vec::<String>::new());
+        assert_eq!(fehler_von("ok", &buchung("1000.00")), Vec::<Text>::new());
         for zahl in ["1_000", "1e3", "1,000.00", "1.000,00", ".5"] {
             let f = fehler_von("zahl", &buchung(zahl));
             assert!(f.iter().any(|m| m.contains("ungültiger Betrag")), "{zahl}: {f:?}");
@@ -316,6 +323,6 @@ mod tests {
         let f = fehler_von("nbsp", &nbsp);
         assert!(f.iter().any(|m| m.contains("U+00A0") && m.contains("geschütztes Leerzeichen")), "{f:?}");
         // im String bleibt es erlaubt
-        assert_eq!(fehler_von("nbsp-string", &format!("{konten}2026-01-05 * \"X\u{a0}Y\" \"Z\"\n  Expenses:Software  1.00 EUR\n  Assets:Bank\n")), Vec::<String>::new());
+        assert_eq!(fehler_von("nbsp-string", &format!("{konten}2026-01-05 * \"X\u{a0}Y\" \"Z\"\n  Expenses:Software  1.00 EUR\n  Assets:Bank\n")), Vec::<Text>::new());
     }
 }

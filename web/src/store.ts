@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { api, appApi, fehlerText, istOffline, type AppZustand, type GitStatus, type Status } from './api'
+import { sprache, spracheMerken, type Sprache } from './sprache/index.ts'
 
 /** App-wide status (shared by navigation badges, Übersicht and Import). */
 export const statusStore = reactive({
@@ -70,12 +71,29 @@ export const appStore = reactive({
 
 export async function appLaden(): Promise<AppZustand | null> {
   try {
-    appStore.app = await appApi.zustand()
+    // at the start only the app knows the language of this device
+    appStore.app = await appApi.zustand(appStore.geladen)
   } catch {
     appStore.app = null
   }
+  if (appStore.app && !appStore.geladen) sprache.value = appStore.app.sprache
   appStore.geladen = true
   return appStore.app
+}
+
+/** Switch the language of this device: at once, and messages of the server on screen are fetched again. */
+export async function spracheSetzen(s: Sprache): Promise<void> {
+  sprache.value = s
+  try {
+    if (appStore.app) appStore.app = await appApi.sprache(s)
+    else spracheMerken(s)
+  } finally {
+    if (!gesperrt() && !einrichtungNoetig()) {
+      // a request that is already running answers in the old language
+      await Promise.all([laufend, gitLaufend])
+      allesLaden()
+    }
+  }
 }
 
 /** true while a system screen of the app (scanner, picker, unlock prompt) covers it – not "in the background" */

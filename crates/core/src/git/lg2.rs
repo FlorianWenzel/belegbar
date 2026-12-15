@@ -10,6 +10,8 @@
 //!   gemeldet.
 
 use super::ssh;
+use crate::sprache::Text;
+use crate::t;
 use super::{CommitInfo, GitErgebnis, GitFehler, GitKonfig, Umsetzung};
 use chrono::{FixedOffset, TimeZone};
 use git2::build::{CheckoutBuilder, RepoBuilder};
@@ -24,7 +26,12 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 fn fehler(befehl: &str) -> impl Fn(git2::Error) -> GitFehler + '_ {
-    move |e| GitFehler::befehl(befehl, e.message())
+    move |e| GitFehler::befehl(befehl, Text::auspacken(e.message()))
+}
+
+/// Eigene Meldung als Fehler von libgit2 (aus einem Callback); [`fehler`] packt beide Sprachen wieder aus.
+fn eigener_fehler(m: &Text) -> git2::Error {
+    git2::Error::from_str(&m.packen())
 }
 
 /// Zeitlimits für libgit2: 10 s bis zur Verbindung, 30 s ohne Daten. Ohne sie wartet ein Abgleich bei
@@ -44,7 +51,7 @@ pub fn zeitlimits_setzen() {
 /// `no-stdio` gebaut.
 fn schluessel_aus_datei(user: &str, pfad: &Path) -> Result<Cred, git2::Error> {
     let schluessel = std::fs::read_to_string(pfad)
-        .map_err(|e| git2::Error::from_str(&format!("SSH-Schlüssel {} nicht lesbar: {e}", pfad.display())))?;
+        .map_err(|e| eigener_fehler(&t!("SSH-Schlüssel {} nicht lesbar: {e}", "can’t read the SSH key {}: {e}", pfad.display())))?;
     Cred::ssh_key_from_memory(user, None, &schluessel, None)
 }
 
@@ -61,12 +68,13 @@ fn callbacks<'a>(k: &GitKonfig, basis: &Path) -> RemoteCallbacks<'a> {
             return Cred::username(user);
         }
         if !erlaubt.contains(CredentialType::SSH_KEY) {
-            return Err(git2::Error::from_str("nur SSH-Zugriff wird unterstützt"));
+            return Err(eigener_fehler(&t!("nur SSH-Zugriff wird unterstützt", "only SSH access is supported")));
         }
         if versuche > 3 {
-            return Err(git2::Error::from_str(
+            return Err(eigener_fehler(&t!(
                 "SSH-Anmeldung fehlgeschlagen – ist der Deploy-Key beim Git-Host (mit Schreibzugriff) eingetragen?",
-            ));
+                "SSH login failed – did you add the deploy key at your git host (with write access)?"
+            )));
         }
         match &schluessel {
             Some(s) => schluessel_aus_datei(user, s),
@@ -85,12 +93,13 @@ fn callbacks<'a>(k: &GitKonfig, basis: &Path) -> RemoteCallbacks<'a> {
             return Ok(CertificateCheckStatus::CertificatePassthrough);
         };
         match ssh::known_host_pruefen(kh, host, roh) {
-            Ok(ssh::HostPruefung::Geaendert) => Err(git2::Error::from_str(&format!(
+            Ok(ssh::HostPruefung::Geaendert) => Err(eigener_fehler(&t!(
                 "Host-Schlüssel von {host} hat sich geändert – Verbindung abgelehnt (known_hosts: {})",
+                "the host key of {host} has changed – connection refused (known_hosts: {})",
                 kh.display()
             ))),
             Ok(_) => Ok(CertificateCheckStatus::CertificateOk),
-            Err(e) => Err(git2::Error::from_str(&e)),
+            Err(e) => Err(eigener_fehler(&e)),
         }
     });
     cb
@@ -194,10 +203,13 @@ impl Lg2Git {
     ) -> GitErgebnis<Oid> {
         let committer = self.person()?;
         let puffer = self.repo.commit_create_buffer(autor, &committer, nachricht, baum, eltern).map_err(fehler("git commit"))?;
-        let text = std::str::from_utf8(&puffer).map_err(|e| GitFehler::befehl("git commit", e))?;
+        let text = std::str::from_utf8(&puffer).map_err(|e| GitFehler::befehl("git commit", Text::roh(e)))?;
         if self.konfig.signieren == Some(true) {
             let schluessel = self.konfig.signatur_key_pfad(&self.daten).ok_or_else(|| {
-                GitFehler::befehl("git commit -S", "signieren = true, aber weder signatur_key noch deploy_key gesetzt")
+                GitFehler::befehl(
+                    "git commit -S",
+                    t!("signieren = true, aber weder signatur_key noch deploy_key gesetzt", "signieren = true, but neither signatur_key nor deploy_key is set"),
+                )
             })?;
             let sig = ssh::signieren(&schluessel, text.as_bytes()).map_err(|e| GitFehler::befehl("git commit -S", e))?;
             self.repo.commit_signed(text, &sig, Some("gpgsig")).map_err(fehler("git commit -S"))
@@ -353,7 +365,7 @@ impl Umsetzung for Lg2Git {
             r.push(&[spec.as_str()], Some(&mut po)).map_err(fehler("git push"))?;
         }
         if let Some(a) = abgelehnt.into_inner() {
-            return Err(GitFehler::befehl("git push", format!("abgelehnt: {a}")));
+            return Err(GitFehler::befehl("git push", t!("abgelehnt: {a}", "rejected: {a}")));
         }
         // Remote-Tracking-Branch nachziehen (wie git push)
         if let Some(h) = self.head_commit() {
@@ -442,7 +454,7 @@ impl Umsetzung for Lg2Git {
         let befehl = format!("git rebase {upstream}");
         let f = fehler(&befehl);
         let onto = self.repo.revparse_single(upstream).and_then(|o| o.peel_to_commit()).map_err(&f)?;
-        let head = self.head_commit().ok_or_else(|| GitFehler::befehl(&befehl, "keine lokalen Commits"))?;
+        let head = self.head_commit().ok_or_else(|| GitFehler::befehl(&befehl, t!("keine lokalen Commits", "no local commits")))?;
         let mut w = self.repo.revwalk().map_err(&f)?;
         w.push(head.id()).map_err(&f)?;
         w.hide(onto.id()).map_err(&f)?;

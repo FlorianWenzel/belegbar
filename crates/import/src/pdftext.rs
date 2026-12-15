@@ -20,6 +20,7 @@
 //! Text (z. B. eine OCR-Ebene) wird wie bei pdftotext mit ausgegeben.
 
 use anyhow::{Result, anyhow};
+use belegbar_core::t;
 use pdf_extract::{MediaBox, OutputDev, OutputError, Transform};
 
 /// Oberkante einer waagrechten Zeile über der Grundlinie, in em
@@ -90,12 +91,12 @@ impl OutputDev for Sammler {
 pub fn layout_text(pdf: &[u8]) -> Result<String> {
     // lopdf/pdf-extract können bei kaputten Dateien in Panik geraten – als Fehler melden
     let ergebnis = std::panic::catch_unwind(|| -> Result<Sammler> {
-        let doc = pdf_extract::Document::load_mem(pdf).map_err(|e| anyhow!("PDF unlesbar: {e}"))?;
+        let doc = pdf_extract::Document::load_mem(pdf).map_err(|e| anyhow!(t!("PDF unlesbar: {e}", "can’t read the PDF: {e}")))?;
         let mut s = Sammler::default();
-        pdf_extract::output_doc(&doc, &mut s).map_err(|e| anyhow!("PDF-Text nicht lesbar: {e}"))?;
+        pdf_extract::output_doc(&doc, &mut s).map_err(|e| anyhow!(t!("PDF-Text nicht lesbar: {e}", "can’t read the text of the PDF: {e}")))?;
         Ok(s)
     });
-    let s = ergebnis.map_err(|_| anyhow!("PDF unlesbar (interner Fehler beim Lesen)"))??;
+    let s = ergebnis.map_err(|_| anyhow!(t!("PDF unlesbar (interner Fehler beim Lesen)", "can’t read the PDF (internal error)")))??;
     let mut text = String::new();
     for seite in &s.seiten {
         text.push_str(&seite_text(seite));

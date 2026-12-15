@@ -10,6 +10,8 @@
 use crate::konfig::Konfig;
 use crate::ledger::Ledger;
 use crate::model::{geld, geld_text, konto_passt};
+use crate::sprache::{self, Sprache, Text};
+use crate::t;
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use std::io::Write;
@@ -50,7 +52,7 @@ pub struct Ustva {
     /// Anzahl der schon gebuchten Korrekturen (`ustva_korrektur`)
     pub korrekturen: u32,
     /// Hinweise zur Plausibilität (z. B. Steuer ≠ Bemessungsgrundlage × Steuersatz)
-    pub hinweise: Vec<String>,
+    pub hinweise: Vec<Text>,
     /// Steuerkonten und der Betrag, den die (nächste) Abschluss- bzw. Korrekturbuchung ausgleicht
     #[serde(skip)]
     pub ausgleich: Vec<(String, Decimal)>,
@@ -71,6 +73,18 @@ impl Ustva {
 
 pub fn kennung(jahr: i32, quartal: u32) -> String {
     format!("{jahr}-Q{quartal}")
+}
+
+/// Betrag in Meldungen zur UStVA: deutsch mit Punkt wie im Journal, englisch `€1,234.50`
+struct Euro(Decimal);
+
+impl std::fmt::Display for Euro {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match sprache::ausgabe() {
+            Sprache::De => write!(f, "{} €", geld_text(self.0)),
+            Sprache::En => sprache::Eur(self.0).fmt(f),
+        }
+    }
 }
 
 /// Erster und letzter Tag eines Quartals; `None` bei Quartal außerhalb 1–4.
@@ -100,8 +114,8 @@ fn sieht_nach_steuer_aus(konto: &str) -> bool {
 /// zu den Kennzahlen. Fehler (statt falscher Zahlen), wenn Erlöse ohne `ust`-Metadatum, Erlöse zu
 /// 7 % ohne `konten.ust_7`, Steuer ohne passende Erlöse (oder umgekehrt) oder Steuerkonten
 /// bebucht sind, die keiner Rolle in `[konten]` entsprechen.
-pub fn berechnen(l: &Ledger, k: &Konfig, jahr: i32, quartal: u32) -> Result<Ustva, String> {
-    let (von, bis) = grenzen(jahr, quartal).ok_or_else(|| "Quartal muss 1–4 sein".to_string())?;
+pub fn berechnen(l: &Ledger, k: &Konfig, jahr: i32, quartal: u32) -> Result<Ustva, Text> {
+    let (von, bis) = grenzen(jahr, quartal).ok_or_else(|| t!("Quartal muss 1–4 sein", "the quarter must be 1–4"))?;
     let soll = kennung(jahr, quartal);
     let kt = &k.konten;
     let vorsteuer: Vec<&str> = std::iter::once(kt.vorsteuer_19.as_str()).chain(kt.vorsteuer_7.as_deref()).collect();
@@ -160,21 +174,27 @@ pub fn berechnen(l: &Ledger, k: &Konfig, jahr: i32, quartal: u32) -> Result<Ustv
         }
     }
 
-    let q = format!("UStVA {soll}");
+    let q = t!("UStVA {soll}", "VAT return (UStVA) {soll}");
     if !ohne_ust.is_empty() {
-        return Err(format!(
+        return Err(t!(
             "{q}: Erlöskonten mit Umsätzen im Quartal ohne Metadatum `ust` an der open-Direktive: {} –              `ust: \"19\"`, `ust: \"7\"` oder `ust: \"0\"` (steuerfrei) ergänzen",
+            "{q}: these income accounts have sales in the quarter but no `ust` entry at their open directive: {} – add `ust: \"19\"`, `ust: \"7\"` or `ust: \"0\"` (tax-free)",
             ohne_ust.join(", ")
         ));
     }
     if !fremde.is_empty() {
-        return Err(format!(
+        return Err(t!(
             "{q}: Steuerkonten mit Buchungen im Quartal, die in belegbar.toml [konten] keiner Rolle zugeordnet sind              (vorsteuer_19, vorsteuer_7, ust_19, ust_7, ust_forderung, ust_verbindlichkeit): {}",
+            "{q}: these VAT accounts have transactions in the quarter but no role in belegbar.toml [konten] (vorsteuer_19, vorsteuer_7, ust_19, ust_7, ust_forderung, ust_verbindlichkeit): {}",
             fremde.join(", ")
         ));
     }
     if !kz86.is_zero() && kt.ust_7.is_none() {
-        return Err(format!("{q}: Umsätze zu 7 % ({} €), aber in belegbar.toml ist [konten] ust_7 nicht gesetzt", geld_text(kz86)));
+        return Err(t!(
+            "{q}: Umsätze zu 7 % ({}), aber in belegbar.toml ist [konten] ust_7 nicht gesetzt",
+            "{q}: there are sales at 7% VAT ({}), but [konten] ust_7 is not set in belegbar.toml",
+            Euro(kz86)
+        ));
     }
     let mut hinweise = Vec::new();
     for (satz, basis, steuer, konto) in [
@@ -182,24 +202,27 @@ pub fn berechnen(l: &Ledger, k: &Konfig, jahr: i32, quartal: u32) -> Result<Ustv
         (7, kz86, ust86, kt.ust_7.as_deref().unwrap_or("")),
     ] {
         if !basis.is_zero() && steuer.is_zero() {
-            return Err(format!(
-                "{q}: Umsätze zu {satz} % ({} € netto), aber keine Umsatzsteuer auf {konto} gebucht –                  Konto in [konten] prüfen",
-                geld_text(basis)
+            return Err(t!(
+                "{q}: Umsätze zu {satz} % ({} netto), aber keine Umsatzsteuer auf {konto} gebucht –                  Konto in [konten] prüfen",
+                "{q}: there are sales at {satz}% VAT ({} net), but no VAT on {konto} – check the account in [konten]",
+                Euro(basis)
             ));
         }
         if basis.is_zero() && !steuer.is_zero() {
-            return Err(format!(
-                "{q}: Umsatzsteuer {satz} % auf {konto} ({} €), aber keine Erlöse auf Konten mit `ust: \"{satz}\"` –                  Erlöskonten mit dem Metadatum kennzeichnen",
-                geld_text(steuer)
+            return Err(t!(
+                "{q}: Umsatzsteuer {satz} % auf {konto} ({}), aber keine Erlöse auf Konten mit `ust: \"{satz}\"` –                  Erlöskonten mit dem Metadatum kennzeichnen",
+                "{q}: there is {satz}% VAT on {konto} ({}), but no income on accounts with `ust: \"{satz}\"` – add this entry to your income accounts",
+                Euro(steuer)
             ));
         }
         let erwartet = (basis * Decimal::new(satz, 2)).round_dp(2);
         if (erwartet - steuer).abs() > Decimal::new(10, 2) {
-            hinweise.push(format!(
-                "Umsatzsteuer {satz} % gebucht {} €, aus der Bemessungsgrundlage {} € errechnet {} € – das Finanzamt                  rechnet mit der Bemessungsgrundlage",
-                geld_text(steuer),
-                geld_text(basis),
-                geld_text(erwartet)
+            hinweise.push(t!(
+                "Umsatzsteuer {satz} % gebucht {}, aus der Bemessungsgrundlage {} errechnet {} – das Finanzamt                  rechnet mit der Bemessungsgrundlage",
+                "the books have {} of {satz}% VAT, but net sales of {} give {} – the tax office (Finanzamt) calculates from the net sales",
+                Euro(steuer),
+                Euro(basis),
+                Euro(erwartet)
             ));
         }
     }

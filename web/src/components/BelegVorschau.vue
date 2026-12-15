@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { appApi, fehlerText } from '../api'
+import { t } from '../sprache/index.ts'
 import { appStore } from '../store'
 
 /** Preview of a receipt: image, PDF (Android's WebView has no PDF viewer: pages as images), XML as text. */
@@ -21,8 +22,8 @@ watch(
         const s = await appApi.pdfSeiten(datei)
         if (props.datei === datei) seiten.value = s.seiten
       } else if (endung.value === 'xml') {
-        const t = await (await fetch(props.url)).text()
-        if (props.datei === datei) xml.value = t
+        const inhalt = await (await fetch(props.url)).text()
+        if (props.datei === datei) xml.value = inhalt
       }
     } catch (e) {
       fehler.value = fehlerText(e)
@@ -34,14 +35,14 @@ watch(
 
 <template>
   <div class="vorschau">
-    <p v-if="fehler" class="leise">Keine Vorschau: {{ fehler }}</p>
+    <p v-if="fehler" class="leise">{{ t.beleg.keineVorschau(fehler) }}</p>
     <template v-else-if="seitenweise">
-      <p v-if="!seiten" class="leise">Vorschau wird geladen…</p>
-      <img v-for="(s, i) in seiten ?? []" :key="i" :src="s" :alt="`Seite ${i + 1}`" />
+      <p v-if="!seiten" class="leise">{{ t.beleg.vorschauLaedt }}</p>
+      <img v-for="(s, i) in seiten ?? []" :key="i" :src="s" :alt="t.beleg.seite(i + 1)" />
     </template>
-    <iframe v-else-if="endung === 'pdf'" :src="url" title="Vorschau des Belegs" />
-    <pre v-else-if="endung === 'xml'">{{ xml ?? 'Vorschau wird geladen…' }}</pre>
-    <img v-else :src="url" alt="Beleg" />
+    <iframe v-else-if="endung === 'pdf'" :src="url" :title="t.beleg.vorschau" />
+    <pre v-else-if="endung === 'xml'">{{ xml ?? t.beleg.vorschauLaedt }}</pre>
+    <img v-else :src="url" :alt="t.allgemein.beleg" />
   </div>
 </template>
 

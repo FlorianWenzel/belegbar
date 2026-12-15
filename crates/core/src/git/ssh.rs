@@ -7,6 +7,8 @@
 //!   als „Verified", sobald der öffentliche Schlüssel dort als *Signing Key* eingetragen ist.
 //! - [`known_host_pruefen`]: Host-Schlüssel gegen eine known_hosts-Datei (trust on first use).
 
+use crate::sprache::Text;
+use crate::t;
 use ssh_key::{Algorithm, HashAlg, LineEnding, PrivateKey, PublicKey, SshSig};
 use std::path::Path;
 
@@ -23,26 +25,26 @@ pub struct Oeffentlich {
 }
 
 impl Oeffentlich {
-    fn aus(k: &PublicKey) -> Result<Oeffentlich, String> {
+    fn aus(k: &PublicKey) -> Result<Oeffentlich, Text> {
         Ok(Oeffentlich {
-            schluessel: k.to_openssh().map_err(|e| e.to_string())?,
+            schluessel: k.to_openssh().map_err(Text::roh)?,
             fingerabdruck: k.fingerprint(HashAlg::Sha256).to_string(),
         })
     }
 }
 
 /// Erzeugt ein neues ed25519-Schlüsselpaar unter `pfad` (privat) und `pfad.pub`.
-pub fn schluessel_erzeugen(pfad: &Path, kommentar: &str) -> Result<Oeffentlich, String> {
-    let mut k = PrivateKey::random(&mut ssh_key::rand_core::OsRng, Algorithm::Ed25519).map_err(|e| e.to_string())?;
+pub fn schluessel_erzeugen(pfad: &Path, kommentar: &str) -> Result<Oeffentlich, Text> {
+    let mut k = PrivateKey::random(&mut ssh_key::rand_core::OsRng, Algorithm::Ed25519).map_err(Text::roh)?;
     k.set_comment(kommentar);
     if let Some(d) = pfad.parent() {
-        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+        std::fs::create_dir_all(d).map_err(|e| Text::roh(format!("{}: {e}", d.display())))?;
     }
-    let privat = k.to_openssh(LineEnding::LF).map_err(|e| e.to_string())?;
-    privat_schreiben(pfad, privat.as_bytes()).map_err(|e| format!("{}: {e}", pfad.display()))?;
+    let privat = k.to_openssh(LineEnding::LF).map_err(Text::roh)?;
+    privat_schreiben(pfad, privat.as_bytes()).map_err(|e| Text::roh(format!("{}: {e}", pfad.display())))?;
     let o = Oeffentlich::aus(k.public_key())?;
     let pub_pfad = pfad.with_extension("pub");
-    std::fs::write(&pub_pfad, format!("{}\n", o.schluessel)).map_err(|e| format!("{}: {e}", pub_pfad.display()))?;
+    std::fs::write(&pub_pfad, format!("{}\n", o.schluessel)).map_err(|e| Text::roh(format!("{}: {e}", pub_pfad.display())))?;
     Ok(o)
 }
 
@@ -60,16 +62,20 @@ fn privat_schreiben(pfad: &Path, inhalt: &[u8]) -> std::io::Result<()> {
     std::fs::write(pfad, inhalt)
 }
 
-fn privat_lesen(pfad: &Path) -> Result<PrivateKey, String> {
-    let k = PrivateKey::read_openssh_file(pfad).map_err(|e| format!("{}: {e}", pfad.display()))?;
+fn privat_lesen(pfad: &Path) -> Result<PrivateKey, Text> {
+    let k = PrivateKey::read_openssh_file(pfad).map_err(|e| Text::roh(format!("{}: {e}", pfad.display())))?;
     if k.is_encrypted() {
-        return Err(format!("{}: Schlüssel ist passwortgeschützt – dafür ist ein Schlüssel ohne Passwort nötig", pfad.display()));
+        return Err(t!(
+            "{}: Schlüssel ist passwortgeschützt – dafür ist ein Schlüssel ohne Passwort nötig",
+            "{}: the key is protected with a password – Belegbar needs a key without a password",
+            pfad.display()
+        ));
     }
     Ok(k)
 }
 
 /// Öffentlicher Schlüssel und Fingerabdruck zu einem privaten Schlüssel (oder einer `.pub`-Datei).
-pub fn oeffentlich(pfad: &Path) -> Result<Oeffentlich, String> {
+pub fn oeffentlich(pfad: &Path) -> Result<Oeffentlich, Text> {
     if let Ok(t) = std::fs::read_to_string(pfad.with_extension("pub"))
         && let Ok(k) = PublicKey::from_openssh(t.trim())
     {
@@ -80,10 +86,10 @@ pub fn oeffentlich(pfad: &Path) -> Result<Oeffentlich, String> {
 
 /// Signiert `daten` (Commit ohne `gpgsig`-Kopf) mit dem Schlüssel unter `pfad`; Ergebnis im
 /// PEM-Format (`-----BEGIN SSH SIGNATURE-----`).
-pub fn signieren(pfad: &Path, daten: &[u8]) -> Result<String, String> {
+pub fn signieren(pfad: &Path, daten: &[u8]) -> Result<String, Text> {
     let k = privat_lesen(pfad)?;
-    let sig = k.sign(NAMENSRAUM, HashAlg::Sha512, daten).map_err(|e| e.to_string())?;
-    sig.to_pem(LineEnding::LF).map_err(|e| e.to_string())
+    let sig = k.sign(NAMENSRAUM, HashAlg::Sha512, daten).map_err(Text::roh)?;
+    sig.to_pem(LineEnding::LF).map_err(Text::roh)
 }
 
 /// Prüft eine SSH-Signatur und liefert den Status wie `git log --format=%G?`: `G` gültig und
@@ -136,8 +142,8 @@ pub enum HostPruefung {
 /// Prüft den Host-Schlüssel (`schluessel` im SSH-Wire-Format) von `host` gegen `known_hosts`.
 /// Unbekannte Hosts werden eingetragen (trust on first use), bei einem anderen Schlüssel
 /// desselben Typs wird abgelehnt.
-pub fn known_host_pruefen(known_hosts: &Path, host: &str, schluessel: &[u8]) -> Result<HostPruefung, String> {
-    let k = PublicKey::from_bytes(schluessel).map_err(|e| format!("Host-Schlüssel unlesbar: {e}"))?;
+pub fn known_host_pruefen(known_hosts: &Path, host: &str, schluessel: &[u8]) -> Result<HostPruefung, Text> {
+    let k = PublicKey::from_bytes(schluessel).map_err(|e| t!("Host-Schlüssel unlesbar: {e}", "can’t read the host key: {e}"))?;
     let text = std::fs::read_to_string(known_hosts).unwrap_or_default();
     let mut gleicher_typ_anders = false;
     for zeile in text.lines().map(str::trim).filter(|z| !z.is_empty() && !z.starts_with('#')) {
@@ -157,7 +163,7 @@ pub fn known_host_pruefen(known_hosts: &Path, host: &str, schluessel: &[u8]) -> 
     if gleicher_typ_anders {
         return Ok(HostPruefung::Geaendert);
     }
-    let zeile = format!("{host} {}\n", k.to_openssh().map_err(|e| e.to_string())?);
+    let zeile = format!("{host} {}\n", k.to_openssh().map_err(Text::roh)?);
     if let Some(d) = known_hosts.parent() {
         let _ = std::fs::create_dir_all(d);
     }
@@ -166,7 +172,7 @@ pub fn known_host_pruefen(known_hosts: &Path, host: &str, schluessel: &[u8]) -> 
         neu.push('\n');
     }
     neu.push_str(&zeile);
-    std::fs::write(known_hosts, neu).map_err(|e| format!("{}: {e}", known_hosts.display()))?;
+    std::fs::write(known_hosts, neu).map_err(|e| Text::roh(format!("{}: {e}", known_hosts.display())))?;
     Ok(HostPruefung::Eingetragen)
 }
 

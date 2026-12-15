@@ -6,7 +6,10 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import SchluesselAnzeige from '../components/Schluessel.vue'
+import Rich from '../components/Rich.vue'
+import SprachWahl from '../components/SprachWahl.vue'
 import { appApi, fehlerText, token } from '../api'
+import { t } from '../sprache/index.ts'
 import { appLaden, appStore, gitLaden, gitStore, mitNativ, statusStore } from '../store'
 import { kopieren } from '../format'
 
@@ -26,7 +29,7 @@ const mcpBefehl = computed(
 )
 const backendText = computed(() => {
   const b = git.value?.backend ?? app.value?.backend
-  return b === 'libgit2' ? 'eingebaut (libgit2)' : b === 'cli' ? 'git-Programm des Systems' : '–'
+  return b === 'libgit2' ? t.value.einstellungen.eingebaut : b === 'cli' ? t.value.einstellungen.system : '–'
 })
 
 onMounted(() => {
@@ -36,7 +39,7 @@ onMounted(() => {
 
 async function kopierenMitMeldung(text: string) {
   const ok = await kopieren(text)
-  toast.add({ severity: ok ? 'success' : 'warn', summary: ok ? 'Kopiert' : 'Nicht kopiert', life: 2500 })
+  toast.add({ severity: ok ? 'success' : 'warn', summary: ok ? t.value.allgemein.kopiert : t.value.allgemein.nichtKopiert, life: 2500 })
 }
 
 async function ausfuehren(f: () => Promise<unknown>, erfolg?: string) {
@@ -45,7 +48,7 @@ async function ausfuehren(f: () => Promise<unknown>, erfolg?: string) {
     await f()
     if (erfolg) toast.add({ severity: 'success', summary: erfolg, life: 3000 })
   } catch (e) {
-    toast.add({ severity: 'error', summary: 'Fehlgeschlagen', detail: fehlerText(e), life: 8000 })
+    toast.add({ severity: 'error', summary: t.value.allgemein.fehlgeschlagen, detail: fehlerText(e), life: 8000 })
   } finally {
     laeuft.value = false
   }
@@ -55,21 +58,21 @@ function gitSetzen(e: { signieren?: boolean; auto_push?: boolean }) {
   ausfuehren(async () => {
     appStore.app = await appApi.git(e)
     await gitLaden()
-  }, 'Gespeichert')
+  }, t.value.allgemein.gespeichert)
 }
 
 function geraetSetzen(e: { sperre?: boolean; erinnerungen?: boolean; mlkit?: boolean }) {
   ausfuehren(async () => {
     appStore.app = await mitNativ(() => appApi.geraet(e))
-  }, 'Gespeichert')
+  }, t.value.allgemein.gespeichert)
 }
 
 function wechseln() {
   confirm.require({
-    header: 'Datenverzeichnis wechseln?',
-    message: 'Die App vergisst das aktuelle Datenverzeichnis (die Dateien bleiben erhalten) und zeigt die Einrichtung.',
-    acceptLabel: 'Wechseln',
-    rejectLabel: 'Abbrechen',
+    header: t.value.einstellungen.wechselnFrage,
+    message: t.value.einstellungen.wechselnText,
+    acceptLabel: t.value.einstellungen.wechselnJa,
+    rejectLabel: t.value.allgemein.abbrechen,
     accept: () =>
       ausfuehren(async () => {
         appStore.app = await appApi.zuruecksetzen(false)
@@ -79,12 +82,12 @@ function wechseln() {
 }
 
 function loeschen() {
-  const ungepusht = git.value?.ahead ? ` Achtung: ${git.value.ahead} Commit(s) sind noch nicht gepusht und gehen verloren!` : ''
+
   confirm.require({
-    header: 'Lokale Kopie löschen?',
-    message: `Die von der App geklonte Kopie wird von diesem Gerät gelöscht; das Repository auf dem Server bleibt unverändert.${ungepusht}`,
-    acceptLabel: 'Löschen',
-    rejectLabel: 'Abbrechen',
+    header: t.value.einstellungen.loeschenFrage,
+    message: t.value.einstellungen.loeschenText(git.value?.ahead ?? 0),
+    acceptLabel: t.value.einstellungen.loeschenJa,
+    rejectLabel: t.value.allgemein.abbrechen,
     acceptClass: 'p-button-danger',
     accept: () =>
       ausfuehren(async () => {
@@ -96,15 +99,15 @@ function loeschen() {
 
 function neuerSchluessel() {
   confirm.require({
-    header: 'Neuen Schlüssel erzeugen?',
-    message: 'Der bisherige Schlüssel wird ersetzt. Den neuen musst du danach beim Git-Host als Deploy-Key (und ggf. Signing Key) eintragen, sonst schlagen Abgleich und Push fehl.',
-    acceptLabel: 'Neu erzeugen',
-    rejectLabel: 'Abbrechen',
+    header: t.value.einstellungen.neuerSchluesselFrage,
+    message: t.value.einstellungen.neuerSchluesselText,
+    acceptLabel: t.value.einstellungen.neuerSchluesselJa,
+    rejectLabel: t.value.allgemein.abbrechen,
     accept: () =>
       ausfuehren(async () => {
         await appApi.schluessel(true)
         await appLaden()
-      }, 'Neuer Schlüssel erzeugt'),
+      }, t.value.einstellungen.neuerSchluesselFertig),
   })
 }
 </script>
@@ -112,92 +115,97 @@ function neuerSchluessel() {
 <template>
   <header class="seitenkopf">
     <div>
-      <h1>Einstellungen</h1>
+      <h1>{{ t.einstellungen.titel }}</h1>
       <p>{{ statusStore.status?.firma.name ?? 'Belegbar' }}</p>
     </div>
   </header>
 
   <div class="raster">
     <section class="panel">
-      <h2>Datenverzeichnis</h2>
+      <h2>{{ t.sprache.titel }}</h2>
+      <SprachWahl />
+      <p class="leise klein sprach-hinweis">{{ t.sprache.hinweis }}</p>
+    </section>
+
+    <section class="panel">
+      <h2>{{ t.einstellungen.daten }}</h2>
       <dl class="eintraege">
         <template v-if="app?.daten">
-          <dt>Ort</dt>
+          <dt>{{ t.einstellungen.ort }}</dt>
           <dd class="mono umbruch">{{ app.daten }}</dd>
         </template>
         <dt>Remote</dt>
-        <dd class="mono umbruch">{{ git?.remote_url ?? (git?.aktiv === false ? 'git nicht aktiv' : '–') }}</dd>
+        <dd class="mono umbruch">{{ git?.remote_url ?? (git?.aktiv === false ? t.einstellungen.gitInaktiv : '–') }}</dd>
         <dt>Branch</dt>
         <dd class="mono">{{ git?.branch ?? '–' }}</dd>
         <dt>git</dt>
         <dd>{{ backendText }}</dd>
       </dl>
       <div v-if="app" class="knoepfe">
-        <Button label="Datenverzeichnis wechseln" icon="pi pi-folder-open" outlined size="small" :disabled="laeuft" @click="wechseln" />
-        <Button v-if="app.app_klon" label="Lokale Kopie löschen" icon="pi pi-trash" severity="danger" outlined size="small" :disabled="laeuft" @click="loeschen" />
+        <Button :label="t.einstellungen.wechseln" icon="pi pi-folder-open" outlined size="small" :disabled="laeuft" @click="wechseln" />
+        <Button v-if="app.app_klon" :label="t.einstellungen.loeschen" icon="pi pi-trash" severity="danger" outlined size="small" :disabled="laeuft" @click="loeschen" />
       </div>
     </section>
 
     <section v-if="app" class="panel">
-      <h2>Zugangsschlüssel der App</h2>
-      <p class="leise klein">Deploy-Key (ed25519) für Abgleich und Push; liegt nur in diesem App-Verzeichnis.</p>
+      <h2>{{ t.einstellungen.schluessel }}</h2>
+      <p class="leise klein">{{ t.einstellungen.schluesselText }}</p>
       <SchluesselAnzeige v-if="app.schluessel" :schluessel="app.schluessel" />
-      <p v-else class="leise">Noch kein Schlüssel erzeugt.</p>
+      <p v-else class="leise">{{ t.einstellungen.keinSchluessel }}</p>
       <div v-if="app.app_klon" class="schalter">
-        <label for="signieren">Commits mit diesem Schlüssel signieren</label>
+        <label for="signieren">{{ t.einstellungen.signieren }}</label>
         <ToggleSwitch input-id="signieren" :model-value="app.signieren" :disabled="laeuft" @update:model-value="(v: boolean) => gitSetzen({ signieren: v })" />
       </div>
       <div v-if="app.app_klon" class="schalter">
-        <label for="auto_push">Nach jeder Änderung sofort pushen</label>
+        <label for="auto_push">{{ t.einstellungen.autoPush }}</label>
         <ToggleSwitch input-id="auto_push" :model-value="app.auto_push" :disabled="laeuft" @update:model-value="(v: boolean) => gitSetzen({ auto_push: v })" />
       </div>
       <div class="knoepfe">
-        <Button label="Neuen Schlüssel erzeugen" icon="pi pi-refresh" text size="small" :disabled="laeuft" @click="neuerSchluessel" />
+        <Button :label="t.einstellungen.neuerSchluessel" icon="pi pi-refresh" text size="small" :disabled="laeuft" @click="neuerSchluessel" />
       </div>
     </section>
 
     <section v-if="app?.plattform === 'android'" class="panel">
-      <h2>Dieses Gerät</h2>
+      <h2>{{ t.einstellungen.geraet }}</h2>
       <div class="schalter">
         <label for="sperre">
-          App-Sperre
-          <span class="leise klein block">Öffnen nur mit Fingerabdruck, Gesicht oder Gerätesperre; sperrt nach einer Minute im Hintergrund</span>
+          {{ t.einstellungen.sperre }}
+          <span class="leise klein block">{{ t.einstellungen.sperreText }}</span>
         </label>
         <ToggleSwitch input-id="sperre" :model-value="app.sperre" :disabled="laeuft" @update:model-value="(v: boolean) => geraetSetzen({ sperre: v })" />
       </div>
       <div class="schalter">
         <label for="erinnerungen">
-          Erinnerungen an Fristen
-          <span class="leise klein block">UStVA und eigene Termine aus <code>[fristen]</code> in belegbar.toml, um 9 Uhr am Erinnerungstag und am Tag der Frist</span>
+          {{ t.einstellungen.erinnerungen }}
+          <span class="leise klein block"><Rich :text="t.einstellungen.erinnerungenText" /></span>
         </label>
         <ToggleSwitch input-id="erinnerungen" :model-value="app.erinnerungen" :disabled="laeuft" @update:model-value="(v: boolean) => geraetSetzen({ erinnerungen: v })" />
       </div>
       <div class="schalter">
         <label for="mlkit">
-          Scanner und Texterkennung von Google
-          <span class="leise klein block">Google ML Kit, arbeitet auf dem Gerät. Bilder und Text werden nicht übertragen, laut Google aber Nutzungs- und Leistungsdaten. Aus: einfaches Foto, Angaben selbst eintragen</span>
+          {{ t.einstellungen.mlkit }}
+          <span class="leise klein block">{{ t.einstellungen.mlkitText }}</span>
         </label>
         <ToggleSwitch input-id="mlkit" :model-value="app.mlkit === true" :disabled="laeuft" @update:model-value="(v: boolean) => geraetSetzen({ mlkit: v })" />
       </div>
     </section>
 
     <section v-if="!app || app.desktop" class="panel">
-      <h2>MCP für KI-Assistenten</h2>
+      <h2>{{ t.einstellungen.mcp }}</h2>
       <p class="leise klein">
-        {{ app ? 'Solange die App läuft, steht' : 'Solange der Server läuft, steht' }} der MCP-Endpunkt (Streamable HTTP, nur lokal) bereit:
+        {{ t.einstellungen.mcpText(!!app) }}
       </p>
       <div class="kopierzeile">
         <code class="umbruch">{{ mcpUrl }}</code>
-        <Button icon="pi pi-copy" text size="small" aria-label="Adresse kopieren" @click="kopierenMitMeldung(mcpUrl)" />
+        <Button icon="pi pi-copy" text size="small" :aria-label="t.einstellungen.adresseKopieren" @click="kopierenMitMeldung(mcpUrl)" />
       </div>
       <p v-if="token" class="leise klein">
-        Der Server verlangt ein Zugriffstoken (<code>Authorization: Bearer …</code>); es steht im Befehl unten.
-        Wie ein Passwort behandeln.
+        <Rich :text="t.einstellungen.tokenText" />
       </p>
-      <p class="leise klein">Für Claude Code:</p>
+      <p class="leise klein">{{ t.einstellungen.fuerClaude }}</p>
       <div class="kopierzeile">
         <code class="umbruch">{{ mcpBefehl }}</code>
-        <Button icon="pi pi-copy" text size="small" aria-label="Befehl kopieren" @click="kopierenMitMeldung(mcpBefehl)" />
+        <Button icon="pi pi-copy" text size="small" :aria-label="t.einstellungen.befehlKopieren" @click="kopierenMitMeldung(mcpBefehl)" />
       </div>
     </section>
   </div>
@@ -205,6 +213,7 @@ function neuerSchluessel() {
 
 <style scoped>
 .raster { max-width: 48rem; }
+.sprach-hinweis { margin: 0.6rem 0 0; }
 .eintraege { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.4rem 1rem; margin: 0.75rem 0; }
 .eintraege dt { color: var(--text-leise); }
 .eintraege dd { margin: 0; }

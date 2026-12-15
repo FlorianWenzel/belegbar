@@ -9,7 +9,8 @@ pub mod render;
 
 use anyhow::{Context, Result, anyhow, bail};
 use belegbar_core::klaerung::{self, Klaerung};
-use belegbar_core::{Konfig, belege};
+use belegbar_core::sprache::{Tag, Text};
+use belegbar_core::{Konfig, belege, t};
 use regeln::Regelwerk;
 use chrono::{Datelike, NaiveDate};
 use regex::Regex;
@@ -85,9 +86,9 @@ impl Vorhaben {
             std::fs::create_dir_all(ziel_pdf.parent().unwrap())?;
             // Erst vollständig lesen, dann schreiben: Ist die Quelle das bereits abgelegte PDF
             // (Neuimport mit --force), würde fs::copy die Datei auf 0 Bytes kürzen.
-            let inhalt = std::fs::read(&self.quelle).with_context(|| format!("lesen: {}", self.quelle.display()))?;
+            let inhalt = std::fs::read(&self.quelle).with_context(|| t!("lesen: {}", "reading {}", self.quelle.display()))?;
             if std::fs::read(&ziel_pdf).ok().as_ref() != Some(&inhalt) {
-                std::fs::write(&ziel_pdf, &inhalt).with_context(|| format!("kopieren nach {}", self.beleg_rel))?;
+                std::fs::write(&ziel_pdf, &inhalt).with_context(|| t!("kopieren nach {}", "copying to {}", self.beleg_rel))?;
             }
         }
         if self.schreiben {
@@ -161,9 +162,6 @@ fn vorhandene(root: &Path) -> Result<Vec<Vorhanden>> {
     Ok(v)
 }
 
-fn tag(d: NaiveDate) -> String {
-    d.format("%d.%m.%Y").to_string()
-}
 
 /// Liest einen FYRST-Auszug (mit Saldenabgleich) und plant den Import, ohne zu schreiben.
 pub fn planen(root: &Path, pdf: &Path, force: bool, konfig: &Konfig) -> Result<Vorhaben> {
@@ -179,7 +177,7 @@ pub fn planen(root: &Path, pdf: &Path, force: bool, konfig: &Konfig) -> Result<V
 /// geschrieben. Derselbe Auszug (gleicher Zeitraum) wird übersprungen bzw. mit `force` samt PDF
 /// ersetzt. Überschneidet sich der Zeitraum mit einem anderen Auszug, ist das ein Fehler.
 pub fn planen_mit(root: &Path, pdf: &Path, force: bool, konfig: &Konfig, frueher: &[Vorhaben]) -> Result<Vorhaben> {
-    let regeln = Regelwerk::neu(konfig).map_err(|e| anyhow!("belegbar.toml: {e}"))?;
+    let regeln = Regelwerk::neu(konfig).map_err(|e| anyhow!(Text::beide(|| format!("belegbar.toml: {e}"))))?;
     let a = fyrst::lesen(pdf)?;
     let jahr = a.bis.year();
     let monat = a.bis.format("%Y-%m").to_string();
@@ -204,15 +202,17 @@ pub fn planen_mit(root: &Path, pdf: &Path, force: bool, konfig: &Konfig, frueher
     } else {
         if let Some(u) = bekannt.iter().find(|b| b.zeitraum.is_some_and(|(v, bi)| v <= a.bis && a.von <= bi)) {
             let (v, bi) = u.zeitraum.unwrap();
-            bail!(
+            bail!(t!(
                 "Zeitraum {} – {} überschneidet sich mit dem schon importierten Auszug {} – {} ({}); dieselben Buchungen \
                  stünden doppelt im Journal",
-                tag(a.von),
-                tag(a.bis),
-                tag(v),
-                tag(bi),
+                "the period {} – {} overlaps with the statement {} – {} that is already imported ({}); the same transactions \
+                 would be in the journal twice",
+                Tag(a.von),
+                Tag(a.bis),
+                Tag(v),
+                Tag(bi),
                 u.datei_rel
-            );
+            ));
         }
         let belegt = |d: &str| bekannt.iter().any(|b| b.datei_rel == d) || root.join(d).exists();
         if !belegt(&standard_datei) {
@@ -221,7 +221,7 @@ pub fn planen_mit(root: &Path, pdf: &Path, force: bool, konfig: &Konfig, frueher
             let datei = ('b'..='z')
                 .map(|z| format!("journal/{jahr}/{monat}-{z}.beancount"))
                 .find(|d| !belegt(d))
-                .ok_or_else(|| anyhow!("zu viele Auszüge im Monat {monat}"))?;
+                .ok_or_else(|| anyhow!(t!("zu viele Auszüge im Monat {monat}", "too many statements in the month {monat}")))?;
             let beleg = format!(
                 "belege/bank/{jahr}/Kontoauszug_{}_bis_{}_FYRST.pdf",
                 a.von.format("%Y-%m-%d"),
@@ -285,7 +285,11 @@ fn klaerungen_finden(root: &Path, a: &fyrst::Auszug) -> Result<Vec<Option<Klaeru
         if let Some(k) = k
             && k.posten.iter().map(|p| p.betrag).sum::<Decimal>() != -b.betrag
         {
-            bail!("klaerungen.toml: die Posten zu {} ergeben nicht den Bankbetrag", k.buchung);
+            bail!(t!(
+                "klaerungen.toml: die Posten zu {} ergeben nicht den Bankbetrag",
+                "klaerungen.toml: the amounts for {} don’t add up to the amount at the bank",
+                k.buchung
+            ));
         }
     }
     Ok(v)

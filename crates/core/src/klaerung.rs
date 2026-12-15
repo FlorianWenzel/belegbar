@@ -19,8 +19,9 @@
 //! unterscheidet der Schlüssel durch `#2`, `#3`, … in Journalreihenfolge.
 
 use crate::model::*;
+use crate::sprache::Text;
 use crate::ustva::quote;
-use crate::{Konfig, konto_passt};
+use crate::{Konfig, konto_passt, t};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -74,25 +75,25 @@ pub fn datei_rel(jahr: i32) -> String {
     format!("journal/{jahr}/klaerungen.toml")
 }
 
-pub fn aus_text(text: &str) -> Result<Vec<Klaerung>, String> {
-    let d: Datei = toml::from_str(text).map_err(|e| e.to_string())?;
+pub fn aus_text(text: &str) -> Result<Vec<Klaerung>, Text> {
+    let d: Datei = Text::toml_lesen(text)?;
     if d.version != VERSION {
-        return Err(format!("Format {} – diese Belegbar-Version kennt nur {VERSION}", d.version));
+        return Err(t!("Format {} – diese Belegbar-Version kennt nur {VERSION}", "format {} – this version of Belegbar only knows {VERSION}", d.version));
     }
     Ok(d.klaerungen)
 }
 
 /// Alle Klärungen des Datenverzeichnisses. Eine nicht lesbare Datei ist ein Fehler: sonst gingen
 /// Entscheidungen beim Neuimport unbemerkt verloren.
-pub fn alle(root: &Path) -> Result<Vec<Klaerung>, String> {
+pub fn alle(root: &Path) -> Result<Vec<Klaerung>, Text> {
     let mut v = Vec::new();
     let Ok(jahre) = std::fs::read_dir(root.join("journal")) else { return Ok(v) };
     let mut dateien: Vec<_> = jahre.flatten().map(|e| e.path().join("klaerungen.toml")).filter(|p| p.is_file()).collect();
     dateien.sort();
     for p in dateien {
         let rel = crate::belege::relativ(root, &p);
-        let t = std::fs::read_to_string(&p).map_err(|e| format!("{rel}: {e}"))?;
-        v.extend(aus_text(&t).map_err(|e| format!("{rel}: {e}"))?);
+        let t = std::fs::read_to_string(&p).map_err(|e| Text::roh(format!("{rel}: {e}")))?;
+        v.extend(aus_text(&t).map_err(|e| Text::beide(|| format!("{rel}: {e}")))?);
     }
     Ok(v)
 }
@@ -140,9 +141,9 @@ pub struct Neu<'a> {
 
 /// Ändert im Text einer Journaldatei genau die Buchung, deren Kopf in Zeile `zeile` (ab 1) steht.
 /// Metadaten, Kommentare, Bankposting und alle anderen Zeilen bleiben Byte für Byte erhalten.
-pub fn buchung_aendern(text: &str, zeile: usize, bank: &str, neu: &Neu) -> Result<String, String> {
+pub fn buchung_aendern(text: &str, zeile: usize, bank: &str, neu: &Neu) -> Result<String, Text> {
     let zeilen: Vec<&str> = text.split_inclusive('\n').collect();
-    let i = zeile.checked_sub(1).filter(|i| *i < zeilen.len()).ok_or("Buchung nicht gefunden")?;
+    let i = zeile.checked_sub(1).filter(|i| *i < zeilen.len()).ok_or_else(|| t!("Buchung nicht gefunden", "transaction not found"))?;
     let mut out: String = zeilen[..i].concat();
     out.push_str(&kopf_aendern(zeilen[i], neu)?);
     // wie der Parser: eingerückte Zeilen gehören dazu (auch leere); alles andere beendet die Buchung
@@ -169,16 +170,16 @@ pub fn buchung_aendern(text: &str, zeile: usize, bank: &str, neu: &Neu) -> Resul
         out.push_str(if z.ends_with("\r\n") { "\r\n" } else { "\n" });
     }
     if !gefunden {
-        return Err("die Buchung hat kein Gegenkonto".into());
+        return Err(t!("die Buchung hat kein Gegenkonto", "the transaction has no other account besides the bank account"));
     }
     out.push_str(&zeilen[ende..].concat());
     Ok(out)
 }
 
 /// Kopfzeile: `<datum> <flag> ["payee"] "text" …`
-fn kopf_aendern(z: &str, neu: &Neu) -> Result<String, String> {
+fn kopf_aendern(z: &str, neu: &Neu) -> Result<String, Text> {
     let b = z.as_bytes();
-    let kein_kopf = || format!("keine Buchung in dieser Zeile: {}", z.trim());
+    let kein_kopf = || t!("keine Buchung in dieser Zeile: {}", "no transaction in this line: {}", z.trim());
     if b.len() < 12 || !b[..4].iter().all(u8::is_ascii_digit) || !z.is_char_boundary(10) {
         return Err(kein_kopf());
     }
@@ -209,11 +210,11 @@ fn kopf_aendern(z: &str, neu: &Neu) -> Result<String, String> {
         ersetzen.push((flag, if f == Flag::Ok { "*".into() } else { "!".into() }));
     }
     if let Some(t) = neu.payee {
-        let [payee, _] = strings.as_slice() else { return Err("Buchung ohne Empfänger".into()) };
+        let [payee, _] = strings.as_slice() else { return Err(t!("Buchung ohne Empfänger", "transaction without a payee")) };
         ersetzen.push((payee.clone(), quote(t)));
     }
     if let Some(t) = neu.text {
-        ersetzen.push((strings.last().ok_or("Buchung ohne Text")?.clone(), quote(t)));
+        ersetzen.push((strings.last().ok_or_else(|| t!("Buchung ohne Text", "transaction without a description"))?.clone(), quote(t)));
     }
     let mut out = z.to_string();
     for (wo, was) in ersetzen.into_iter().rev() {
@@ -223,11 +224,11 @@ fn kopf_aendern(z: &str, neu: &Neu) -> Result<String, String> {
 }
 
 /// Setzt in der `document`-Direktive in Zeile `zeile` (ab 1) ein anderes Konto ein.
-pub fn dokument_konto(text: &str, zeile: usize, alt: &str, neu: &str) -> Result<String, String> {
+pub fn dokument_konto(text: &str, zeile: usize, alt: &str, neu: &str) -> Result<String, Text> {
     let mut zeilen: Vec<String> = text.split_inclusive('\n').map(str::to_string).collect();
-    let z = zeile.checked_sub(1).and_then(|i| zeilen.get_mut(i)).ok_or("Verknüpfung nicht gefunden")?;
+    let z = zeile.checked_sub(1).and_then(|i| zeilen.get_mut(i)).ok_or_else(|| t!("Verknüpfung nicht gefunden", "link not found"))?;
     if !z.contains(&format!(" {alt} ")) {
-        return Err(format!("keine Verknüpfung am Konto {alt} in Zeile {zeile}"));
+        return Err(t!("keine Verknüpfung am Konto {alt} in Zeile {zeile}", "no link for account {alt} in line {zeile}"));
     }
     *z = z.replacen(&format!(" {alt} "), &format!(" {neu} "), 1);
     Ok(zeilen.concat())

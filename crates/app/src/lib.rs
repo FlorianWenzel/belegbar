@@ -19,13 +19,15 @@ mod nativ;
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use belegbar_core::sprache::mit_programmen_in;
+use belegbar_core::{Sprache, Text, t};
 use belegbar_core::git::{self, Backend, GitKonfig, GitLokal, ssh};
+use belegbar_server::sprache::{self, antwort, fehler};
 use belegbar_server::{Web, WebDatei, Zustand, dienste};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -57,6 +59,15 @@ struct Einstellungen {
     /// Zustimmung zu Googles ML Kit für Scanner und Texterkennung (Android); `None` = noch nicht gefragt
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mlkit: Option<bool>,
+    /// Sprache der Oberfläche und der nativen Texte auf diesem Gerät; Standard: Deutsch
+    #[serde(default, deserialize_with = "sprache_lesen")]
+    sprache: Sprache,
+}
+
+/// Ein unbekannter Wert (z. B. aus einer neueren Version) soll nicht die übrigen Einstellungen unlesbar machen.
+fn sprache_lesen<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Sprache, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(v.as_str().and_then(Sprache::aus_kuerzel).unwrap_or_default())
 }
 
 struct Pfade {
@@ -78,7 +89,7 @@ struct App {
     /// Zugriffstoken für `/api` und `/mcp` (immer gesetzt)
     token: String,
     /// Grund, warum das gespeicherte Datenverzeichnis nicht geöffnet werden konnte
-    fehler: Mutex<Option<String>>,
+    fehler: Mutex<Option<Text>>,
     /// serialisiert Einrichtungsvorgänge (Klonen, Wechseln)
     einrichten: Mutex<()>,
     /// Schreibsperre des Datenverzeichnisses, gemeinsam mit dem eingebetteten Server
@@ -89,29 +100,30 @@ struct App {
 
 type S = State<Arc<App>>;
 
-fn fehler(status: StatusCode, meldung: impl Into<String>) -> Response {
-    (status, Json(json!({ "fehler": meldung.into() }))).into_response()
+fn kein_datenverzeichnis() -> Text {
+    t!("kein Datenverzeichnis eingerichtet", "no data folder set up")
 }
 
-async fn blockierend<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, Response> {
-    match tokio::task::spawn_blocking(f).await {
+async fn blockierend<T: Send + 'static>(f: impl FnOnce() -> Result<T, Text> + Send + 'static) -> Result<T, Response> {
+    let s = sprache::aktuelle();
+    match tokio::task::spawn_blocking(move || mit_programmen_in(s, f)).await {
         Ok(Ok(t)) => Ok(t),
         Ok(Err(e)) => Err(fehler(StatusCode::BAD_REQUEST, e)),
-        Err(e) => Err(fehler(StatusCode::INTERNAL_SERVER_ERROR, format!("interner Fehler: {e}"))),
+        Err(e) => Err(fehler(StatusCode::INTERNAL_SERVER_ERROR, t!("interner Fehler: {e}", "internal error: {e}"))),
     }
 }
 
 impl App {
-    fn einstellungen_speichern(&self, e: &Einstellungen) -> Result<(), String> {
+    fn einstellungen_speichern(&self, e: &Einstellungen) -> Result<(), Text> {
         if let Some(d) = self.pfade.einstellungen.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(d).map_err(Text::roh)?;
         }
-        let text = serde_json::to_string_pretty(e).map_err(|e| e.to_string())?;
-        std::fs::write(&self.pfade.einstellungen, text).map_err(|e| e.to_string())
+        let text = serde_json::to_string_pretty(e).map_err(Text::roh)?;
+        std::fs::write(&self.pfade.einstellungen, text).map_err(Text::roh)
     }
 
     /// Öffnet das Datenverzeichnis und setzt den Router (oder merkt sich den Fehler).
-    fn daten_oeffnen(&self, daten: Option<&Path>) -> Result<(), String> {
+    fn daten_oeffnen(&self, daten: Option<&Path>) -> Result<(), Text> {
         let ergebnis = match daten {
             None => Ok(None),
             Some(d) => belegbar_core::konfig::daten_finden(Some(d), None, d)
@@ -141,7 +153,7 @@ impl App {
         self.einstellungen.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    fn einstellungen_aendern(&self, f: impl FnOnce(&mut Einstellungen)) -> Result<(), String> {
+    fn einstellungen_aendern(&self, f: impl FnOnce(&mut Einstellungen)) -> Result<(), Text> {
         let mut e = self.einstellungen.lock().unwrap_or_else(|e| e.into_inner());
         f(&mut e);
         self.einstellungen_speichern(&e)
@@ -163,7 +175,7 @@ impl App {
     }
 
     /// Datenverzeichnis setzen und speichern
-    fn daten_setzen(&self, daten: Option<PathBuf>) -> Result<(), String> {
+    fn daten_setzen(&self, daten: Option<PathBuf>) -> Result<(), Text> {
         self.daten_oeffnen(daten.as_deref())?;
         self.einstellungen_aendern(|e| e.daten = daten)
     }
@@ -196,7 +208,7 @@ struct AppZustand {
     /// von der App geklont (liegt im App-Verzeichnis)
     app_klon: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    fehler: Option<String>,
+    fehler: Option<Text>,
     #[serde(skip_serializing_if = "Option::is_none")]
     remote_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -215,6 +227,7 @@ struct AppZustand {
     /// Zustimmung zu ML Kit; fehlt, solange nicht gefragt wurde
     #[serde(skip_serializing_if = "Option::is_none")]
     mlkit: Option<bool>,
+    sprache: Sprache,
 }
 
 fn zustand_berechnen(app: &App) -> AppZustand {
@@ -241,12 +254,13 @@ fn zustand_berechnen(app: &App) -> AppZustand {
         gesperrt: app.gesperrt.load(Ordering::SeqCst),
         erinnerungen: e.erinnerungen,
         mlkit: e.mlkit,
+        sprache: e.sprache,
     }
 }
 
 async fn zustand(State(app): S) -> Response {
     match blockierend(move || Ok(zustand_berechnen(&app))).await {
-        Ok(z) => Json(z).into_response(),
+        Ok(z) => antwort(z),
         Err(r) => r,
     }
 }
@@ -269,7 +283,7 @@ async fn schluessel(State(app): S, a: Option<Json<SchluesselAnfrage>>) -> Respon
     })
     .await;
     match r {
-        Ok(o) => Json(o).into_response(),
+        Ok(o) => antwort(o),
         Err(r) => r,
     }
 }
@@ -290,16 +304,19 @@ fn leer_zu_none(s: Option<String>) -> Option<String> {
     s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-fn klonen_ausfuehren(app: &App, a: KlonAnfrage) -> Result<(), String> {
+fn klonen_ausfuehren(app: &App, a: KlonAnfrage) -> Result<(), Text> {
     let _sperre = app.einrichten.lock().unwrap_or_else(|e| e.into_inner());
     let url = a.url.trim().to_string();
     if url.is_empty() {
-        return Err("Bitte die Adresse des Repositorys angeben (z. B. git@github.com:firma/buchhaltung.git)".into());
+        return Err(t!(
+            "Bitte die Adresse des Repositorys angeben (z. B. git@github.com:firma/buchhaltung.git)",
+            "Please enter the address of the repository (e.g. git@github.com:company/books.git)"
+        ));
     }
     if app.schluessel().is_none() {
         ssh::schluessel_erzeugen(&app.pfade.schluessel, "belegbar@app")?;
     }
-    std::fs::create_dir_all(&app.pfade.daten).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&app.pfade.daten).map_err(Text::roh)?;
     // nie einen vorhandenen Klon überschreiben (er könnte ungepushte Commits enthalten)
     let ziel = (1..)
         .map(|i| app.pfade.daten.join(if i == 1 { "daten".to_string() } else { format!("daten-{i}") }))
@@ -318,17 +335,24 @@ fn klonen_ausfuehren(app: &App, a: KlonAnfrage) -> Result<(), String> {
     }
     if let Err(e) = ergebnis {
         let _ = std::fs::remove_dir_all(&ziel);
-        return Err(format!("Klonen fehlgeschlagen: {e}"));
+        return Err(t!("Klonen fehlgeschlagen: {e}", "Cloning failed: {e}"));
     }
     if !ziel.join(belegbar_core::konfig::HAUPTDATEI).is_file() {
         let leer = std::fs::read_dir(&ziel).map(|d| d.filter_map(|e| e.ok()).all(|e| e.file_name() == ".git")).unwrap_or(true);
         let _ = std::fs::remove_dir_all(&ziel);
         return Err(if leer {
-            "Das Repository ist leer. Bitte das Datenverzeichnis zuerst am Rechner anlegen und pushen (siehe README, \
-             „Aufbau des Datenverzeichnisses\")."
-                .into()
+            t!(
+                "Das Repository ist leer. Bitte das Datenverzeichnis zuerst am Rechner anlegen und pushen (siehe README, \
+                 „Aufbau des Datenverzeichnisses\").",
+                "The repository is empty. Please create the data folder on your computer first and push it (see the README, \
+                 “Aufbau des Datenverzeichnisses”)."
+            )
         } else {
-            format!("Im Repository fehlt {} – ist das ein Belegbar-Datenverzeichnis?", belegbar_core::konfig::HAUPTDATEI)
+            t!(
+                "Im Repository fehlt {} – ist das ein Belegbar-Datenverzeichnis?",
+                "The repository has no {} – is this a Belegbar data folder?",
+                belegbar_core::konfig::HAUPTDATEI
+            )
         });
     }
     let lokal = GitLokal {
@@ -361,28 +385,30 @@ struct OrdnerAnfrage {
 }
 
 #[cfg(desktop)]
-fn ordner_dialog(app: &tauri::AppHandle) -> Option<PathBuf> {
+fn ordner_dialog(app: &tauri::AppHandle, s: Sprache) -> Option<PathBuf> {
     use tauri_plugin_dialog::DialogExt;
-    app.dialog().file().set_title("Datenverzeichnis wählen (mit main.beancount)").blocking_pick_folder()?.into_path().ok()
+    let titel = t!("Datenverzeichnis wählen (mit main.beancount)", "Choose the data folder (with main.beancount)");
+    app.dialog().file().set_title(titel.in_sprache(s)).blocking_pick_folder()?.into_path().ok()
 }
 
 #[cfg(not(desktop))]
-fn ordner_dialog(_: &tauri::AppHandle) -> Option<PathBuf> {
+fn ordner_dialog(_: &tauri::AppHandle, _: Sprache) -> Option<PathBuf> {
     None
 }
 
 async fn ordner(State(app): S, handle: axum::Extension<tauri::AppHandle>, a: Option<Json<OrdnerAnfrage>>) -> Response {
     let pfad = a.and_then(|Json(a)| a.pfad).filter(|p| !p.trim().is_empty());
     let app2 = app.clone();
+    let s = sprache::aktuelle();
     let r = blockierend(move || {
         let _sperre = app2.einrichten.lock().unwrap_or_else(|e| e.into_inner());
         let p = match pfad {
             Some(p) => PathBuf::from(p.trim()),
-            None if cfg!(desktop) => match ordner_dialog(&handle) {
+            None if cfg!(desktop) => match ordner_dialog(&handle, s) {
                 Some(p) => p,
                 None => return Ok(false), // abgebrochen
             },
-            None => return Err("Auf diesem Gerät bitte ein Repository klonen".into()),
+            None => return Err(t!("Auf diesem Gerät bitte ein Repository klonen", "Please clone a repository on this device")),
         };
         let (root, _) = belegbar_core::konfig::daten_finden(Some(&p), None, &p)?;
         app2.daten_setzen(Some(root))?;
@@ -407,7 +433,7 @@ struct GitAnfrage {
 async fn git_einstellungen(State(app): S, Json(a): Json<GitAnfrage>) -> Response {
     let app2 = app.clone();
     let r = blockierend(move || {
-        let d = app2.daten().ok_or("kein Datenverzeichnis eingerichtet")?;
+        let d = app2.daten().ok_or_else(kein_datenverzeichnis)?;
         let mut l = GitLokal::laden(&d)?.unwrap_or_default();
         if a.signieren.is_some() {
             l.signieren = a.signieren;
@@ -439,7 +465,7 @@ async fn zuruecksetzen(State(app): S, a: Option<Json<ZuruecksetzenAnfrage>>) -> 
         let alt = app2.daten();
         app2.daten_setzen(None)?;
         if loeschen && let Some(d) = alt.filter(|d| app2.ist_app_klon(d)) {
-            std::fs::remove_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
+            std::fs::remove_dir_all(&d).map_err(|e| Text::roh(format!("{}: {e}", d.display())))?;
         }
         Ok(())
     })
@@ -470,30 +496,67 @@ async fn weiter(State(app): S, #[allow(unused_variables)] handle: axum::Extensio
     }
     let pfad = req.uri().path();
     if pfad.starts_with("/api/") || pfad == "/mcp" || pfad.starts_with("/belege/") {
-        return fehler(StatusCode::CONFLICT, "Noch kein Datenverzeichnis eingerichtet – bitte in der App einrichten");
+        return fehler(StatusCode::CONFLICT, t!("Noch kein Datenverzeichnis eingerichtet – bitte in der App einrichten", "No data folder set up yet – please set it up in the app"));
     }
     match &app.web {
         Web::Eingebettet(q) => belegbar_server::eingebettet_ausliefern(q.clone(), Some(app.token.clone()), req).await,
-        Web::Verzeichnis(_) => fehler(StatusCode::NOT_FOUND, "nicht gefunden"),
+        Web::Verzeichnis(_) => fehler(StatusCode::NOT_FOUND, t!("nicht gefunden", "not found")),
     }
 }
 
 /// Host/Origin auf localhost (gegen DNS-Rebinding) und für `/api` und `/mcp` das Zugriffstoken.
 async fn pruefen(State(app): S, req: Request, next: Next) -> Response {
     if !belegbar_server::herkunft_erlaubt(req.headers()) {
-        return fehler(StatusCode::FORBIDDEN, "Zugriff nur von localhost erlaubt");
+        return fehler(StatusCode::FORBIDDEN, t!("Zugriff nur von localhost erlaubt", "access is only allowed from localhost"));
     }
     let pfad = req.uri().path();
     let geschuetzt = pfad.starts_with("/api/") || pfad == "/api" || pfad == "/mcp";
     if geschuetzt && !belegbar_server::token_erlaubt(req.headers(), Some(&app.token)) {
-        return fehler(StatusCode::UNAUTHORIZED, "Zugriffstoken fehlt oder ist falsch (Authorization: Bearer …)");
+        return fehler(StatusCode::UNAUTHORIZED, t!("Zugriffstoken fehlt oder ist falsch (Authorization: Bearer …)", "the access token is missing or wrong (Authorization: Bearer …)"));
     }
-    // App-Sperre: auch die Vorschau der Belege und MCP; frei sind nur Zustand und Entsperren
-    let frei = matches!(pfad, "/api/app/zustand" | "/api/app/entsperren");
+    // App-Sperre: auch die Vorschau der Belege und MCP; frei sind nur Zustand, Entsperren und Sprache
+    let frei = matches!(pfad, "/api/app/zustand" | "/api/app/entsperren" | "/api/app/sprache");
     if app.gesperrt.load(Ordering::SeqCst) && !frei && (geschuetzt || pfad.starts_with("/belege/")) {
-        return fehler(StatusCode::LOCKED, "Belegbar ist gesperrt");
+        return fehler(StatusCode::LOCKED, t!("Belegbar ist gesperrt", "Belegbar is locked"));
     }
     next.run(req).await
+}
+
+/// Sprache der Antwort: laut Anfrage; bei `/api/app/*` ohne Angabe die dieses Geräts (die Oberfläche kennt sie beim
+/// Start noch nicht), sonst Deutsch.
+async fn sprache_waehlen(State(app): S, req: Request, next: Next) -> Response {
+    let s = sprache::aus_kopf(req.headers()).unwrap_or_else(|| {
+        if req.uri().path().starts_with("/api/app/") { app.einstellungen().sprache } else { Sprache::De }
+    });
+    sprache::bearbeiten(s, req, next).await
+}
+
+#[derive(Deserialize)]
+struct SprachAnfrage {
+    sprache: String,
+}
+
+/// Sprache dieses Geräts ändern (Oberfläche, native Dialoge, Benachrichtigungen)
+async fn sprache_setzen(
+    State(app): S,
+    #[allow(unused_variables)] handle: axum::Extension<tauri::AppHandle>,
+    Json(a): Json<SprachAnfrage>,
+) -> Response {
+    let app2 = app.clone();
+    let r = blockierend(move || {
+        let neu = Sprache::aus_kuerzel(&a.sprache).ok_or_else(|| t!("Sprache: de oder en", "language: de or en"))?;
+        app2.einstellungen_aendern(|e| e.sprache = neu)
+    })
+    .await;
+    match r {
+        Ok(()) => {
+            // schon geplante Benachrichtigungen tragen den Text der alten Sprache
+            #[cfg(target_os = "android")]
+            nativ::erinnerungen_auffrischen(app.clone(), handle.0.clone());
+            zustand(State(app)).await
+        }
+        Err(r) => r,
+    }
 }
 
 /// Endpunkte für native Funktionen (nur Android)
@@ -520,11 +583,13 @@ fn router(app: Arc<App>, handle: tauri::AppHandle) -> Router {
         .route("/api/app/klonen", post(klonen))
         .route("/api/app/ordner", post(ordner))
         .route("/api/app/git", post(git_einstellungen))
+        .route("/api/app/sprache", post(sprache_setzen))
         .route("/api/app/zuruecksetzen", post(zuruecksetzen));
     native_routen(r)
         .fallback(weiter)
         .layer(axum::Extension(handle))
         .layer(middleware::from_fn_with_state(app.clone(), pruefen))
+        .layer(middleware::from_fn_with_state(app.clone(), sprache_waehlen))
         .with_state(app)
 }
 
@@ -627,4 +692,26 @@ pub fn run() {
         .setup(|app| starten(app))
         .run(tauri::generate_context!())
         .expect("Belegbar konnte nicht gestartet werden");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sprache_in_den_einstellungen() {
+        let lesen = |t: &str| serde_json::from_str::<Einstellungen>(t).unwrap();
+        // Dateien älterer Versionen: deutsch
+        assert_eq!(lesen(r#"{"daten": "/x", "token": "t"}"#).sprache, Sprache::De);
+        // bleibt nach Speichern und Laden
+        let e = Einstellungen { sprache: Sprache::En, token: Some("t".into()), ..Default::default() };
+        let text = serde_json::to_string(&e).unwrap();
+        assert!(text.contains(r#""sprache":"en""#), "{text}");
+        assert_eq!(lesen(&text).sprache, Sprache::En);
+        // Unbekanntes verwirft nicht Datenverzeichnis und Token
+        for s in [r#""fr""#, "null", "7"] {
+            let e = lesen(&format!(r#"{{"token": "t", "sprache": {s}}}"#));
+            assert_eq!((e.sprache, e.token.as_deref()), (Sprache::De, Some("t")));
+        }
+    }
 }

@@ -3,6 +3,7 @@ import Button from 'primevue/button'
 import { useToast } from 'primevue/usetoast'
 import type { Schluessel } from '../api'
 import { kopieren } from '../format'
+import { t } from '../sprache/index.ts'
 
 const props = defineProps<{ schluessel: Schluessel }>()
 const toast = useToast()
@@ -11,18 +12,18 @@ async function kopierenKlick() {
   const ok = await kopieren(props.schluessel.schluessel)
   toast.add(
     ok
-      ? { severity: 'success', summary: 'Kopiert', detail: 'Öffentlicher Schlüssel in der Zwischenablage', life: 2500 }
-      : { severity: 'warn', summary: 'Nicht kopiert', detail: 'Bitte den Schlüssel von Hand markieren und kopieren', life: 5000 },
+      ? { severity: 'success', summary: t.value.allgemein.kopiert, detail: t.value.schluessel.kopiert, life: 2500 }
+      : { severity: 'warn', summary: t.value.allgemein.nichtKopiert, detail: t.value.schluessel.vonHand, life: 5000 },
   )
 }
 </script>
 
 <template>
   <div class="schluessel">
-    <pre class="schluessel-text mono" aria-label="Öffentlicher SSH-Schlüssel">{{ schluessel.schluessel }}</pre>
+    <pre class="schluessel-text mono" :aria-label="t.schluessel.aria">{{ schluessel.schluessel }}</pre>
     <div class="schluessel-zeile">
       <span class="leise klein mono fingerabdruck">{{ schluessel.fingerabdruck }}</span>
-      <Button label="Kopieren" icon="pi pi-copy" size="small" @click="kopierenKlick" />
+      <Button :label="t.allgemein.kopieren" icon="pi pi-copy" size="small" @click="kopierenKlick" />
     </div>
   </div>
 </template>

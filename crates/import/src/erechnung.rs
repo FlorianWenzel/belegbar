@@ -4,6 +4,8 @@
 //! exakt so im XML; geschätzt wird nichts. Gutschriften haben einen negativen Bruttobetrag.
 
 use belegbar_core::belege::{Begleit, Herkunft};
+use belegbar_core::sprache::Text;
+use belegbar_core::t;
 use chrono::NaiveDate;
 use roxmltree::{Document, Node};
 use rust_decimal::Decimal;
@@ -53,8 +55,8 @@ fn text(n: Option<Node>) -> Option<String> {
     (!t.is_empty()).then_some(t)
 }
 
-fn zahl(n: Option<Node>) -> Result<Option<Decimal>, String> {
-    text(n).map(|t| Decimal::from_str(&t).map_err(|_| format!("ungültiger Betrag im XML: {t}"))).transpose()
+fn zahl(n: Option<Node>) -> Result<Option<Decimal>, Text> {
+    text(n).map(|t| Decimal::from_str(&t).map_err(|_| t!("ungültiger Betrag im XML: {t}", "invalid amount in the XML: {t}"))).transpose()
 }
 
 /// Betrag unter mehreren gleichnamigen Elementen: bevorzugt der in Rechnungswährung (`currencyID`),
@@ -74,23 +76,29 @@ fn ein_satz(saetze: Vec<Decimal>) -> Option<Decimal> {
 }
 
 /// Liest eine E-Rechnung aus XML (CII oder UBL).
-pub fn xml_lesen(daten: &[u8]) -> Result<ERechnung, String> {
-    let roh = std::str::from_utf8(daten).map_err(|_| "XML ist nicht UTF-8-kodiert".to_string())?;
+pub fn xml_lesen(daten: &[u8]) -> Result<ERechnung, Text> {
+    let roh = std::str::from_utf8(daten).map_err(|_| t!("XML ist nicht UTF-8-kodiert", "the XML is not UTF-8"))?;
     // DTDs lehnt roxmltree ab (keine Entity-Expansion)
-    let doc = Document::parse(roh.trim_start_matches('\u{feff}')).map_err(|e| format!("XML nicht lesbar: {e}"))?;
+    let doc = Document::parse(roh.trim_start_matches('\u{feff}')).map_err(|e| t!("XML nicht lesbar: {e}", "can’t read the XML: {e}"))?;
     let w = doc.root_element();
     match w.tag_name().name() {
         "CrossIndustryInvoice" | "CrossIndustryDocument" => cii(w),
         "Invoice" => ubl(w, false),
         "CreditNote" => ubl(w, true),
-        n => Err(format!("keine E-Rechnung: Wurzelelement <{n}> (erwartet CrossIndustryInvoice, Invoice oder CreditNote)")),
+        n => Err(t!(
+            "keine E-Rechnung: Wurzelelement <{n}> (erwartet CrossIndustryInvoice, Invoice oder CreditNote)",
+            "not an e-invoice: root element <{n}> (expected CrossIndustryInvoice, Invoice or CreditNote)"
+        )),
     }
 }
 
 /// Ohne Rechnungsnummer und Bruttobetrag ist es keine brauchbare Rechnung.
-fn vollstaendig(mut r: ERechnung, gutschrift: bool) -> Result<ERechnung, String> {
+fn vollstaendig(mut r: ERechnung, gutschrift: bool) -> Result<ERechnung, Text> {
     if r.nummer.is_none() || r.brutto.is_none() {
-        return Err("E-Rechnung unvollständig: Rechnungsnummer oder Bruttobetrag fehlt".into());
+        return Err(t!(
+            "E-Rechnung unvollständig: Rechnungsnummer oder Bruttobetrag fehlt",
+            "the e-invoice is incomplete: the invoice number or the total amount is missing"
+        ));
     }
     if gutschrift {
         // Gutschriften nennen positive Beträge; für die Buchhaltung kehrt sich das Vorzeichen um
@@ -100,20 +108,20 @@ fn vollstaendig(mut r: ERechnung, gutschrift: bool) -> Result<ERechnung, String>
     Ok(r)
 }
 
-fn cii(w: Node) -> Result<ERechnung, String> {
-    let kopf = kind(w, &["ExchangedDocument", "HeaderExchangedDocument"]).ok_or("E-Rechnung ohne Kopf (ExchangedDocument)")?;
+fn cii(w: Node) -> Result<ERechnung, Text> {
+    let kopf = kind(w, &["ExchangedDocument", "HeaderExchangedDocument"]).ok_or_else(|| t!("E-Rechnung ohne Kopf (ExchangedDocument)", "the e-invoice has no header (ExchangedDocument)"))?;
     let handel = kind(w, &["SupplyChainTradeTransaction", "SpecifiedSupplyChainTradeTransaction"])
-        .ok_or("E-Rechnung ohne SupplyChainTradeTransaction")?;
+        .ok_or_else(|| t!("E-Rechnung ohne SupplyChainTradeTransaction", "the e-invoice has no SupplyChainTradeTransaction"))?;
     let abrechnung = kind(handel, &["ApplicableHeaderTradeSettlement", "ApplicableSupplyChainTradeSettlement"])
-        .ok_or("E-Rechnung ohne Abrechnungsdaten")?;
+        .ok_or_else(|| t!("E-Rechnung ohne Abrechnungsdaten", "the e-invoice has no settlement data"))?;
     let summen = kind(abrechnung, &["SpecifiedTradeSettlementHeaderMonetarySummation", "SpecifiedTradeSettlementMonetarySummation"])
-        .ok_or("E-Rechnung ohne Summen")?;
+        .ok_or_else(|| t!("E-Rechnung ohne Summen", "the e-invoice has no totals"))?;
     let waehrung = text(kind(abrechnung, &["InvoiceCurrencyCode"]));
     let datum = match text(pfad(kopf, &[&["IssueDateTime"], &["DateTimeString"]])) {
         Some(t) => Some(
             NaiveDate::parse_from_str(&t, "%Y%m%d")
                 .or_else(|_| NaiveDate::parse_from_str(&t, "%Y-%m-%d"))
-                .map_err(|_| format!("ungültiges Rechnungsdatum im XML: {t}"))?,
+                .map_err(|_| t!("ungültiges Rechnungsdatum im XML: {t}", "invalid invoice date in the XML: {t}"))?,
         ),
         None => None,
     };
@@ -143,13 +151,13 @@ fn cii(w: Node) -> Result<ERechnung, String> {
     )
 }
 
-fn ubl(w: Node, gutschrift: bool) -> Result<ERechnung, String> {
+fn ubl(w: Node, gutschrift: bool) -> Result<ERechnung, Text> {
     let waehrung = text(kind(w, &["DocumentCurrencyCode"]));
-    let summen = kind(w, &["LegalMonetaryTotal"]).ok_or("E-Rechnung ohne LegalMonetaryTotal")?;
+    let summen = kind(w, &["LegalMonetaryTotal"]).ok_or_else(|| t!("E-Rechnung ohne LegalMonetaryTotal", "the e-invoice has no LegalMonetaryTotal"))?;
     let partei = pfad(w, &[&["AccountingSupplierParty"], &["Party"]]);
     let datum = match text(kind(w, &["IssueDate"])) {
         Some(t) => {
-            Some(NaiveDate::parse_from_str(&t, "%Y-%m-%d").map_err(|_| format!("ungültiges Rechnungsdatum im XML: {t}"))?)
+            Some(NaiveDate::parse_from_str(&t, "%Y-%m-%d").map_err(|_| t!("ungültiges Rechnungsdatum im XML: {t}", "invalid invoice date in the XML: {t}"))?)
         }
         None => None,
     };
@@ -222,11 +230,11 @@ fn eingebettet(doc: &lopdf::Document, spez: &lopdf::Dictionary) -> Option<Vec<u8
 /// XML muss eine lesbare E-Rechnung sein (sonst Fehler). Ein PDF ohne Rechnungs-XML ist ein
 /// gewöhnlicher Beleg (`None`); ein vorhandenes, aber unlesbares XML ist ein Fehler, damit die Daten
 /// nicht stillschweigend fehlen. Bilder: immer `None`.
-pub fn lesen(daten: &[u8], endung: &str) -> Result<Option<(ERechnung, Herkunft)>, String> {
+pub fn lesen(daten: &[u8], endung: &str) -> Result<Option<(ERechnung, Herkunft)>, Text> {
     match endung.to_ascii_lowercase().as_str() {
         "xml" => Ok(Some((xml_lesen(daten)?, Herkunft::Xrechnung))),
         "pdf" => match xml_aus_pdf(daten) {
-            Some(x) => Ok(Some((xml_lesen(&x).map_err(|e| format!("eingebettete E-Rechnung: {e}"))?, Herkunft::Zugferd))),
+            Some(x) => Ok(Some((xml_lesen(&x).map_err(|e| t!("eingebettete E-Rechnung: {e}", "embedded e-invoice: {e}"))?, Herkunft::Zugferd))),
             None => Ok(None),
         },
         _ => Ok(None),

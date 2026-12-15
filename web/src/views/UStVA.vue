@@ -11,9 +11,11 @@ import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import Geld from '../components/Geld.vue'
 import Fehlermeldung from '../components/Fehlermeldung.vue'
+import Rich from '../components/Rich.vue'
 import { api, ApiError, commitText, fehlerText, istOffline, type UStVA } from '../api'
 import { allesLaden } from '../store'
-import { aktuellesJahr, aktuellesQuartal, datum, elster, isoHeute, num } from '../format'
+import { aktuellesJahr, aktuellesQuartal, datum, elster, geldImSatz, isoHeute, num, quartalText } from '../format'
+import { t } from '../sprache/index.ts'
 
 const route = useRoute()
 const router = useRouter()
@@ -68,9 +70,9 @@ function ganzeEuro(wert: string): string {
 async function kopieren(wert: string, kz: string) {
   try {
     await navigator.clipboard.writeText(wert)
-    toast.add({ severity: 'secondary', summary: `Kz. ${kz} kopiert`, detail: wert, life: 2000 })
+    toast.add({ severity: 'secondary', summary: t.value.ustva.kopiert(kz), detail: wert, life: 2000 })
   } catch {
-    toast.add({ severity: 'error', summary: 'Kopieren nicht möglich', detail: 'Zwischenablage nicht verfügbar.', life: 4000 })
+    toast.add({ severity: 'error', summary: t.value.ustva.kopierenNicht, detail: t.value.ustva.keineZwischenablage, life: 4000 })
   }
 }
 
@@ -78,35 +80,33 @@ function verbuchen() {
   const d = daten.value
   if (!d) return
   const korrektur = d.gebucht
+  const q = quartalText(d.quartal, d.jahr)
+  const tu = t.value.ustva
   confirm.require({
-    header: korrektur ? `Korrektur zu UStVA Q${d.quartal}/${d.jahr} verbuchen?` : `UStVA Q${d.quartal}/${d.jahr} verbuchen?`,
+    header: korrektur ? tu.frageKorrektur(q) : tu.frage(q),
     message: korrektur
-      ? `Nach der Abschlussbuchung kamen Buchungen dieses Quartals hinzu (Nachtrag Kz. 83: ${elster(d.nachtrag)} €). ` +
-        `Es wird eine Korrekturbuchung zum ${datum(d.bis)} geschrieben, die die Steuerkonten wieder ausgleicht. ` +
-        `Die Voranmeldung muss bei ELSTER berichtigt werden.`
-      : `Es wird eine Abschlussbuchung zum ${datum(d.bis)} ins Journal geschrieben: ` +
-        `Umsatzsteuer und Vorsteuer (Kz. 66: ${elster(d.kz66)} €) werden auf die Umsatzsteuer-Forderung bzw. -Verbindlichkeit umgebucht ` +
-        `(Kz. 83: ${elster(d.kz83)} €). Erst verbuchen, nachdem die Voranmeldung bei ELSTER übermittelt wurde.`,
+      ? tu.textKorrektur(geldImSatz(d.nachtrag), datum(d.bis))
+      : tu.text(datum(d.bis), geldImSatz(d.kz66), geldImSatz(d.kz83)),
     icon: 'pi pi-book',
-    acceptProps: { label: 'Verbuchen', icon: 'pi pi-check' },
-    rejectProps: { label: 'Abbrechen', severity: 'secondary', outlined: true },
+    acceptProps: { label: tu.verbuchen, icon: 'pi pi-check' },
+    rejectProps: { label: t.value.allgemein.abbrechen, severity: 'secondary', outlined: true },
     accept: async () => {
       bucht.value = true
       try {
         const r = await api.ustvaBuchen(d.jahr, d.quartal)
         daten.value = r
         const commit = r.commit ? ` (${commitText(r.commit)})` : ''
-        toast.add({ severity: 'success', summary: 'Verbucht', detail: `UStVA Q${d.quartal}/${d.jahr} wurde ins Journal geschrieben${commit}.`, life: 6000 })
+        toast.add({ severity: 'success', summary: tu.verbuchtToast, detail: tu.verbuchtDetail(q, commit), life: 6000 })
         if (r.push_fehler) {
-          toast.add({ severity: 'warn', summary: 'Push fehlgeschlagen', detail: `Der Commit ist lokal gespeichert. ${r.push_fehler}`, life: 10000 })
+          toast.add({ severity: 'warn', summary: t.value.allgemein.pushFehlgeschlagen, detail: t.value.allgemein.pushDetail(r.push_fehler), life: 10000 })
         }
         allesLaden()
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
-          toast.add({ severity: 'info', summary: 'Bereits verbucht', detail: e.message, life: 5000 })
+          toast.add({ severity: 'info', summary: tu.schonVerbucht, detail: e.message, life: 5000 })
           laden()
         } else {
-          toast.add({ severity: 'error', summary: 'Verbuchen fehlgeschlagen', detail: fehlerText(e), life: 8000 })
+          toast.add({ severity: 'error', summary: tu.fehlgeschlagen, detail: fehlerText(e), life: 8000 })
         }
       } finally {
         bucht.value = false
@@ -119,12 +119,12 @@ function verbuchen() {
 <template>
   <header class="seitenkopf">
     <div>
-      <h1>Umsatzsteuer-Voranmeldung</h1>
-      <p>Quartalsweise Abgabe über ELSTER</p>
+      <h1>{{ t.ustva.titel }}</h1>
+      <p>{{ t.ustva.untertitel }}</p>
     </div>
     <div class="werkzeuge">
-      <Select v-model="jahr" :options="jahre" aria-label="Jahr" style="width: 7rem" />
-      <SelectButton v-model="quartal" :options="quartale" option-label="label" option-value="value" :allow-empty="false" aria-label="Quartal" />
+      <Select v-model="jahr" :options="jahre" :aria-label="t.allgemein.jahr" style="width: 7rem" />
+      <SelectButton v-model="quartal" :options="quartale" option-label="label" option-value="value" :allow-empty="false" :aria-label="t.allgemein.quartal" />
     </div>
   </header>
 
@@ -133,13 +133,13 @@ function verbuchen() {
   <section class="panel voranmeldung">
     <div class="panel-kopf">
       <div>
-        <h2>Voranmeldungszeitraum {{ jahr }} · {{ quartal }}. Kalendervierteljahr</h2>
+        <h2>{{ t.ustva.zeitraum(jahr, quartal) }}</h2>
         <p class="leise klein" style="margin: 0.2rem 0 0">
           <template v-if="daten">{{ datum(daten.von) }} – {{ datum(daten.bis) }}</template>
           <template v-else>&nbsp;</template>
         </p>
       </div>
-      <Tag v-if="daten" :value="daten.gebucht ? 'verbucht' : 'offen'" :severity="daten.gebucht ? 'success' : 'warn'" :icon="daten.gebucht ? 'pi pi-check' : 'pi pi-clock'" />
+      <Tag v-if="daten" :value="daten.gebucht ? t.allgemein.verbucht : t.allgemein.offen" :severity="daten.gebucht ? 'success' : 'warn'" :icon="daten.gebucht ? 'pi pi-check' : 'pi pi-clock'" />
     </div>
 
     <template v-if="laedt && !daten">
@@ -148,85 +148,83 @@ function verbuchen() {
     </template>
 
     <template v-else-if="daten">
-      <h3 class="abschnitt">Steuerpflichtige Umsätze</h3>
+      <h3 class="abschnitt">{{ t.ustva.umsaetze }}</h3>
       <div class="zeile">
         <div class="beschreibung">
-          Umsätze zum Steuersatz von 19 % (Bemessungsgrundlage ohne Umsatzsteuer, volle Euro)
-          <div class="leise klein">Umsatzsteuer laut Konto: <Geld :wert="daten.ust81" /></div>
+          {{ t.ustva.kz81 }}
+          <div class="leise klein">{{ t.ustva.lautKonto }} <Geld :wert="daten.ust81" /></div>
         </div>
         <div class="kz">81</div>
         <div class="feld"><span class="mono">{{ ganzeEuro(daten.kz81) }}</span></div>
-        <Button icon="pi pi-copy" text rounded severity="secondary" :aria-label="'Kennzahl 81 kopieren'" v-tooltip.left="'Kopieren'" @click="kopieren(ganzeEuro(daten.kz81), '81')" />
+        <Button icon="pi pi-copy" text rounded severity="secondary" :aria-label="t.ustva.kennzahlKopieren('81')" v-tooltip.left="t.allgemein.kopieren" @click="kopieren(ganzeEuro(daten.kz81), '81')" />
       </div>
       <div v-if="num(daten.kz86) !== 0 || num(daten.ust86) !== 0" class="zeile">
         <div class="beschreibung">
-          Umsätze zum Steuersatz von 7 % (Bemessungsgrundlage ohne Umsatzsteuer, volle Euro)
-          <div class="leise klein">Umsatzsteuer laut Konto: <Geld :wert="daten.ust86" /></div>
+          {{ t.ustva.kz86 }}
+          <div class="leise klein">{{ t.ustva.lautKonto }} <Geld :wert="daten.ust86" /></div>
         </div>
         <div class="kz">86</div>
         <div class="feld"><span class="mono">{{ ganzeEuro(daten.kz86) }}</span></div>
-        <Button icon="pi pi-copy" text rounded severity="secondary" :aria-label="'Kennzahl 86 kopieren'" v-tooltip.left="'Kopieren'" @click="kopieren(ganzeEuro(daten.kz86), '86')" />
+        <Button icon="pi pi-copy" text rounded severity="secondary" :aria-label="t.ustva.kennzahlKopieren('86')" v-tooltip.left="t.allgemein.kopieren" @click="kopieren(ganzeEuro(daten.kz86), '86')" />
       </div>
 
-      <h3 class="abschnitt">Abziehbare Vorsteuerbeträge</h3>
+      <h3 class="abschnitt">{{ t.ustva.vorsteuer }}</h3>
       <div class="zeile">
-        <div class="beschreibung">Vorsteuerbeträge aus Rechnungen von anderen Unternehmern (§ 15 Abs. 1 Satz 1 Nr. 1 UStG)</div>
+        <div class="beschreibung">{{ t.ustva.kz66 }}</div>
         <div class="kz">66</div>
         <div class="feld"><span class="mono">{{ elster(daten.kz66) }}</span></div>
-        <Button icon="pi pi-copy" text rounded severity="secondary" :aria-label="'Kennzahl 66 kopieren'" v-tooltip.left="'Kopieren'" @click="kopieren(elster(daten.kz66), '66')" />
+        <Button icon="pi pi-copy" text rounded severity="secondary" :aria-label="t.ustva.kennzahlKopieren('66')" v-tooltip.left="t.allgemein.kopieren" @click="kopieren(elster(daten.kz66), '66')" />
       </div>
 
-      <h3 class="abschnitt">Berechnung</h3>
+      <h3 class="abschnitt">{{ t.ustva.berechnung }}</h3>
       <div class="zeile hervor">
         <div class="beschreibung">
-          <strong>Verbleibende Umsatzsteuer-Vorauszahlung</strong> bzw. <strong>verbleibender Überschuss</strong>
-          <div class="leise klein">Überschuss mit Minuszeichen eintragen</div>
+          <Rich :text="t.ustva.kz83" />
+          <div class="leise klein">{{ t.ustva.kz83Hinweis }}</div>
         </div>
         <div class="kz">83</div>
         <div class="feld" :class="{ negativ: erstattung }"><span class="mono">{{ elster(daten.kz83) }}</span></div>
-        <Button icon="pi pi-copy" text rounded severity="secondary" :aria-label="'Kennzahl 83 kopieren'" v-tooltip.left="'Kopieren'" @click="kopieren(elster(daten.kz83), '83')" />
+        <Button icon="pi pi-copy" text rounded severity="secondary" :aria-label="t.ustva.kennzahlKopieren('83')" v-tooltip.left="t.allgemein.kopieren" @click="kopieren(elster(daten.kz83), '83')" />
       </div>
 
       <Message v-for="(h, i) in daten.hinweise" :key="i" severity="warn" :closable="false" class="mt">{{ h }}</Message>
       <Message v-if="nachtragOffen" severity="warn" :closable="false" class="mt">
-        Nach der Abschlussbuchung kamen Buchungen dieses Quartals hinzu: Nachtrag Kz. 83 {{ elster(daten.nachtrag) }} €.
-        Die Voranmeldung bei ELSTER berichtigen und die Korrektur verbuchen.
+        {{ t.ustva.nachtrag(geldImSatz(daten.nachtrag)) }}
       </Message>
 
       <p class="ergebnis">
-        <template v-if="erstattung">Erstattung durch das Finanzamt: <Geld :wert="-num(daten.kz83)" stark /></template>
-        <template v-else-if="num(daten.kz83) > 0">Zahllast an das Finanzamt: <Geld :wert="daten.kz83" stark /></template>
-        <template v-else>Keine Zahlung oder Erstattung.</template>
+        <template v-if="erstattung">{{ t.ustva.erstattung }} <Geld :wert="-num(daten.kz83)" stark /></template>
+        <template v-else-if="num(daten.kz83) > 0">{{ t.ustva.zahllast }} <Geld :wert="daten.kz83" stark /></template>
+        <template v-else>{{ t.ustva.keineZahlung }}</template>
       </p>
     </template>
   </section>
 
   <div class="aktionen" v-if="daten">
     <Message severity="secondary" :closable="false" class="hinweis">
-      <i class="pi pi-calendar" /> Abgabe bis zum 10. des Folgemonats nach Quartalsende –
-      für dieses Quartal bis <strong>{{ datum(frist) }}</strong>.
-      <span v-if="fristUeberschritten" style="color: var(--negativ)"> Frist überschritten.</span>
-      <span v-else-if="!quartalVorbei" class="leise"> Das Quartal läuft noch; Werte können sich ändern.</span>
+      <i class="pi pi-calendar" /> {{ ' ' }}<Rich :text="t.ustva.abgabe(datum(frist))" />{{ ' ' }}
+      <span v-if="fristUeberschritten" style="color: var(--negativ)">{{ t.ustva.ueberschritten }}</span>
+      <span v-else-if="!quartalVorbei" class="leise">{{ t.ustva.laeuftNoch }}</span>
     </Message>
     <Button
       v-if="nachtragOffen"
-      label="Korrektur verbuchen"
+      :label="t.ustva.korrekturVerbuchen"
       icon="pi pi-book"
       severity="warn"
       :loading="bucht"
-      v-tooltip.top="'Korrekturbuchung über den Nachtrag ins Journal schreiben'"
+      v-tooltip.top="t.ustva.korrekturTooltip"
       @click="verbuchen"
     />
     <Button
       v-else-if="!daten.gebucht"
-      label="Verbuchen"
+      :label="t.ustva.verbuchen"
       icon="pi pi-book"
       :loading="bucht"
       :disabled="!quartalVorbei"
-      v-tooltip.top="quartalVorbei ? 'Abschlussbuchung ins Journal schreiben' : 'Erst nach Quartalsende möglich'"
+      v-tooltip.top="quartalVorbei ? t.ustva.verbuchenTooltip : t.ustva.erstNachEnde"
       @click="verbuchen"
     />
-    <span v-else class="ok-zeile"><i class="pi pi-check-circle" /> Abschlussbuchung ist im Journal</span>
+    <span v-else class="ok-zeile"><i class="pi pi-check-circle" /> {{ t.ustva.imJournal }}</span>
   </div>
 </template>
 

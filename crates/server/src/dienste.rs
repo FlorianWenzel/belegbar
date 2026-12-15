@@ -5,7 +5,8 @@ use chrono::{Datelike, NaiveDate};
 use belegbar_core::git::{Commit, CommitInfo, Git, GitFehler, GitStatus, SyncErgebnis};
 use belegbar_core::belege as ablage;
 use belegbar_core::fristen::{self, Frist};
-use belegbar_core::{Flag, Konfig, Konten, Ledger, Meta, geld, klaerung, ustva};
+use belegbar_core::sprache::{Eur, anzahl};
+use belegbar_core::{Flag, Konfig, Konten, Ledger, Meta, Text, geld, klaerung, t, ustva};
 use crate::{belege, klaeren};
 use belegbar_import::{Importiert, Vorhaben};
 use rust_decimal::Decimal;
@@ -16,18 +17,21 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DienstFehler {
     pub status: u16,
-    pub meldung: String,
+    pub meldung: Text,
 }
 
 impl DienstFehler {
-    pub fn ungueltig(m: impl Into<String>) -> Self {
-        DienstFehler { status: 400, meldung: m.into() }
+    pub fn ungueltig(meldung: Text) -> Self {
+        DienstFehler { status: 400, meldung }
     }
-    pub fn konflikt(m: impl Into<String>) -> Self {
-        DienstFehler { status: 409, meldung: m.into() }
+    pub fn unbekannt(meldung: Text) -> Self {
+        DienstFehler { status: 404, meldung }
     }
-    pub fn intern(m: impl Into<String>) -> Self {
-        DienstFehler { status: 500, meldung: m.into() }
+    pub fn konflikt(meldung: Text) -> Self {
+        DienstFehler { status: 409, meldung }
+    }
+    pub fn intern(meldung: Text) -> Self {
+        DienstFehler { status: 500, meldung }
     }
 }
 
@@ -35,7 +39,7 @@ pub type Ergebnis<T> = Result<T, DienstFehler>;
 
 impl From<GitFehler> for DienstFehler {
     fn from(e: GitFehler) -> Self {
-        DienstFehler { status: if e.ist_konflikt() { 409 } else { 500 }, meldung: e.to_string() }
+        DienstFehler { status: if e.ist_konflikt() { 409 } else { 500 }, meldung: e.text() }
     }
 }
 
@@ -104,7 +108,7 @@ pub struct Status {
     /// ungeklärte Buchungen: Flag `!` oder auf dem Sammelkonto
     pub offen: Vec<klaeren::Offen>,
     /// Warnungen, die kein Fehler im Journal sind (z. B. UStVA-Nachtrag nach dem Abschluss)
-    pub warnungen: Vec<String>,
+    pub warnungen: Vec<Text>,
     /// Aufwandsbuchungen ohne verknüpften Beleg (Hinweis, kein Fehler)
     pub ohne_beleg: usize,
     /// offene Belege im Eingang
@@ -114,14 +118,16 @@ pub struct Status {
 }
 
 /// Warnungen zum Journal: abgeschlossene Quartale, deren Steuerkonten wieder einen Rest haben.
-pub fn warnungen(l: &Ledger, k: &Konfig) -> Vec<String> {
+pub fn warnungen(l: &Ledger, k: &Konfig) -> Vec<Text> {
     ustva::offene_nachtraege(l, k)
         .into_iter()
         .map(|(q, n)| {
-            format!(
-                "UStVA {q} ist verbucht, aber die Steuerkonten des Quartals sind nicht mehr ausgeglichen (Nachtrag Kz 83: {} €) – \
+            t!(
+                "UStVA {q} ist verbucht, aber die Steuerkonten des Quartals sind nicht mehr ausgeglichen (Nachtrag Kz 83: {}) – \
                  Korrektur mit `belegbar ustva {q} --buchen` bzw. „Verbuchen\" auf der UStVA-Seite",
-                komma(n)
+                "The VAT return (UStVA) {q} is posted, but the VAT accounts of that quarter no longer balance (box 83 changes by {}) – \
+                 post the correction on the VAT return page or with `belegbar ustva {q} --buchen`",
+                Eur(n)
             )
         })
         .collect()
@@ -131,7 +137,7 @@ pub fn warnungen(l: &Ledger, k: &Konfig) -> Vec<String> {
 pub struct FehlerDto {
     pub datei: String,
     pub zeile: usize,
-    pub meldung: String,
+    pub meldung: Text,
 }
 
 /// Anzahl offener Belege im Eingang
@@ -326,7 +332,7 @@ pub fn salden(root: &Path, datum: Option<NaiveDate>) -> Salden {
 // ---------------------------------------------------------------- UStVA
 
 fn quartal_pruefen(quartal: u32) -> Ergebnis<()> {
-    if (1..=4).contains(&quartal) { Ok(()) } else { Err(DienstFehler::ungueltig("Quartal muss 1–4 sein")) }
+    if (1..=4).contains(&quartal) { Ok(()) } else { Err(DienstFehler::ungueltig(t!("Quartal muss 1–4 sein", "the quarter must be 1–4"))) }
 }
 
 pub fn ustva(root: &Path, jahr: i32, quartal: u32) -> Ergebnis<ustva::Ustva> {
@@ -354,19 +360,24 @@ pub fn ustva_buchen(root: &Path, jahr: i32, quartal: u32, commit: bool) -> Ergeb
     let k = konfig(root)?;
     let l = laden(root);
     if !l.fehler.is_empty() {
-        return Err(DienstFehler::konflikt(format!(
-            "Journal hat {} Fehler – erst prüfen und beheben",
-            l.fehler.len()
+        return Err(DienstFehler::konflikt(Text::neu(
+            || format!("Journal hat {} Fehler – erst prüfen und beheben", l.fehler.len()),
+            || format!("the journal has {} – check and fix it first", anzahl(l.fehler.len(), "error", "errors")),
         )));
     }
     let u = ustva::berechnen(&l, &k, jahr, quartal).map_err(DienstFehler::konflikt)?;
     if !u.zu_buchen() {
-        return Err(DienstFehler::konflikt(format!("UStVA {} ist schon verbucht (kein Nachtrag offen)", u.kennung())));
+        return Err(DienstFehler::konflikt(t!(
+            "UStVA {} ist schon verbucht (kein Nachtrag offen)",
+            "the VAT return (UStVA) {} is already posted (no late changes)",
+            u.kennung()
+        )));
     }
     let gegen = ustva::gegenkonto(&u, &k);
     if !l.konten.contains_key(gegen) {
-        return Err(DienstFehler::konflikt(format!(
-            "Konto {gegen} ist nicht eröffnet – erst im Kontenplan anlegen (open-Direktive)"
+        return Err(DienstFehler::konflikt(t!(
+            "Konto {gegen} ist nicht eröffnet – erst im Kontenplan anlegen (open-Direktive)",
+            "account {gegen} is not opened – add it to the chart of accounts first (open directive)"
         )));
     }
     let git = git_zum_schreiben(root, &k, commit)?;
@@ -377,7 +388,7 @@ pub fn ustva_buchen(root: &Path, jahr: i32, quartal: u32, commit: bool) -> Ergeb
     let sicherung = Sicherung::anlegen(root, &dateien)?;
     if let Err(e) = ustva::buchen(root, &u, &k) {
         sicherung.wiederherstellen();
-        return Err(DienstFehler::intern(format!("Schreiben fehlgeschlagen: {e}")));
+        return Err(DienstFehler::intern(t!("Schreiben fehlgeschlagen: {e}", "writing failed: {e}")));
     }
     let (betreff, text) = if u.gebucht {
         (
@@ -417,10 +428,10 @@ pub struct ImportErgebnis {
 /// Dateien angelegt. `namen` dient nur den Fehlermeldungen.
 pub fn importieren(root: &Path, pdfs: &[(PathBuf, String)], force: bool, commit: bool) -> Ergebnis<ImportErgebnis> {
     if pdfs.is_empty() {
-        return Err(DienstFehler::ungueltig("kein PDF angegeben"));
+        return Err(DienstFehler::ungueltig(t!("kein PDF angegeben", "no PDF given")));
     }
     let k = konfig(root)?;
-    belegbar_import::regeln::Regelwerk::neu(&k).map_err(|e| DienstFehler::intern(format!("belegbar.toml: {e}")))?;
+    belegbar_import::regeln::Regelwerk::neu(&k).map_err(|e| DienstFehler::intern(Text::beide(|| format!("belegbar.toml: {e}"))))?;
     let mut plaene: Vec<Vorhaben> = Vec::new();
     for (pfad, name) in pdfs {
         // derselbe Auszug mehrfach im selben Import: nur der erste zählt (planen_mit überspringt)
@@ -479,12 +490,14 @@ fn import_nachricht(plaene: &[Vorhaben], importiert: &[Importiert]) -> (String, 
 }
 
 /// Fehlermeldung mit dem Namen des Uploads statt des Temporärpfads.
-fn ohne_tmp(pfad: &Path, name: &str, e: &anyhow::Error) -> String {
-    let mut m = format!("{e:#}").replace(&pfad.display().to_string(), name);
-    if let Some(datei) = pfad.file_name().and_then(|f| f.to_str()) {
-        m = m.replace(datei, name);
-    }
-    if m.starts_with(name) { m } else { format!("{name}: {m}") }
+fn ohne_tmp(pfad: &Path, name: &str, e: &anyhow::Error) -> Text {
+    Text::beide(|| {
+        let mut m = format!("{e:#}").replace(&pfad.display().to_string(), name);
+        if let Some(datei) = pfad.file_name().and_then(|f| f.to_str()) {
+            m = m.replace(datei, name);
+        }
+        if m.starts_with(name) { m } else { format!("{name}: {m}") }
+    })
 }
 
 // ---------------------------------------------------------------- git
@@ -496,7 +509,7 @@ pub struct Versioniert {
     pub commit: Option<Commit>,
     /// Push nach dem Commit fehlgeschlagen (`[git] auto_push`); der Commit bleibt erhalten
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub push_fehler: Option<String>,
+    pub push_fehler: Option<Text>,
 }
 
 /// git für einen Schreibvorgang: `None`, wenn nicht aktiv oder `commit == false` (`--kein-commit`).
@@ -521,7 +534,7 @@ impl Sicherung {
             let inhalt = match std::fs::read(&pfad) {
                 Ok(b) => Some(b),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-                Err(e) => return Err(DienstFehler::intern(format!("{d}: {e}"))),
+                Err(e) => return Err(DienstFehler::intern(Text::roh(format!("{d}: {e}")))),
             };
             v.push((pfad, inhalt));
         }
@@ -561,15 +574,15 @@ pub(crate) fn festhalten(git: Option<&Git>, dateien: &[String], betreff: &str, t
                 rest.push(f.to_string());
             }
             let zustand = if rest.is_empty() {
-                "nichts geändert – die Dateien sind wieder im vorherigen Zustand".to_string()
+                t!("nichts geändert – die Dateien sind wieder im vorherigen Zustand", "nothing changed – the files are back to how they were")
             } else {
-                format!("Zurücksetzen unvollständig: {}", rest.join("; "))
+                t!("Zurücksetzen unvollständig: {}", "undoing the change was incomplete: {}", rest.join("; "))
             };
-            return Err(DienstFehler::intern(format!("Commit fehlgeschlagen ({zustand}): {e}")));
+            return Err(DienstFehler::intern(t!("Commit fehlgeschlagen ({zustand}): {e}", "commit failed ({zustand}): {e}")));
         }
     };
     let push_fehler = match &commit {
-        Some(_) if g.konfig().auto_push => g.push().err().map(|e| e.to_string()),
+        Some(_) if g.konfig().auto_push => g.push().err().map(|e| e.text()),
         _ => None,
     };
     Ok(Versioniert { commit, push_fehler })
@@ -580,12 +593,12 @@ pub fn git_aktiv(root: &Path) -> bool {
     konfig(root).is_ok_and(|k| k.git.aktiv.unwrap_or_else(|| belegbar_core::git::ist_repo(root)))
 }
 
-fn git_oder_inaktiv(root: &Path) -> Ergebnis<Result<Git, String>> {
+fn git_oder_inaktiv(root: &Path) -> Ergebnis<Result<Git, Text>> {
     let k = konfig(root)?;
     Ok(match Git::oeffnen(root, &k.git)? {
         Some(g) => Ok(g),
-        None if k.git.aktiv == Some(false) => Err("in belegbar.toml abgeschaltet ([git] aktiv = false)".into()),
-        None => Err("das Datenverzeichnis liegt in keinem git-Repository".into()),
+        None if k.git.aktiv == Some(false) => Err(t!("in belegbar.toml abgeschaltet ([git] aktiv = false)", "it is turned off in belegbar.toml ([git] aktiv = false)")),
+        None => Err(t!("das Datenverzeichnis liegt in keinem git-Repository", "the data folder is not in a git repository")),
     })
 }
 
@@ -601,7 +614,7 @@ pub fn git_status(root: &Path) -> Ergebnis<GitStatus> {
 pub fn verlauf(root: &Path, n: usize) -> Ergebnis<Vec<CommitInfo>> {
     match git_oder_inaktiv(root)? {
         Ok(g) => Ok(g.verlauf(n.min(500))?),
-        Err(grund) => Err(DienstFehler::konflikt(format!("git ist nicht aktiv: {grund}"))),
+        Err(grund) => Err(DienstFehler::konflikt(t!("git ist nicht aktiv: {grund}", "git is not active: {grund}"))),
     }
 }
 
@@ -623,7 +636,7 @@ pub struct Pruefung {
 /// Abgleich mit dem Remote (fetch, dann fast-forward, push oder rebase); hat er Commits
 /// übernommen, wird das Journal neu geprüft.
 pub fn sync(root: &Path) -> Ergebnis<SyncAntwort> {
-    let g = git_oder_inaktiv(root)?.map_err(|grund| DienstFehler::konflikt(format!("git ist nicht aktiv: {grund}")))?;
+    let g = git_oder_inaktiv(root)?.map_err(|grund| DienstFehler::konflikt(t!("git ist nicht aktiv: {grund}", "git is not active: {grund}")))?;
     let sync = g.sync()?;
     let pruefung = (sync.geholt > 0).then(|| {
         let s = status(root);

@@ -373,7 +373,7 @@ fn datei_lesen(p: &str) -> Result<belege::Datei, String> {
 
 fn werkzeug_aufrufen(z: &Zustand, name: &str, args: &Value) -> Result<Value, String> {
     let root = &z.root;
-    let dienst = |r: Result<Value, DienstFehler>| r.map_err(|e| e.meldung);
+    let dienst = |r: Result<Value, DienstFehler>| r.map_err(|e| e.meldung.to_string());
     match name {
         "status" => dienst(dienste::status(root).map(|s| ok_ergebnis(&s))),
         "buchungen" => {
@@ -429,7 +429,7 @@ fn werkzeug_aufrufen(z: &Zustand, name: &str, args: &Value) -> Result<Value, Str
             dienst(belege::zuordnen_und_klaeren(root, &datei, &buchung, klaerung.as_ref(), z.commit).map(|r| ok_ergebnis(&r)))
         }
         "buchung_klaeren" => {
-            let a = klaeren::Anfrage::aus_json(args.clone())?;
+            let a = klaeren::Anfrage::aus_json(args.clone()).map_err(|e| e.to_string())?;
             if a.nur_auskunft() {
                 return dienst(klaeren::auskunft(root, &a.buchung, a.beleg.as_deref()).map(|r| ok_ergebnis(&r)));
             }

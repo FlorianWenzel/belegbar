@@ -6,9 +6,11 @@ import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
 import BelegVorschau from './BelegVorschau.vue'
+import BetragHinweis from './BetragHinweis.vue'
 import Geld from './Geld.vue'
 import type { BelegAngaben, BelegImEingang, BuchungOhneBeleg } from '../api'
 import { betragLesen, betragOhneWaehrung, datum, geld } from '../format'
+import { t } from '../sprache/index.ts'
 
 /** One receipt of the inbox: preview, data, suggestions and manual assignment. */
 const props = defineProps<{ beleg: BelegImEingang | null; ohneBeleg: BuchungOhneBeleg[]; laeuft: boolean }>()
@@ -73,33 +75,41 @@ const auswahl = computed(() =>
   <Dialog
     :visible="!!beleg"
     modal
-    :header="beleg?.lieferant || beleg?.original || 'Beleg'"
+    :header="beleg?.lieferant || beleg?.original || t.allgemein.beleg"
     :style="{ width: 'min(64rem, 96vw)' }"
     @update:visible="emit('schliessen')"
   >
     <div v-if="beleg" class="zweiteilig">
       <BelegVorschau v-if="beleg.url" :url="beleg.url" :datei="beleg.datei" />
       <div>
-        <Message v-if="beleg.fehler" severity="error" :closable="false">Begleitdatei nicht lesbar – bitte korrigieren: {{ beleg.fehler }}</Message>
+        <Message v-if="beleg.fehler" severity="error" :closable="false">{{ t.beleg.begleitdatei(beleg.fehler) }}</Message>
         <form class="beleg-formular" @submit.prevent="emit('speichern', angaben, false)">
-          <label>Belegdatum <InputText v-model="form.datum" type="date" /></label>
-          <label>Betrag brutto ({{ form.waehrung || 'EUR' }}) <InputText v-model="form.betrag" inputmode="decimal" :invalid="ungueltig.betrag" /></label>
-          <label class="breit">Lieferant <InputText v-model="form.lieferant" /></label>
-          <label class="breit">Rechnungsnummer <InputText v-model="form.rechnungsnummer" /></label>
-          <label>USt-Satz (%) <InputText v-model="form.ust_satz" inputmode="decimal" :invalid="ungueltig.ust_satz" /></label>
-          <label>USt-Betrag <InputText v-model="form.ust_betrag" inputmode="decimal" :invalid="ungueltig.ust_betrag" /></label>
-          <label class="breit">Notiz <InputText v-model="form.notiz" /></label>
+          <label>{{ t.beleg.datum }} <InputText v-model="form.datum" type="date" /></label>
+          <label>
+            {{ t.beleg.brutto(form.waehrung || 'EUR') }}
+            <InputText v-model="form.betrag" inputmode="decimal" :invalid="ungueltig.betrag" />
+            <BetragHinweis :eingabe="form.betrag" :waehrung="form.waehrung || 'EUR'" />
+          </label>
+          <label class="breit">{{ t.beleg.lieferant }} <InputText v-model="form.lieferant" /></label>
+          <label class="breit">{{ t.beleg.rechnungsnummer }} <InputText v-model="form.rechnungsnummer" /></label>
+          <label>{{ t.beleg.ustSatz }} <InputText v-model="form.ust_satz" inputmode="decimal" :invalid="ungueltig.ust_satz" /></label>
+          <label>
+            {{ t.beleg.ustBetrag }}
+            <InputText v-model="form.ust_betrag" inputmode="decimal" :invalid="ungueltig.ust_betrag" />
+            <BetragHinweis :eingabe="form.ust_betrag" :waehrung="form.waehrung || 'EUR'" />
+          </label>
+          <label class="breit">{{ t.beleg.notiz }} <InputText v-model="form.notiz" /></label>
           <div class="breit knoepfe">
-            <Button type="submit" label="Speichern" icon="pi pi-save" size="small" :disabled="!geaendert || fehlerhaft || !!beleg.fehler" :loading="laeuft" />
-            <Button type="button" label="Ignorieren" icon="pi pi-eye-slash" size="small" severity="secondary" text :disabled="laeuft || fehlerhaft || !!beleg.fehler" @click="emit('speichern', angaben, true)" />
-            <Button type="button" label="Privat bezahlt" icon="pi pi-wallet" size="small" severity="secondary" text :disabled="laeuft || geaendert || !!beleg.fehler" @click="emit('auslage')" />
+            <Button type="submit" :label="t.allgemein.speichern" icon="pi pi-save" size="small" :disabled="!geaendert || fehlerhaft || !!beleg.fehler" :loading="laeuft" />
+            <Button type="button" :label="t.beleg.ignorieren" icon="pi pi-eye-slash" size="small" severity="secondary" text :disabled="laeuft || fehlerhaft || !!beleg.fehler" @click="emit('speichern', angaben, true)" />
+            <Button type="button" :label="t.beleg.privatBezahlt" icon="pi pi-wallet" size="small" severity="secondary" text :disabled="laeuft || geaendert || !!beleg.fehler" @click="emit('auslage')" />
           </div>
         </form>
 
-        <h3>Vorschläge</h3>
-        <p v-if="geaendert" class="leise klein">Erst speichern, dann werden die Vorschläge neu berechnet.</p>
+        <h3>{{ t.beleg.vorschlaege }}</h3>
+        <p v-if="geaendert" class="leise klein">{{ t.beleg.erstSpeichern }}</p>
         <p v-else-if="!beleg.vorschlaege.length" class="leise klein">
-          {{ beleg.betrag ? 'Keine Buchung mit diesem Betrag im Zeitfenster.' : 'Für Vorschläge bitte den Betrag eintragen.' }}
+          {{ beleg.betrag ? t.beleg.keineBuchung : t.beleg.betragEintragen }}
         </p>
         <ul v-else class="liste">
           <li v-for="v in beleg.vorschlaege" :key="v.buchung" class="vorschlag">
@@ -107,14 +117,14 @@ const auswahl = computed(() =>
               <div><strong>{{ v.payee }}</strong> <span class="leise">{{ datum(v.datum) }}</span> <Geld :wert="v.betrag" /></div>
               <div class="leise klein">{{ v.gruende.join(' · ') }}</div>
             </div>
-            <Button label="Zuordnen" size="small" outlined :disabled="laeuft" @click="emit('zuordnen', v.buchung)" />
+            <Button :label="t.allgemein.zuordnen" size="small" outlined :disabled="laeuft" @click="emit('zuordnen', v.buchung)" />
           </li>
         </ul>
 
-        <h3>Andere Buchung wählen</h3>
+        <h3>{{ t.beleg.andere }}</h3>
         <div class="knoepfe">
-          <Select v-model="gewaehlt" :options="auswahl" option-label="label" option-value="wert" filter placeholder="Buchung ohne Beleg" style="flex: 1; min-width: 0" />
-          <Button label="Zuordnen" size="small" outlined :disabled="!gewaehlt || laeuft || geaendert" @click="emit('zuordnen', gewaehlt!)" />
+          <Select v-model="gewaehlt" :options="auswahl" option-label="label" option-value="wert" filter :placeholder="t.beleg.buchungOhneBeleg" style="flex: 1; min-width: 0" />
+          <Button :label="t.allgemein.zuordnen" size="small" outlined :disabled="!gewaehlt || laeuft || geaendert" @click="emit('zuordnen', gewaehlt!)" />
         </div>
       </div>
     </div>

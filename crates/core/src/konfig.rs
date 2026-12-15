@@ -3,6 +3,8 @@
 //! Das Datenverzeichnis enthält `main.beancount`, die Journale, die Belege und optional
 //! `belegbar.toml` mit Firmendaten, Kontenzuordnung und Buchungsregeln.
 
+use crate::sprache::Text;
+use crate::t;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -94,11 +96,11 @@ fn datum_lesen<'de, D: serde::Deserializer<'de>>(d: D) -> Result<chrono::NaiveDa
         toml::Value::String(s) => s,
         toml::Value::Datetime(dt) => match (dt.date, dt.time) {
             (Some(datum), None) => datum.to_string(),
-            _ => return Err(D::Error::custom("nur ein Datum ohne Uhrzeit erwartet (JJJJ-MM-TT)")),
+            _ => return Err(D::Error::custom(t!("nur ein Datum ohne Uhrzeit erwartet (JJJJ-MM-TT)", "expected only a date without a time (YYYY-MM-DD)"))),
         },
-        v => return Err(D::Error::custom(format!("Datum erwartet (JJJJ-MM-TT), nicht {}", v.type_str()))),
+        v => return Err(D::Error::custom(t!("Datum erwartet (JJJJ-MM-TT), nicht {}", "expected a date (YYYY-MM-DD), not {}", v.type_str()))),
     };
-    chrono::NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d").map_err(|_| D::Error::custom(format!("ungültiges Datum: {text}")))
+    chrono::NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d").map_err(|_| D::Error::custom(t!("ungültiges Datum: {text}", "invalid date: {text}")))
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -167,22 +169,30 @@ impl Konten {
     /// Steuerkonto zum Aufteilen eines Bruttobetrags auf `konto`: Umsatzsteuer bei Erlöskonten
     /// (`Income:…`), Vorsteuer bei Aufwand und Anschaffungen (`Expenses:…`, `Assets:…`). Das Konto
     /// entscheidet, nicht die Richtung – so wird auch eine Erstattung richtig korrigiert.
-    pub fn steuerkonto(&self, konto: &str, satz: u32) -> Result<&str, String> {
+    pub fn steuerkonto(&self, konto: &str, satz: u32) -> Result<&str, Text> {
         let erloes = konto.starts_with("Income:");
         if !erloes && !konto.starts_with("Expenses:") && !konto.starts_with("Assets:") {
-            return Err(format!("{konto}: auf diesem Konto fällt keine Umsatzsteuer an – bitte „keine\" wählen"));
+            return Err(t!(
+                "{konto}: auf diesem Konto fällt keine Umsatzsteuer an – bitte „keine\" wählen",
+                "{konto}: there is no VAT on this account – please choose “none”"
+            ));
         }
         let (konto, rolle) = match (erloes, satz) {
             (true, 19) => (Some(&self.ust_19), "ust_19"),
             (true, 7) => (self.ust_7.as_ref(), "ust_7"),
             (false, 19) => (Some(&self.vorsteuer_19), "vorsteuer_19"),
             (false, 7) => (self.vorsteuer_7.as_ref(), "vorsteuer_7"),
-            _ => return Err(format!("Steuersatz {satz} % – möglich sind 19, 7 oder keine")),
+            _ => return Err(t!("Steuersatz {satz} % – möglich sind 19, 7 oder keine", "VAT rate {satz}% – only 19, 7 or none are possible")),
         };
-        let art = if erloes { "Umsatzsteuer" } else { "Vorsteuer" };
+        let art = if erloes { t!("Umsatzsteuer", "VAT") } else { t!("Vorsteuer", "input VAT (Vorsteuer)") };
         konto
             .map(String::as_str)
-            .ok_or_else(|| format!("für {satz} % {art} fehlt das Konto `{rolle}` in belegbar.toml ([konten])"))
+            .ok_or_else(|| {
+                t!(
+                    "für {satz} % {art} fehlt das Konto `{rolle}` in belegbar.toml ([konten])",
+                    "{satz}% {art} needs the account `{rolle}` in belegbar.toml ([konten])"
+                )
+            })
     }
 }
 
@@ -261,7 +271,7 @@ pub struct RegelDef {
 impl Konfig {
     /// Liest `belegbar.toml` im Datenverzeichnis. Fehlt die Datei, gelten Standardwerte
     /// (Firmenname = Name des Verzeichnisses, keine Regeln).
-    pub fn laden(daten: &Path) -> Result<Konfig, String> {
+    pub fn laden(daten: &Path) -> Result<Konfig, Text> {
         let mut k = Konfig::laden_ohne_lokal(daten)?;
         if let Some(l) = crate::git::GitLokal::laden(daten)? {
             k.git.lokal_anwenden(&l);
@@ -271,10 +281,10 @@ impl Konfig {
 
     /// Nur `belegbar.toml`, ohne die lokalen Einstellungen der Arbeitskopie
     /// (`<git-dir>/belegbar-lokal.toml`).
-    pub fn laden_ohne_lokal(daten: &Path) -> Result<Konfig, String> {
+    pub fn laden_ohne_lokal(daten: &Path) -> Result<Konfig, Text> {
         let pfad = daten.join(DATEINAME);
         match std::fs::read_to_string(&pfad) {
-            Ok(text) => Konfig::aus_text(&text).map_err(|e| format!("{}: {e}", pfad.display())),
+            Ok(text) => Konfig::aus_text(&text).map_err(|e| Text::beide(|| format!("{}: {e}", pfad.display()))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let name = daten
                     .canonicalize()
@@ -283,24 +293,28 @@ impl Konfig {
                     .unwrap_or_default();
                 Ok(Konfig { firma: Firma { name, finanzamt: standard_finanzamt(), ..Firma::default() }, ..Konfig::default() })
             }
-            Err(e) => Err(format!("{}: {e}", pfad.display())),
+            Err(e) => Err(Text::roh(format!("{}: {e}", pfad.display()))),
         }
     }
 
-    pub fn aus_text(text: &str) -> Result<Konfig, String> {
-        let k: Konfig = toml::from_str(text).map_err(|e| e.to_string())?;
+    pub fn aus_text(text: &str) -> Result<Konfig, Text> {
+        let k: Konfig = Text::toml_lesen(text)?;
         for (i, r) in k.regeln.iter().enumerate() {
             if let Some(v) = r.vorsteuer
                 && v != 19
             {
-                return Err(format!("Regel {}: vorsteuer = {v} – unterstützt wird nur 19", r.bezeichnung(i)));
+                return Err(t!("Regel {}: vorsteuer = {v} – unterstützt wird nur 19", "rule {}: vorsteuer = {v} – only 19 is supported", r.bezeichnung(i)));
             }
             match r.ust_satz {
                 Some(_) if r.vorsteuer.is_some() => {
-                    return Err(format!("Regel {}: entweder `vorsteuer` oder `ust_satz`, nicht beides", r.bezeichnung(i)));
+                    return Err(t!(
+                        "Regel {}: entweder `vorsteuer` oder `ust_satz`, nicht beides",
+                        "rule {}: use either `vorsteuer` or `ust_satz`, not both",
+                        r.bezeichnung(i)
+                    ));
                 }
                 Some(v) if v != 19 && v != 7 => {
-                    return Err(format!("Regel {}: ust_satz = {v} – möglich sind 19 und 7", r.bezeichnung(i)));
+                    return Err(t!("Regel {}: ust_satz = {v} – möglich sind 19 und 7", "rule {}: ust_satz = {v} – only 19 and 7 are possible", r.bezeichnung(i)));
                 }
                 _ => {}
             }
@@ -311,10 +325,10 @@ impl Konfig {
 
 impl RegelDef {
     /// Name der Regel oder „#<n>" (1-basiert) für Fehlermeldungen.
-    pub fn bezeichnung(&self, index: usize) -> String {
+    pub fn bezeichnung(&self, index: usize) -> Text {
         match &self.name {
-            Some(n) => format!("„{n}\""),
-            None => format!("#{}", index + 1),
+            Some(n) => t!("„{n}\"", "“{n}”"),
+            None => Text::roh(format!("#{}", index + 1)),
         }
     }
 }
@@ -329,12 +343,12 @@ pub enum Herkunft {
 
 /// Bestimmt das Datenverzeichnis: `explizit` (`--daten`), sonst `$BELEGBAR_DATEN`, sonst
 /// das erste Verzeichnis ab `start` aufwärts mit `belegbar.toml`, ersatzweise mit `main.beancount`.
-pub fn daten_finden(explizit: Option<&Path>, umgebung: Option<&str>, start: &Path) -> Result<(PathBuf, Herkunft), String> {
+pub fn daten_finden(explizit: Option<&Path>, umgebung: Option<&str>, start: &Path) -> Result<(PathBuf, Herkunft), Text> {
     let pruefen = |p: PathBuf, h: Herkunft| {
         if p.join(HAUPTDATEI).is_file() {
             Ok((p, h))
         } else {
-            Err(format!("{}: kein {HAUPTDATEI} gefunden", p.display()))
+            Err(t!("{}: kein {HAUPTDATEI} gefunden", "{}: no {HAUPTDATEI} found", p.display()))
         }
     };
     if let Some(p) = explizit {
@@ -348,9 +362,10 @@ pub fn daten_finden(explizit: Option<&Path>, umgebung: Option<&str>, start: &Pat
             return pruefen(d.to_path_buf(), Herkunft::Suche);
         }
     }
-    Err(format!(
+    Err(t!(
         "kein Datenverzeichnis gefunden – `--daten <verzeichnis>` angeben, {UMGEBUNG} setzen oder in einem \
-         Verzeichnis mit {DATEINAME} bzw. {HAUPTDATEI} ausführen"
+         Verzeichnis mit {DATEINAME} bzw. {HAUPTDATEI} ausführen",
+        "no data folder found – use `--daten <folder>`, set {UMGEBUNG}, or run this in a folder with {DATEINAME} or {HAUPTDATEI}"
     ))
 }
 

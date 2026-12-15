@@ -27,6 +27,8 @@ mod lg2;
 pub use lg2::zeitlimits_setzen;
 pub mod ssh;
 
+use crate::sprache::{Text, anzahl};
+use crate::t;
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -144,24 +146,24 @@ struct LokalDatei {
 impl GitLokal {
     /// Liest `<git-dir>/belegbar-lokal.toml` des Repositories, in dem `daten` liegt.
     /// `Ok(None)`: kein Repository oder keine Datei.
-    pub fn laden(daten: &Path) -> Result<Option<GitLokal>, String> {
+    pub fn laden(daten: &Path) -> Result<Option<GitLokal>, Text> {
         let Some(pfad) = git_verzeichnis(daten).map(|g| g.join(LOKAL_DATEI)) else {
             return Ok(None);
         };
         match std::fs::read_to_string(&pfad) {
-            Ok(t) => toml::from_str::<LokalDatei>(&t).map(|d| Some(d.git)).map_err(|e| format!("{}: {e}", pfad.display())),
+            Ok(t) => Text::toml_lesen::<LokalDatei>(&t).map(|d| Some(d.git)).map_err(|e| Text::beide(|| format!("{}: {e}", pfad.display()))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(format!("{}: {e}", pfad.display())),
+            Err(e) => Err(Text::roh(format!("{}: {e}", pfad.display()))),
         }
     }
 
     /// Schreibt die Datei ins git-Verzeichnis des Repositories von `daten`.
-    pub fn speichern(&self, daten: &Path) -> Result<(), String> {
-        let g = git_verzeichnis(daten).ok_or_else(|| format!("{} ist kein git-Repository", daten.display()))?;
-        let text = toml::to_string(&LokalDatei { git: self.clone() }).map_err(|e| e.to_string())?;
+    pub fn speichern(&self, daten: &Path) -> Result<(), Text> {
+        let g = git_verzeichnis(daten).ok_or_else(|| t!("{} ist kein git-Repository", "{} is not a git repository", daten.display()))?;
+        let text = toml::to_string(&LokalDatei { git: self.clone() }).map_err(Text::roh)?;
         let kopf = "# Lokale Belegbar-Einstellungen dieser Arbeitskopie (nicht versioniert).\n\
                     # Überschreiben [git] aus belegbar.toml.\n\n";
-        std::fs::write(g.join(LOKAL_DATEI), format!("{kopf}{text}")).map_err(|e| e.to_string())
+        std::fs::write(g.join(LOKAL_DATEI), format!("{kopf}{text}")).map_err(Text::roh)
     }
 }
 
@@ -237,7 +239,7 @@ pub enum GitFehler {
     /// Remote existiert nicht
     KeinRemote(String),
     /// git-Befehl fehlgeschlagen
-    Befehl { befehl: String, meldung: String },
+    Befehl { befehl: String, meldung: Text },
 }
 
 impl GitFehler {
@@ -249,48 +251,62 @@ impl GitFehler {
         )
     }
 
-    pub(crate) fn befehl(befehl: impl Into<String>, meldung: impl fmt::Display) -> GitFehler {
-        GitFehler::Befehl { befehl: befehl.into(), meldung: meldung.to_string() }
+    pub(crate) fn befehl(befehl: impl Into<String>, meldung: Text) -> GitFehler {
+        GitFehler::Befehl { befehl: befehl.into(), meldung }
+    }
+
+    pub fn text(&self) -> Text {
+        match self {
+            GitFehler::NichtInstalliert(p) => t!(
+                "git nicht gefunden ({p}) – bitte git installieren, `[git] backend = \"libgit2\"` setzen oder mit \
+                 `[git] aktiv = false` in belegbar.toml abschalten",
+                "git was not found ({p}) – please install git, set `[git] backend = \"libgit2\"`, or turn git off with \
+                 `[git] aktiv = false` in belegbar.toml"
+            ),
+            GitFehler::KeinRepo(p) => t!(
+                "{} ist kein git-Repository – `git init` ausführen oder `[git] aktiv = false` setzen",
+                "{} is not a git repository – run `git init` or set `[git] aktiv = false`",
+                p.display()
+            ),
+            GitFehler::FalscherBranch { aktuell, erwartet } => {
+                let ist = match aktuell {
+                    Some(a) => t!("Branch „{a}\"", "branch “{a}”"),
+                    None => t!("kein Branch (detached HEAD)", "no branch (detached HEAD)"),
+                };
+                t!(
+                    "ausgecheckt ist {ist}, laut belegbar.toml soll auf Branch „{erwartet}\" gearbeitet werden",
+                    "{ist} is checked out, but belegbar.toml says to work on branch “{erwartet}”"
+                )
+            }
+            GitFehler::KeinBranch => t!(
+                "kein Branch ausgecheckt (detached HEAD) – Belegbar schreibt und synchronisiert nur auf einem Branch; \
+                 erst `git switch <branch>` ausführen",
+                "no branch is checked out (detached HEAD) – Belegbar only writes and syncs on a branch; \
+                 run `git switch <branch>` first"
+            ),
+            GitFehler::Unsauber(d) => t!(
+                "nicht committete Änderungen an {} – Belegbar überschreibt keine manuellen Änderungen; erst committen oder verwerfen",
+                "uncommitted changes in {} – Belegbar doesn’t overwrite manual changes; commit or discard them first",
+                d.join(", ")
+            ),
+            GitFehler::Konflikt(d) => t!(
+                "Konflikt beim Rebase in {} – Rebase abgebrochen, lokal ist alles wie vorher. Bitte von Hand zusammenführen \
+                 (z. B. `git pull --rebase`)",
+                "conflict while rebasing in {} – the rebase was cancelled and your local files are as before. Please merge by hand \
+                 (e.g. `git pull --rebase`)",
+                d.join(", ")
+            ),
+            GitFehler::KeinRemote(r) => {
+                t!("git-Remote „{r}\" ist nicht eingerichtet (`git remote add {r} <url>`)", "the git remote “{r}” is not set up (`git remote add {r} <url>`)")
+            }
+            GitFehler::Befehl { befehl, meldung } => t!("`{befehl}` fehlgeschlagen: {meldung}", "`{befehl}` failed: {meldung}"),
+        }
     }
 }
 
 impl fmt::Display for GitFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            GitFehler::NichtInstalliert(p) => write!(
-                f,
-                "git nicht gefunden ({p}) – bitte git installieren, `[git] backend = \"libgit2\"` setzen oder mit \
-                 `[git] aktiv = false` in belegbar.toml abschalten"
-            ),
-            GitFehler::KeinRepo(p) => write!(
-                f,
-                "{} ist kein git-Repository – `git init` ausführen oder `[git] aktiv = false` setzen",
-                p.display()
-            ),
-            GitFehler::FalscherBranch { aktuell, erwartet } => write!(
-                f,
-                "ausgecheckt ist {}, laut belegbar.toml soll auf Branch „{erwartet}\" gearbeitet werden",
-                aktuell.as_deref().map(|a| format!("Branch „{a}\"")).unwrap_or_else(|| "kein Branch (detached HEAD)".into())
-            ),
-            GitFehler::KeinBranch => write!(
-                f,
-                "kein Branch ausgecheckt (detached HEAD) – Belegbar schreibt und synchronisiert nur auf einem Branch; \
-                 erst `git switch <branch>` ausführen"
-            ),
-            GitFehler::Unsauber(d) => write!(
-                f,
-                "nicht committete Änderungen an {} – Belegbar überschreibt keine manuellen Änderungen; erst committen oder verwerfen",
-                d.join(", ")
-            ),
-            GitFehler::Konflikt(d) => write!(
-                f,
-                "Konflikt beim Rebase in {} – Rebase abgebrochen, lokal ist alles wie vorher. Bitte von Hand zusammenführen \
-                 (z. B. `git pull --rebase`)",
-                d.join(", ")
-            ),
-            GitFehler::KeinRemote(r) => write!(f, "git-Remote „{r}\" ist nicht eingerichtet (`git remote add {r} <url>`)"),
-            GitFehler::Befehl { befehl, meldung } => write!(f, "`{befehl}` fehlgeschlagen: {meldung}"),
-        }
+        self.text().fmt(f)
     }
 }
 
@@ -342,7 +358,7 @@ pub struct GitStatus {
     pub aktiv: bool,
     /// Grund, warum git nicht aktiv ist
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub grund: Option<String>,
+    pub grund: Option<Text>,
     /// Umsetzung (`cli` oder `libgit2`)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backend: Option<Backend>,
@@ -371,14 +387,14 @@ pub struct GitStatus {
     pub auto_push: Option<bool>,
     /// Warnung zum Zustand, z. B. detached HEAD oder falscher Branch (Belegbar verweigert dann Schreiben)
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub warnung: Option<String>,
+    pub warnung: Option<Text>,
 }
 
 impl GitStatus {
-    pub fn inaktiv(grund: impl Into<String>) -> Self {
+    pub fn inaktiv(grund: Text) -> Self {
         GitStatus {
             aktiv: false,
-            grund: Some(grund.into()),
+            grund: Some(grund),
             backend: None,
             branch: None,
             remote: None,
@@ -416,8 +432,8 @@ pub struct SyncErgebnis {
     pub geholt: u32,
     /// zum Remote geschobene Commits
     pub gepusht: u32,
-    /// Zusammenfassung auf Deutsch
-    pub meldung: String,
+    /// Zusammenfassung
+    pub meldung: Text,
 }
 
 // ---------------------------------------------------------------- Hilfen
@@ -514,7 +530,7 @@ pub fn klonen(url: &str, ziel: &Path, k: &GitKonfig) -> GitErgebnis<()> {
         #[cfg(feature = "libgit2")]
         Backend::Libgit2 => lg2::klonen(url, ziel, k),
         #[cfg(not(feature = "libgit2"))]
-        Backend::Libgit2 => Err(GitFehler::befehl("git clone", "ohne libgit2 gebaut")),
+        Backend::Libgit2 => Err(GitFehler::befehl("git clone", t!("ohne libgit2 gebaut", "built without libgit2"))),
     }
 }
 
@@ -544,7 +560,7 @@ impl Git {
             #[cfg(feature = "libgit2")]
             Backend::Libgit2 => Box::new(lg2::Lg2Git::oeffnen(daten, k)?),
             #[cfg(not(feature = "libgit2"))]
-            Backend::Libgit2 => return Err(GitFehler::befehl("git", "Belegbar wurde ohne libgit2 gebaut")),
+            Backend::Libgit2 => return Err(GitFehler::befehl("git", t!("Belegbar wurde ohne libgit2 gebaut", "Belegbar was built without libgit2"))),
         };
         Ok(Some(Git { verzeichnis: daten.to_path_buf(), konfig: k.clone(), u }))
     }
@@ -652,7 +668,7 @@ impl Git {
             geaendert: Some(self.u.geaenderte(&[], true)?),
             letzter_commit: self.verlauf(1)?.into_iter().next(),
             auto_push: Some(self.konfig.auto_push),
-            warnung: self.arbeits_branch().err().map(|e| format!("{e} – Belegbar verweigert Schreibvorgänge und sync")),
+            warnung: self.arbeits_branch().err().map(|e| t!("{e} – Belegbar verweigert Schreibvorgänge und sync", "{e} – Belegbar refuses to write or sync")),
         })
     }
 
@@ -675,7 +691,7 @@ impl Git {
         }
         self.u.fetch(&remote)?;
         let upstream = format!("refs/remotes/{remote}/{branch}");
-        let ergebnis = |aktion, geholt, gepusht, meldung: String| SyncErgebnis {
+        let ergebnis = |aktion, geholt, gepusht, meldung: Text| SyncErgebnis {
             aktion,
             branch: branch.clone(),
             remote: remote.clone(),
@@ -684,31 +700,46 @@ impl Git {
             meldung,
         };
 
+        let commits = |n: u32| anzahl(n, "commit", "commits");
+        let geholt_text = |n: u32| {
+            Text::neu(
+                || format!("{n} Commit(s) von {remote}/{branch} übernommen."),
+                || format!("Got {} from {remote}/{branch}.", commits(n)),
+            )
+        };
+
         if !self.u.hat_commits()? {
             // frisch geklontes oder angelegtes Repository ohne Commits
             if !self.u.ref_vorhanden(&upstream)? {
-                return Ok(ergebnis(SyncAktion::Aktuell, 0, 0, "Noch keine Commits – nichts zu tun.".into()));
+                return Ok(ergebnis(SyncAktion::Aktuell, 0, 0, t!("Noch keine Commits – nichts zu tun.", "No commits yet – nothing to do.")));
             }
             self.u.vorspulen(&upstream)?;
             let n = self.u.anzahl_commits()?;
-            return Ok(ergebnis(SyncAktion::Vorgespult, n, 0, format!("{n} Commit(s) von {remote}/{branch} übernommen.")));
+            return Ok(ergebnis(SyncAktion::Vorgespult, n, 0, geholt_text(n)));
         }
         let Some((ahead, behind)) = self.u.abstand(&upstream)? else {
             // Branch gibt es auf dem Remote noch nicht
             let n = self.u.anzahl_commits()?;
             self.push()?;
-            return Ok(ergebnis(SyncAktion::Gepusht, 0, n, format!("Branch {branch} neu auf {remote} angelegt ({n} Commits).")));
+            return Ok(ergebnis(SyncAktion::Gepusht, 0, n, Text::neu(
+                || format!("Branch {branch} neu auf {remote} angelegt ({n} Commits)."),
+                || format!("Created branch {branch} on {remote} ({}).", commits(n)),
+            )));
         };
 
         match (ahead, behind) {
-            (0, 0) => Ok(ergebnis(SyncAktion::Aktuell, 0, 0, format!("Bereits aktuell mit {remote}/{branch}."))),
+            (0, 0) => Ok(ergebnis(SyncAktion::Aktuell, 0, 0, t!("Bereits aktuell mit {remote}/{branch}.", "Already up to date with {remote}/{branch}."))),
             (0, b) => {
                 self.u.vorspulen(&upstream)?;
-                Ok(ergebnis(SyncAktion::Vorgespult, b, 0, format!("{b} Commit(s) von {remote}/{branch} übernommen.")))
+                Ok(ergebnis(SyncAktion::Vorgespult, b, 0, geholt_text(b)))
             }
             (a, 0) => {
                 self.push()?;
-                Ok(ergebnis(SyncAktion::Gepusht, 0, a, format!("{a} Commit(s) nach {remote}/{branch} gepusht.")))
+                let meldung = Text::neu(
+                    || format!("{a} Commit(s) nach {remote}/{branch} gepusht."),
+                    || format!("Pushed {} to {remote}/{branch}.", commits(a)),
+                );
+                Ok(ergebnis(SyncAktion::Gepusht, 0, a, meldung))
             }
             (a, b) => {
                 // Rebase braucht eine saubere Arbeitskopie (nicht verfolgte Dateien stören nicht)
@@ -722,7 +753,10 @@ impl Git {
                     SyncAktion::Rebase,
                     b,
                     a,
-                    format!("{b} Commit(s) von {remote}/{branch} übernommen, {a} lokale Commit(s) darauf neu angewandt und gepusht."),
+                    Text::neu(
+                        || format!("{b} Commit(s) von {remote}/{branch} übernommen, {a} lokale Commit(s) darauf neu angewandt und gepusht."),
+                        || format!("Got {} from {remote}/{branch}, then put {} on top and pushed.", commits(b), anzahl(a, "local commit", "local commits")),
+                    ),
                 ))
             }
         }

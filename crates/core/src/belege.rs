@@ -31,7 +31,8 @@
 //! den Beleg direkt als Metadatum `beleg_datei`.
 
 use crate::model::*;
-use crate::{Konfig, Ledger, konto_passt};
+use crate::sprache::{Eur, Text};
+use crate::{Konfig, Ledger, konto_passt, t};
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -138,15 +139,15 @@ mod betrag_opt {
             toml::Value::String(s) => Decimal::from_str(s.trim().replace(',', ".").as_str()).map(Some).map_err(D::Error::custom),
             toml::Value::Integer(i) => Ok(Some(Decimal::from(i))),
             toml::Value::Float(f) => Decimal::try_from(f).map(Some).map_err(D::Error::custom),
-            v => Err(D::Error::custom(format!("Betrag erwartet, nicht {}", v.type_str()))),
+            v => Err(D::Error::custom(crate::t!("Betrag erwartet, nicht {}", "expected an amount, not {}", v.type_str()))),
         }
     }
 }
 
 impl Begleit {
-    pub fn lesen(pfad: &Path) -> Result<Begleit, String> {
-        let text = std::fs::read_to_string(pfad).map_err(|e| format!("{}: {e}", pfad.display()))?;
-        toml::from_str(&text).map_err(|e| format!("{}: {e}", pfad.display()))
+    pub fn lesen(pfad: &Path) -> Result<Begleit, Text> {
+        let text = std::fs::read_to_string(pfad).map_err(|e| Text::roh(format!("{}: {e}", pfad.display())))?;
+        Text::toml_lesen(&text).map_err(|e| Text::beide(|| format!("{}: {e}", pfad.display())))
     }
 
     pub fn als_text(&self) -> String {
@@ -169,7 +170,7 @@ pub struct Beleg {
     pub daten: Begleit,
     /// Begleitdatei vorhanden, aber nicht lesbar (wird dann nie überschrieben)
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub fehler: Option<String>,
+    pub fehler: Option<Text>,
 }
 
 /// Begleitdatei zu einer Belegdatei: gleiche Stelle, Endung `.toml`.
@@ -442,7 +443,7 @@ pub struct Vorschlag {
     /// noch ungeklärt (siehe [`crate::klaerung`]): beim Zuordnen gleich fragen, wofür es war
     pub ungeklaert: bool,
     pub punkte: u32,
-    pub gruende: Vec<String>,
+    pub gruende: Vec<Text>,
 }
 
 /// Name zum Vergleichen: klein, ohne Rechtsform und Satzzeichen, in Wörter zerlegt.
@@ -494,7 +495,7 @@ pub fn vorschlaege(beleg: &Begleit, l: &Ledger, k: &Konfig, verknuepft: &BTreeMa
                 return None;
             }
             let mut punkte = 50.0;
-            let mut gruende = vec![format!("Betrag {} € stimmt", crate::geld_text(betrag.abs()).replace('.', ","))];
+            let mut gruende = vec![t!("Betrag {} stimmt", "same amount ({})", Eur(betrag.abs()))];
             if let Some(d) = beleg.datum {
                 let diff = (b.datum - d).num_days();
                 if diff < -vorher || diff > nachher {
@@ -503,23 +504,25 @@ pub fn vorschlaege(beleg: &Begleit, l: &Ledger, k: &Konfig, verknuepft: &BTreeMa
                 let fenster = if diff < 0 { vorher.max(1) } else { nachher.max(1) } as f64;
                 punkte += 25.0 * (1.0 - diff.abs() as f64 / (fenster + 1.0));
                 gruende.push(match diff {
-                    0 => "gleiches Datum".to_string(),
-                    d if d > 0 => format!("gebucht {d} Tag(e) nach dem Belegdatum"),
-                    d => format!("gebucht {} Tag(e) vor dem Belegdatum", -d),
+                    0 => t!("gleiches Datum", "same date"),
+                    1 => t!("gebucht 1 Tag(e) nach dem Belegdatum", "paid 1 day after the receipt date"),
+                    -1 => t!("gebucht 1 Tag(e) vor dem Belegdatum", "paid 1 day before the receipt date"),
+                    d if d > 0 => t!("gebucht {d} Tag(e) nach dem Belegdatum", "paid {d} days after the receipt date"),
+                    d => t!("gebucht {} Tag(e) vor dem Belegdatum", "paid {} days before the receipt date", -d),
                 });
             }
             if let Some(lf) = beleg.lieferant.as_deref().filter(|s| !s.trim().is_empty()) {
                 let a = aehnlichkeit(lf, b);
                 if a > 0.0 {
                     punkte += 15.0 * a;
-                    gruende.push(format!("Lieferant „{lf}\" passt zu „{}\"", b.payee));
+                    gruende.push(t!("Lieferant „{lf}\" passt zu „{}\"", "supplier “{lf}” matches “{}”", b.payee));
                 }
             }
             if let Some(nr) = beleg.rechnungsnummer.as_deref().map(str::trim).filter(|s| s.len() >= 3) {
                 let nr_l = nr.to_lowercase();
                 if b.meta.values().chain([&b.text]).any(|t| t.to_lowercase().contains(&nr_l)) {
                     punkte += 10.0;
-                    gruende.push(format!("Rechnungsnummer {nr} im Buchungstext"));
+                    gruende.push(t!("Rechnungsnummer {nr} im Buchungstext", "invoice number {nr} is in the description"));
                 }
             }
             Some(Vorschlag {

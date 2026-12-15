@@ -11,7 +11,8 @@ import Geld from '../components/Geld.vue'
 import Fehlermeldung from '../components/Fehlermeldung.vue'
 import { api, fehlerText, istOffline, type KontoSaldo, type Salden, type UStVA } from '../api'
 import { gitStore, statusStore, statusLaden } from '../store'
-import { aktuellesJahr, aktuellesQuartal, datum, num } from '../format'
+import { aktuellesJahr, aktuellesQuartal, datum, num, quartalText } from '../format'
+import { t } from '../sprache/index.ts'
 
 const jahr = aktuellesJahr()
 const quartal = aktuellesQuartal()
@@ -84,50 +85,47 @@ const kennzahlen = computed(() => {
 const status = computed(() => statusStore.status)
 /** next deadlines, soonest first */
 const fristen = computed(() => (status.value?.fristen ?? []).slice(0, 5))
-function inTagen(tage: number): string {
-  if (tage < 0) return tage === -1 ? 'seit gestern überfällig' : `seit ${-tage} Tagen überfällig`
-  return tage === 0 ? 'heute' : tage === 1 ? 'morgen' : `in ${tage} Tagen`
-}
+
 </script>
 
 <template>
   <header class="seitenkopf">
     <div>
-      <h1>Übersicht</h1>
-      <p><template v-if="firmenname">{{ firmenname }} · </template>Geschäftsjahr {{ jahr }}</p>
+      <h1>{{ t.nav.uebersicht }}</h1>
+      <p><template v-if="firmenname">{{ firmenname }} · </template>{{ t.uebersicht.geschaeftsjahr(jahr) }}</p>
     </div>
     <div class="werkzeuge">
-      <Button icon="pi pi-refresh" label="Aktualisieren" severity="secondary" text :loading="laedt" @click="laden" />
+      <Button icon="pi pi-refresh" :label="t.uebersicht.aktualisieren" severity="secondary" text :loading="laedt" @click="laden" />
     </div>
   </header>
 
   <Fehlermeldung v-if="fehler" :text="fehler" :offline="offline" @retry="laden" />
 
   <!-- Key figures -->
-  <section class="kennzahlen" aria-label="Kennzahlen">
+  <section class="kennzahlen" :aria-label="t.uebersicht.kennzahlen">
     <div class="panel kennzahl">
-      <span class="label">Bankguthaben</span>
+      <span class="label">{{ t.uebersicht.bankguthaben }}</span>
       <Skeleton v-if="!kennzahlen" height="2rem" width="8rem" />
       <span v-else class="wert"><Geld :wert="kennzahlen.bank" /></span>
       <span v-if="kennzahlen" class="hinweis">{{ kennzahlen.bankName }}</span>
     </div>
     <div class="panel kennzahl">
-      <span class="label">USt-Forderung</span>
+      <span class="label">{{ t.uebersicht.ustForderung }}</span>
       <Skeleton v-if="!kennzahlen" height="2rem" width="8rem" />
       <span v-else class="wert"><Geld :wert="kennzahlen.ust" /></span>
-      <span class="hinweis">Erstattungsanspruch + Vorsteuer 19 %</span>
+      <span class="hinweis">{{ t.uebersicht.ustForderungHinweis }}</span>
     </div>
     <div class="panel kennzahl">
-      <span class="label">Eigenkapital</span>
+      <span class="label">{{ t.uebersicht.eigenkapital }}</span>
       <Skeleton v-if="!kennzahlen" height="2rem" width="8rem" />
       <span v-else class="wert"><Geld :wert="kennzahlen.eigenkapital" /></span>
-      <span v-if="kennzahlen" class="hinweis">inkl. Ergebnis {{ jahr }}: <Geld :wert="kennzahlen.ergebnis" /></span>
+      <span v-if="kennzahlen" class="hinweis">{{ t.uebersicht.inklErgebnis(jahr) }} <Geld :wert="kennzahlen.ergebnis" /></span>
     </div>
     <div class="panel kennzahl">
-      <span class="label">Aufwand {{ jahr }}</span>
+      <span class="label">{{ t.uebersicht.aufwand(jahr) }}</span>
       <Skeleton v-if="!kennzahlen" height="2rem" width="8rem" />
       <span v-else class="wert"><Geld :wert="kennzahlen.aufwand" /></span>
-      <span class="hinweis">Summe Aufwandskonten seit 01.01.</span>
+      <span class="hinweis">{{ t.uebersicht.aufwandHinweis }}</span>
     </div>
   </section>
 
@@ -135,26 +133,26 @@ function inTagen(tage: number): string {
     <!-- Balances -->
     <section class="panel flach">
       <div class="panel-kopf">
-        <h2>Salden</h2>
-        <span v-if="salden" class="leise klein">Stand {{ datum(salden.datum) }}</span>
+        <h2>{{ t.uebersicht.salden }}</h2>
+        <span v-if="salden" class="leise klein">{{ t.allgemein.stand(datum(salden.datum)) }}</span>
       </div>
       <DataTable :value="salden?.konten ?? []" :loading="laedt && !salden" size="small" data-key="konto" class="mt-2">
-        <template #empty><span class="leise">Keine Salden vorhanden.</span></template>
+        <template #empty><span class="leise">{{ t.uebersicht.keineSalden }}</span></template>
         <Column field="skr04" header="SKR04" style="width: 5.5rem">
           <template #body="{ data }"><span class="mono">{{ data.skr04 }}</span></template>
         </Column>
-        <Column field="name" header="Konto">
+        <Column field="name" :header="t.allgemein.konto">
           <template #body="{ data }">
-            <div>{{ data.konto === konten?.ungeklaert ? 'Ungeklärt' : data.name || data.konto }}</div>
+            <div>{{ data.konto === konten?.ungeklaert ? t.allgemein.ungeklaert : data.name || data.konto }}</div>
             <div class="leise klein mono">{{ data.konto }}</div>
           </template>
         </Column>
         <Column field="saldo" header-class="zahl" body-class="zahl">
-          <template #header><span class="zahl-kopf">Saldo</span></template>
+          <template #header><span class="zahl-kopf">{{ t.uebersicht.saldo }}</span></template>
           <template #body="{ data }"><Geld :wert="data.saldo" /></template>
         </Column>
         <template v-if="salden" #footer>
-          <div class="zahl">Summe: <Geld :wert="salden.summe" stark /></div>
+          <div class="zahl">{{ t.uebersicht.summe }} <Geld :wert="salden.summe" stark /></div>
         </template>
       </DataTable>
     </section>
@@ -163,17 +161,17 @@ function inTagen(tage: number): string {
       <!-- Status -->
       <section class="panel">
         <div class="panel-kopf">
-          <h2>Status</h2>
-          <span v-if="status" class="leise klein">{{ status.buchungen }} Buchungen · {{ status.saldenpruefungen }} Saldenprüfungen</span>
+          <h2>{{ t.uebersicht.status }}</h2>
+          <span v-if="status" class="leise klein">{{ t.uebersicht.zaehler(status.buchungen, status.saldenpruefungen) }}</span>
         </div>
         <Skeleton v-if="!status && statusStore.laedt" height="1.5rem" />
         <template v-else-if="status">
           <div v-if="status.fehler.length === 0" class="ok-zeile">
-            <i class="pi pi-check-circle" /> 0 Fehler – Journal ist konsistent
+            <i class="pi pi-check-circle" /> {{ t.uebersicht.keineFehler }}
           </div>
           <template v-else>
             <div class="ok-zeile" style="color: var(--negativ)">
-              <i class="pi pi-times-circle" /> {{ status.fehler.length }} Fehler
+              <i class="pi pi-times-circle" /> {{ t.uebersicht.fehler(status.fehler.length) }}
             </div>
             <ul class="liste">
               <li v-for="(f, i) in status.fehler" :key="i">
@@ -188,40 +186,40 @@ function inTagen(tage: number): string {
             <li v-if="gitStore.status?.warnung"><i class="pi pi-exclamation-triangle" /> <span>git: {{ gitStore.status.warnung }}</span></li>
           </ul>
           <h3 class="klein" style="margin: 1.25rem 0 0.25rem; font-weight: 600">
-            Ungeklärt
+            {{ t.allgemein.ungeklaert }}
             <Tag v-if="status.offen.length" :value="String(status.offen.length)" severity="warn" rounded class="ml-1" />
           </h3>
-          <p v-if="status.offen.length === 0" class="leise klein" style="margin: 0">Bei allen Buchungen steht fest, wofür sie waren.</p>
+          <p v-if="status.offen.length === 0" class="leise klein" style="margin: 0">{{ t.uebersicht.allesGeklaert }}</p>
           <ul v-else class="liste">
             <li v-for="o in status.offen" :key="o.buchung" class="ungeklaert">
               <div>
                 <div><strong>{{ o.payee }}</strong> <Geld :wert="o.betrag" /></div>
                 <div class="leise klein">{{ datum(o.datum) }} · {{ o.text }}</div>
               </div>
-              <Button v-if="o.klaerbar" label="Klären" size="small" outlined class="tippbar" :aria-label="`Klären: ${o.payee}`" @click="klaeren = o.buchung" />
+              <Button v-if="o.klaerbar" :label="t.allgemein.klaeren" size="small" outlined class="tippbar" :aria-label="t.allgemein.klaerenVon(o.payee)" @click="klaeren = o.buchung" />
             </li>
           </ul>
-          <RouterLink v-if="status.offen.length" :to="{ path: '/journal', query: { ungeklaert: '1' } }" class="klein">Im Journal ansehen →</RouterLink>
-          <h3 class="klein" style="margin: 1.25rem 0 0.25rem; font-weight: 600">Belege</h3>
+          <RouterLink v-if="status.offen.length" :to="{ path: '/journal', query: { ungeklaert: '1' } }" class="klein">{{ t.uebersicht.imJournal }}</RouterLink>
+          <h3 class="klein" style="margin: 1.25rem 0 0.25rem; font-weight: 600">{{ t.uebersicht.belege }}</h3>
           <p class="leise klein" style="margin: 0">
             <template v-if="status.ohne_beleg || status.belege_offen">
-              {{ status.ohne_beleg }} Buchung(en) ohne Beleg · {{ status.belege_offen }} Beleg(e) ohne Buchung
+              {{ t.uebersicht.belegeOffen(status.ohne_beleg, status.belege_offen) }}
             </template>
-            <template v-else>Alle Aufwandsbuchungen haben einen Beleg.</template>
+            <template v-else>{{ t.allgemein.geklaertLeer }}</template>
           </p>
-          <RouterLink to="/belege" class="klein">Zu den Belegen →</RouterLink>
+          <RouterLink to="/belege" class="klein">{{ t.uebersicht.zuDenBelegen }}</RouterLink>
         </template>
       </section>
 
       <!-- Deadlines -->
       <section v-if="fristen.length" class="panel">
-        <div class="panel-kopf"><h2>Fristen</h2></div>
+        <div class="panel-kopf"><h2>{{ t.uebersicht.fristen }}</h2></div>
         <ul class="liste">
           <li v-for="f in fristen" :key="f.titel + f.datum">
             <span class="leise" style="font-variant-numeric: tabular-nums">{{ datum(f.datum) }}</span>
             <RouterLink v-if="f.art === 'ustva'" to="/ustva">{{ f.titel }}</RouterLink>
             <span v-else>{{ f.titel }}</span>
-            <span class="klein" :class="f.tage < 0 ? 'ueberfaellig' : f.tage <= 14 ? 'bald' : 'leise'">{{ inTagen(f.tage) }}</span>
+            <span class="klein" :class="f.tage < 0 ? 'ueberfaellig' : f.tage <= 14 ? 'bald' : 'leise'">{{ t.uebersicht.inTagen(f.tage) }}</span>
           </li>
         </ul>
       </section>
@@ -229,20 +227,20 @@ function inTagen(tage: number): string {
       <!-- Current quarter UStVA -->
       <section class="panel">
         <div class="panel-kopf">
-          <h2>UStVA Q{{ quartal }}/{{ jahr }}</h2>
-          <Tag v-if="ustva" :value="ustva.gebucht ? 'verbucht' : 'offen'" :severity="ustva.gebucht ? 'success' : 'warn'" />
+          <h2>{{ t.uebersicht.ustva(quartalText(quartal, jahr)) }}</h2>
+          <Tag v-if="ustva" :value="ustva.gebucht ? t.allgemein.verbucht : t.allgemein.offen" :severity="ustva.gebucht ? 'success' : 'warn'" />
         </div>
         <Skeleton v-if="!ustva && laedt" height="4rem" />
         <template v-else-if="ustva">
-          <p class="leise klein" style="margin: 0 0 0.75rem">{{ datum(ustva.von) }} – {{ datum(ustva.bis) }} · Abgabe bis {{ datum(ustva.frist) }}</p>
+          <p class="leise klein" style="margin: 0 0 0.75rem">{{ datum(ustva.von) }} – {{ datum(ustva.bis) }} · {{ t.uebersicht.abgabeBis(datum(ustva.frist)) }}</p>
           <dl class="ustva-mini">
-            <dt>Kz. 66 Vorsteuer</dt>
+            <dt>{{ t.uebersicht.kz66 }}</dt>
             <dd><Geld :wert="ustva.kz66" /></dd>
-            <dt>Kz. 83 {{ num(ustva.kz83) < 0 ? 'Erstattung' : 'Vorauszahlung' }}</dt>
+            <dt>{{ num(ustva.kz83) < 0 ? t.uebersicht.kz83Erstattung : t.uebersicht.kz83Vorauszahlung }}</dt>
             <dd><Geld :wert="ustva.kz83" stark /></dd>
           </dl>
         </template>
-        <RouterLink :to="{ path: '/ustva', query: { jahr, quartal } }" class="klein">Zur UStVA →</RouterLink>
+        <RouterLink :to="{ path: '/ustva', query: { jahr, quartal } }" class="klein">{{ t.uebersicht.zurUstva }}</RouterLink>
       </section>
     </div>
   </div>

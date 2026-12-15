@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
 import Dialog from 'primevue/dialog'
@@ -11,8 +10,10 @@ import SelectButton from 'primevue/selectbutton'
 import Skeleton from 'primevue/skeleton'
 import { useToast } from 'primevue/usetoast'
 import Geld from './Geld.vue'
+import Rich from './Rich.vue'
 import { api, commitText, fehlerText, type KlaerenAngaben, type KlaerenAuskunft, type KlaerenVorschau, type KontoWahl, type UstSatz } from '../api'
-import { datum, num } from '../format'
+import { datum, num, prozent } from '../format'
+import { t } from '../sprache/index.ts'
 import { allesLaden } from '../store'
 
 /**
@@ -30,11 +31,11 @@ const laeuft = ref(false)
 const neuAnlegen = ref(false)
 const form = reactive({ konto: null as string | null, name: '', skr04: '', ust: '0' as UstSatz, text: '', immer: false, auch: [] as string[] })
 
-const saetze: { wert: UstSatz; label: string }[] = [
-  { wert: '19', label: '19 %' },
-  { wert: '7', label: '7 %' },
-  { wert: '0', label: 'keine' },
-]
+const saetze = computed<{ wert: UstSatz; label: string }[]>(() => [
+  { wert: '19', label: prozent(19) },
+  { wert: '7', label: prozent(7) },
+  { wert: '0', label: t.value.klaeren.keine },
+])
 
 watch(
   () => props.buchung,
@@ -58,8 +59,8 @@ const einnahme = computed(() => num(info.value?.betrag) > 0)
 const gruppen = computed(() => {
   const k = info.value?.konten ?? []
   return [
-    { label: einnahme.value ? 'Einnahmen' : 'Ausgaben', items: k.filter((x) => x.passend) },
-    { label: 'Weitere', items: k.filter((x) => !x.passend) },
+    { label: einnahme.value ? t.value.klaeren.einnahmen : t.value.klaeren.ausgaben, items: k.filter((x) => x.passend) },
+    { label: t.value.klaeren.weitere, items: k.filter((x) => !x.passend) },
   ].filter((g) => g.items.length)
 })
 const konto = computed<KontoWahl | null>(() => (neuAnlegen.value ? null : (info.value?.konten.find((k) => k.konto === form.konto) ?? null)))
@@ -77,13 +78,12 @@ const ust = computed<UstSatz>({ get: () => ustFest.value ?? form.ust, set: (v) =
 const ustHinweis = computed(() => {
   const i = info.value
   if (!i) return ''
-  if (ustFest.value) return ustFest.value === '0' ? 'Auf diesem Konto fällt keine Umsatzsteuer an.' : `Dieses Konto ist für Einnahmen mit ${ustFest.value} %.`
+  const k = t.value.klaeren
+  if (ustFest.value) return ustFest.value === '0' ? k.ustKeineHier : k.ustFest(ustFest.value)
   if (form.ust !== i.ust_satz) return ''
-  if (i.ust_quelle === 'beleg') return 'Steht so auf dem Beleg.'
-  if (i.ust_quelle === 'buchung') return 'So ist es bisher gebucht.'
-  return i.beleg
-    ? 'Auf dem Beleg ist kein Steuersatz erfasst, deshalb steht hier „keine“. Bitte auf der Rechnung nachsehen.'
-    : 'Noch nicht bekannt, deshalb steht hier „keine“. Bitte auf der Rechnung nachsehen.'
+  if (i.ust_quelle === 'beleg') return k.ustVomBeleg
+  if (i.ust_quelle === 'buchung') return k.ustBisher
+  return i.beleg ? k.ustBelegOhne : k.ustUnbekannt
 })
 
 const angaben = computed<KlaerenAngaben | null>(() => {
@@ -152,9 +152,9 @@ async function senden(a: KlaerenAngaben, summary: string) {
     const r = await api.klaeren(props.buchung, a, props.beleg?.datei)
     const v = r.klaerung ?? r
     toast.add({ severity: 'success', summary, detail: commitText(r.commit), life: 5000 })
-    if (r.hinweis) toast.add({ severity: 'warn', summary: 'Bitte prüfen', detail: r.hinweis, life: 10000 })
-    if (v.nachtrag?.length) toast.add({ severity: 'warn', summary: `UStVA ${v.nachtrag.join(', ')}`, detail: 'Die Steuer hat sich geändert. Verbuche auf der Seite UStVA die Korrektur.', life: 12000 })
-    if (r.push_fehler) toast.add({ severity: 'warn', summary: 'Push fehlgeschlagen', detail: `Der Commit ist lokal gespeichert. ${r.push_fehler}`, life: 10000 })
+    if (r.hinweis) toast.add({ severity: 'warn', summary: t.value.allgemein.bittePruefen, detail: r.hinweis, life: 10000 })
+    if (v.nachtrag?.length) toast.add({ severity: 'warn', summary: t.value.klaeren.ustva(v.nachtrag.join(', ')), detail: t.value.klaeren.steuerGeaendert, life: 12000 })
+    if (r.push_fehler) toast.add({ severity: 'warn', summary: t.value.allgemein.pushFehlgeschlagen, detail: t.value.allgemein.pushDetail(r.push_fehler), life: 10000 })
     allesLaden()
     emit('fertig')
   } catch (e) {
@@ -168,7 +168,7 @@ function speichern() {
   if (!angaben.value || !speicherbar.value) return
   const n = vorschau.value!.buchungen.length
   // the warning about the closed quarter is on screen at this point
-  senden({ ...angaben.value, nachtrag_ok: vorschau.value!.nachtrag.length > 0 }, props.beleg ? 'Beleg zugeordnet, Buchung geklärt' : n > 1 ? `${n} Buchungen geklärt` : 'Gespeichert')
+  senden({ ...angaben.value, nachtrag_ok: vorschau.value!.nachtrag.length > 0 }, props.beleg ? t.value.klaeren.mitBeleg : n > 1 ? t.value.klaeren.geklaert(n) : t.value.allgemein.gespeichert)
 }
 
 /** Back to "ungeklärt"; changes the VAT as well, so a closed quarter needs a second click. */
@@ -188,7 +188,7 @@ async function zuruecksetzen() {
       return
     }
   }
-  senden({ zuruecksetzen: true, nachtrag_ok: !!zurueckFragen.value }, 'Wieder ungeklärt')
+  senden({ zuruecksetzen: true, nachtrag_ok: !!zurueckFragen.value }, t.value.klaeren.wiederUngeklaert)
 }
 </script>
 
@@ -196,7 +196,7 @@ async function zuruecksetzen() {
   <Dialog
     :visible="!!buchung"
     modal
-    header="Wofür war das?"
+    :header="t.allgemein.wofuer"
     :style="{ width: 'min(34rem, 96vw)' }"
     class="kl-dialog"
     @update:visible="emit('schliessen')"
@@ -206,23 +206,23 @@ async function zuruecksetzen() {
     <form v-if="info" class="kl-form" @submit.prevent="speichern">
       <div class="kl-buchung">
         <div class="kl-zeile">
-          <strong>{{ info.payee || 'Ohne Empfänger' }}</strong>
+          <strong>{{ info.payee || t.klaeren.ohneEmpfaenger }}</strong>
           <Geld :wert="info.betrag" stark />
         </div>
         <div class="leise klein kl-umbruch">{{ datum(info.datum) }} · {{ info.text }}</div>
-        <div v-if="beleg" class="klein kl-umbruch"><i class="pi pi-receipt" aria-hidden="true" /> Beleg: {{ beleg.titel }}</div>
+        <div v-if="beleg" class="klein kl-umbruch"><i class="pi pi-receipt" aria-hidden="true" /> {{ t.klaeren.beleg(beleg.titel) }}</div>
       </div>
 
       <div v-if="info.bestaetigbar" class="kl-passt">
-        <span>Steht schon auf {{ info.posten.filter((p) => !p.steuer).map((p) => `„${p.name}“`).join(' und ') }}.</span>
-        <Button type="button" label="Passt so" icon="pi pi-check" :loading="laeuft" @click="senden({ bestaetigen: true }, 'Buchung geklärt')" />
+        <span>{{ t.klaeren.stehtAuf(info.posten.filter((p) => !p.steuer).map((p) => p.name)) }}</span>
+        <Button type="button" :label="t.klaeren.passtSo" icon="pi pi-check" :loading="laeuft" @click="senden({ bestaetigen: true }, t.klaeren.geklaert(1))" />
       </div>
       <Message v-if="info.aufgeteilt" severity="info" :closable="false">
-        Diese Buchung ist auf mehrere Konten aufgeteilt. Wenn du hier ein Konto wählst, ersetzt es die Aufteilung.
+        {{ t.klaeren.aufgeteilt }}
       </Message>
 
       <div v-if="!neuAnlegen" class="kl-feld">
-        <div v-if="vorschlaege.length" class="kl-chips" role="group" aria-label="Vorschläge">
+        <div v-if="vorschlaege.length" class="kl-chips" role="group" :aria-label="t.klaeren.vorschlaege">
           <Button
             v-for="v in vorschlaege"
             :key="v.konto"
@@ -246,9 +246,9 @@ async function zuruecksetzen() {
           filter
           auto-filter-focus
           :filter-fields="['name', 'skr04']"
-          filter-placeholder="Suchen, z. B. Software"
-          placeholder="Bitte wählen"
-          aria-label="Wofür war das?"
+          :filter-placeholder="t.klaeren.suchen"
+          :placeholder="t.klaeren.bitteWaehlen"
+          :aria-label="t.allgemein.wofuer"
           scroll-height="18rem"
           class="kl-wahl"
           :overlay-style="{ maxWidth: 'min(32rem, 92vw)' }"
@@ -257,39 +257,38 @@ async function zuruecksetzen() {
             <span class="kl-option"><span>{{ option.name }}</span><span v-if="option.skr04" class="leise klein">{{ option.skr04 }}</span></span>
           </template>
         </Select>
-        <Button type="button" label="Nichts Passendes dabei? Neu anlegen" icon="pi pi-plus" text size="small" class="kl-link tippbar" @click="neuAnlegen = true" />
+        <Button type="button" :label="t.klaeren.neuAnlegen" icon="pi pi-plus" text size="small" class="kl-link tippbar" @click="neuAnlegen = true" />
       </div>
       <div v-else class="kl-feld">
         <div class="beleg-formular">
-          <label class="breit">Neue Ausgabenart <InputText v-model="form.name" placeholder="z. B. Bürobedarf" maxlength="120" autofocus /></label>
-          <label class="breit">SKR04-Nummer (optional, falls du sie kennst) <InputText v-model="form.skr04" inputmode="numeric" maxlength="8" /></label>
+          <label class="breit">{{ t.klaeren.neueArt }} <InputText v-model="form.name" :placeholder="t.klaeren.neueArtPlatzhalter" maxlength="120" autofocus /></label>
+          <label class="breit">{{ t.klaeren.skr04 }} <InputText v-model="form.skr04" inputmode="numeric" maxlength="8" /></label>
         </div>
-        <Button type="button" label="Zurück zur Liste" icon="pi pi-arrow-left" text size="small" class="kl-link tippbar" @click="neuAnlegen = false" />
+        <Button type="button" :label="t.klaeren.zurListe" icon="pi pi-arrow-left" text size="small" class="kl-link tippbar" @click="neuAnlegen = false" />
       </div>
 
       <div class="kl-feld">
-        <span id="kl-ust" class="kl-beschriftung">Umsatzsteuer auf der Rechnung</span>
+        <span id="kl-ust" class="kl-beschriftung">{{ t.klaeren.ustAufRechnung }}</span>
         <SelectButton v-model="ust" :options="saetze" option-label="label" option-value="wert" :allow-empty="false" :disabled="!!ustFest" aria-labelledby="kl-ust" class="kl-ust" />
         <span v-if="ustHinweis" class="leise klein">{{ ustHinweis }}</span>
       </div>
 
       <Message v-if="vorschau?.nachtrag.length || zurueckFragen" severity="warn" :closable="false">
-        Die UStVA {{ (zurueckFragen ?? vorschau!.nachtrag).join(', ') }} ist schon verbucht und ändert sich dadurch. Nach dem Speichern musst du auf der Seite
-        <RouterLink to="/ustva">UStVA</RouterLink> die Korrektur verbuchen und beim Finanzamt berichtigen.
+        <Rich :text="t.klaeren.nachtrag((zurueckFragen ?? vorschau!.nachtrag).join(', '))" />
       </Message>
 
       <label v-if="info.text_aenderbar" class="kl-feld">
-        <span class="kl-beschriftung">Beschreibung</span>
+        <span class="kl-beschriftung">{{ t.klaeren.beschreibung }}</span>
         <InputText v-model="form.text" maxlength="200" />
       </label>
 
       <dl v-if="haupt" class="kl-aufteilung" :class="{ 'kl-alt': prueft }" aria-live="polite">
         <template v-for="p in haupt.posten" :key="p.konto">
-          <dt>{{ p.steuer ? (p.konto.startsWith('Assets:') ? 'Vorsteuer' : 'Umsatzsteuer') : p.name }}<span v-if="!p.steuer && steuer.length" class="leise"> (netto)</span></dt>
+          <dt>{{ p.steuer ? (p.konto.startsWith('Assets:') ? t.klaeren.vorsteuer : t.klaeren.umsatzsteuer) : p.name }}<span v-if="!p.steuer && steuer.length" class="leise">{{ ' ' + t.klaeren.netto }}</span></dt>
           <dd><Geld :wert="Math.abs(num(p.betrag))" /></dd>
         </template>
         <template v-if="steuer.length">
-          <dt class="kl-summe">Gesamt</dt>
+          <dt class="kl-summe">{{ t.klaeren.gesamt }}</dt>
           <dd class="kl-summe"><Geld :wert="Math.abs(num(haupt.betrag))" stark /></dd>
         </template>
       </dl>
@@ -297,7 +296,7 @@ async function zuruecksetzen() {
       <div v-if="info.gleiche.length" class="kl-feld">
         <label class="kl-haken">
           <Checkbox v-model="alleGleichen" binary :indeterminate="form.auch.length > 0 && !alleGleichen" />
-          <span>Auch für {{ info.gleiche.length === 1 ? 'eine weitere ungeklärte Buchung' : `${info.gleiche.length} weitere ungeklärte Buchungen` }} von {{ info.empfaenger }}</span>
+          <span>{{ t.klaeren.auchFuer(info.gleiche.length, info.empfaenger ?? '') }}</span>
         </label>
         <ul class="kl-gleiche">
           <li v-for="g in info.gleiche" :key="g.buchung">
@@ -312,11 +311,11 @@ async function zuruecksetzen() {
       <div class="kl-feld">
         <label class="kl-haken" :class="{ 'kl-aus': !info.empfaenger }">
           <Checkbox v-model="form.immer" binary :disabled="!info.empfaenger" />
-          <span>Bei {{ info.empfaenger ?? (info.payee || 'diesem Empfänger') }} immer so</span>
+          <span>{{ t.klaeren.immerSo(info.empfaenger ?? (info.payee || t.klaeren.diesemEmpfaenger)) }}</span>
         </label>
         <span v-if="!info.empfaenger" class="leise klein">{{ info.empfaenger_grund }}</span>
         <span v-else-if="form.immer" class="leise klein">
-          Gilt künftig für jede {{ einnahme ? 'Einnahme von' : 'Zahlung an' }} Empfänger, deren Name bei der Bank mit „{{ info.empfaenger }}“ beginnt.
+          {{ t.klaeren.immerHinweis(einnahme, info.empfaenger) }}
         </span>
         <Message v-if="vorschau?.immer_fehler" severity="error" :closable="false">{{ vorschau.immer_fehler }}</Message>
       </div>
@@ -330,7 +329,7 @@ async function zuruecksetzen() {
       <div class="kl-fuss">
         <Button
           v-if="info && !info.ungeklaert && !beleg"
-          :label="zurueckFragen ? 'Trotzdem zurücksetzen' : 'Wieder auf „Ungeklärt“'"
+          :label="zurueckFragen ? t.klaeren.trotzdemZuruecksetzen : t.klaeren.zuruecksetzen"
           icon="pi pi-undo"
           text
           severity="secondary"
@@ -338,8 +337,8 @@ async function zuruecksetzen() {
           class="kl-zurueck"
           @click="zuruecksetzen"
         />
-        <Button label="Abbrechen" text severity="secondary" @click="emit('schliessen')" />
-        <Button :label="vorschau?.nachtrag.length ? 'Trotzdem speichern' : beleg ? 'Zuordnen' : 'Speichern'" icon="pi pi-check" :disabled="!speicherbar" :loading="laeuft" @click="speichern" />
+        <Button :label="t.allgemein.abbrechen" text severity="secondary" @click="emit('schliessen')" />
+        <Button :label="vorschau?.nachtrag.length ? t.klaeren.trotzdemSpeichern : beleg ? t.allgemein.zuordnen : t.allgemein.speichern" icon="pi pi-check" :disabled="!speicherbar" :loading="laeuft" @click="speichern" />
       </div>
     </template>
   </Dialog>

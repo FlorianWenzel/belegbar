@@ -1,5 +1,6 @@
 //! Umsetzung über das `git`-Programm des Systems (Standard auf dem Desktop).
 
+use crate::sprache::{Text, programm_umgebung};
 use crate::system::befehl;
 use super::{CommitInfo, GitErgebnis, GitFehler, GitKonfig, Umsetzung};
 use std::path::{Path, PathBuf};
@@ -29,9 +30,10 @@ fn shell_zitat(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-fn ausgabe_text(o: &Output) -> String {
+/// Ausgabe von git, in der Sprache des Systems oder der Anfrage (siehe [`crate::sprache::mit_programmen_in`])
+fn ausgabe_text(o: &Output) -> Text {
     let fehler = String::from_utf8_lossy(&o.stderr).trim().to_string();
-    if fehler.is_empty() { String::from_utf8_lossy(&o.stdout).trim().to_string() } else { fehler }
+    Text::roh(if fehler.is_empty() { String::from_utf8_lossy(&o.stdout).trim().to_string() } else { fehler })
 }
 
 /// Pfad für ssh: unter Windows mit `/`, das versteht ssh dort ebenso und die Shell deutet es nicht um.
@@ -85,6 +87,7 @@ pub(crate) fn klonen(url: &str, ziel: &Path, k: &GitKonfig) -> GitErgebnis<()> {
     let o = befehl(&programm())
         .stdin(Stdio::null())
         .env("GIT_TERMINAL_PROMPT", "0")
+        .envs(programm_umgebung())
         .envs(netz_umgebung(k, basis))
         .args(["clone", "--quiet", "--", url])
         .arg(ziel)
@@ -93,7 +96,7 @@ pub(crate) fn klonen(url: &str, ziel: &Path, k: &GitKonfig) -> GitErgebnis<()> {
             if e.kind() == std::io::ErrorKind::NotFound {
                 GitFehler::NichtInstalliert(programm())
             } else {
-                GitFehler::befehl("git clone", e)
+                GitFehler::befehl("git clone", Text::roh(e))
             }
         })?;
     if !o.status.success() {
@@ -125,6 +128,7 @@ impl CliGit {
             .stdin(Stdio::null())
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_LITERAL_PATHSPECS", "1")
+            .envs(programm_umgebung())
             .args(["-c", "core.quotepath=off"]);
         for o in konfig_optionen(&self.konfig, &self.verzeichnis) {
             c.arg("-c").arg(o);
@@ -141,7 +145,7 @@ impl CliGit {
             if e.kind() == std::io::ErrorKind::NotFound {
                 GitFehler::NichtInstalliert(programm())
             } else {
-                GitFehler::befehl(format!("git {}", args.join(" ")), e)
+                GitFehler::befehl(format!("git {}", args.join(" ")), Text::roh(e))
             }
         })
     }

@@ -13,10 +13,12 @@ import KlaerenDialog from '../components/KlaerenDialog.vue'
 import Geld from '../components/Geld.vue'
 import {
   api, appApi, commitText, fehlerText, istOffline,
-  type Beleg, type BelegAngaben, type BelegeHinzugefuegt, type BelegeUebersicht, type BelegQuelle, type Versioniert,
+  type Beleg, type BelegAngaben, type BelegeHinzugefuegt, type BelegeUebersicht, type Versioniert,
 } from '../api'
 import { allesLaden, appStore, mitNativ } from '../store'
-import { datum } from '../format'
+import { datum, geld } from '../format'
+import Rich from '../components/Rich.vue'
+import { sprache, t } from '../sprache/index.ts'
 
 const toast = useToast()
 const confirm = useConfirm()
@@ -34,9 +36,6 @@ const auslageBeleg = ref<Beleg | null>(null)
 const android = computed(() => appStore.app?.plattform === 'android')
 const auswahl = computed(() => daten.value?.eingang.find((b) => b.datei === offen.value) ?? null)
 
-const quellen: Record<BelegQuelle, string> = {
-  scan: 'Scan', upload: 'Upload', zugferd: 'ZUGFeRD', xrechnung: 'XRechnung', 'email-share': 'Geteilt',
-}
 
 async function laden() {
   laedt.value = true
@@ -58,12 +57,12 @@ async function ausfuehren<T extends Versioniert>(f: () => Promise<T>, fertig: (r
     const r = await f()
     const m = fertig(r)
     if (m) toast.add({ severity: 'success', summary: m.summary, detail: [m.detail, commitText(r.commit)].filter(Boolean).join(' · '), life: 5000 })
-    if (r.push_fehler) toast.add({ severity: 'warn', summary: 'Push fehlgeschlagen', detail: `Der Commit ist lokal gespeichert. ${r.push_fehler}`, life: 10000 })
+    if (r.push_fehler) toast.add({ severity: 'warn', summary: t.value.allgemein.pushFehlgeschlagen, detail: t.value.allgemein.pushDetail(r.push_fehler), life: 10000 })
     allesLaden()
     await laden()
     return r
   } catch (e) {
-    toast.add({ severity: 'error', summary: 'Fehlgeschlagen', detail: fehlerText(e), life: 9000 })
+    toast.add({ severity: 'error', summary: t.value.allgemein.fehlgeschlagen, detail: fehlerText(e), life: 9000 })
     return null
   } finally {
     laeuft.value = false
@@ -72,11 +71,11 @@ async function ausfuehren<T extends Versioniert>(f: () => Promise<T>, fertig: (r
 
 async function aufnehmen(f: () => Promise<BelegeHinzugefuegt>) {
   const r = await ausfuehren(f, (r) =>
-    r.belege.length ? { summary: r.belege.length === 1 ? 'Beleg abgelegt' : `${r.belege.length} Belege abgelegt` } : null,
+    r.belege.length ? { summary: t.value.belege.abgelegt(r.belege.length) } : null,
   )
   if (!r) return
-  for (const d of r.doppelt) toast.add({ severity: 'info', summary: 'Schon vorhanden', detail: `${d.name} = ${d.datei}`, life: 7000 })
-  for (const h of r.hinweise) toast.add({ severity: 'warn', summary: 'Bitte prüfen', detail: h, life: 10000 })
+  for (const d of r.doppelt) toast.add({ severity: 'info', summary: t.value.allgemein.schonVorhanden, detail: `${d.name} = ${d.datei}`, life: 7000 })
+  for (const h of r.hinweise) toast.add({ severity: 'warn', summary: t.value.allgemein.bittePruefen, detail: h, life: 10000 })
   // a single new receipt: open it right away to check the data
   if (r.belege.length === 1) offen.value = r.belege[0].datei
 }
@@ -99,14 +98,11 @@ function abgelegt(e: DragEvent) {
 function mlkitFragen(): Promise<boolean | null> {
   return new Promise((fertig) =>
     confirm.require({
-      header: 'Scanner und Texterkennung von Google?',
-      message:
-        'Belegbar kann Belege mit Google ML Kit scannen und Datum, Betrag und Lieferant auslesen. Das passiert auf deinem Gerät: ' +
-        'Bilder und Text werden nicht übertragen. Laut Google sendet ML Kit aber Nutzungs- und Leistungsdaten an Google. ' +
-        'Ohne Google machst du ein einfaches Foto und trägst die Angaben selbst ein. Du kannst das in den Einstellungen ändern.',
+      header: t.value.belege.mlkitTitel,
+      message: t.value.belege.mlkitText,
       icon: 'pi pi-shield',
-      acceptProps: { label: 'Google nutzen' },
-      rejectProps: { label: 'Ohne Google', severity: 'secondary', outlined: true },
+      acceptProps: { label: t.value.belege.mlkitJa },
+      rejectProps: { label: t.value.belege.mlkitNein, severity: 'secondary', outlined: true },
       accept: () => fertig(true),
       reject: () => fertig(false),
       onHide: () => fertig(null), // closed without an answer: ask again next time
@@ -121,7 +117,7 @@ async function scannen(art: 'scannen' | 'bilder') {
     try {
       appStore.app = await appApi.geraet({ mlkit: ja })
     } catch (e) {
-      toast.add({ severity: 'error', summary: 'Fehlgeschlagen', detail: fehlerText(e), life: 9000 })
+      toast.add({ severity: 'error', summary: t.value.allgemein.fehlgeschlagen, detail: fehlerText(e), life: 9000 })
       return
     }
   }
@@ -144,21 +140,21 @@ async function zuordnen(datei: string, buchung: string) {
     klaeren.value = { buchung, beleg: { datei, titel: b.lieferant || b.original || datei } }
     return
   }
-  const r = await ausfuehren(() => api.belegZuordnen(datei, buchung), () => ({ summary: 'Beleg zugeordnet' }))
+  const r = await ausfuehren(() => api.belegZuordnen(datei, buchung), () => ({ summary: t.value.belege.zugeordnet }))
   if (r) offen.value = null
-  if (r?.hinweis) toast.add({ severity: 'warn', summary: 'Bitte prüfen', detail: r.hinweis, life: 10000 })
+  if (r?.hinweis) toast.add({ severity: 'warn', summary: t.value.allgemein.bittePruefen, detail: r.hinweis, life: 10000 })
 }
 
 async function speichern(a: BelegAngaben, ignorieren: boolean) {
   const datei = offen.value
   if (!datei) return
-  const r = await ausfuehren(() => api.belegAendern(datei, a, ignorieren), () => ({ summary: ignorieren ? 'Beleg ignoriert' : 'Gespeichert' }))
+  const r = await ausfuehren(() => api.belegAendern(datei, a, ignorieren), () => ({ summary: ignorieren ? t.value.belege.ignoriert : t.value.allgemein.gespeichert }))
   if (r && ignorieren) offen.value = null
 }
 
 function wiederherstellen(b: Beleg) {
   const { datum, betrag, waehrung, lieferant, rechnungsnummer, ust_satz, ust_betrag, notiz } = b
-  ausfuehren(() => api.belegAendern(b.datei, { datum, betrag, waehrung, lieferant, rechnungsnummer, ust_satz, ust_betrag, notiz }), () => ({ summary: 'Wieder im Eingang' }))
+  ausfuehren(() => api.belegAendern(b.datei, { datum, betrag, waehrung, lieferant, rechnungsnummer, ust_satz, ust_betrag, notiz }), () => ({ summary: t.value.belege.wiederImEingang }))
 }
 
 function auslageOeffnen(b: Beleg | null) {
@@ -180,14 +176,14 @@ onBeforeUnmount(() => window.removeEventListener('belegbar-geteilt', neuLaden))
   <div @dragover.prevent="zieht = true" @dragleave.self="zieht = false" @drop.prevent="abgelegt">
     <header class="seitenkopf">
       <div>
-        <h1>Belege</h1>
-        <p>Rechnungen und Quittungen ablegen und den Buchungen zuordnen.</p>
+        <h1>{{ t.belege.titel }}</h1>
+        <p>{{ t.belege.untertitel }}</p>
       </div>
       <div class="werkzeuge">
-        <Button v-if="android" icon="pi pi-camera" label="Scannen" :loading="laeuft" @click="scannen('scannen')" />
-        <Button v-if="android" icon="pi pi-images" label="Bilder" outlined :disabled="laeuft" @click="scannen('bilder')" />
-        <Button icon="pi pi-upload" :label="android ? 'Datei' : 'Beleg hinzufügen'" :outlined="android" :loading="laeuft && !android" :disabled="laeuft" @click="eingabe?.click()" />
-        <Button icon="pi pi-wallet" label="Private Auslage" outlined :disabled="laeuft" @click="auslageOeffnen(null)" />
+        <Button v-if="android" icon="pi pi-camera" :label="t.belege.scannen" :loading="laeuft" @click="scannen('scannen')" />
+        <Button v-if="android" icon="pi pi-images" :label="t.belege.bilder" outlined :disabled="laeuft" @click="scannen('bilder')" />
+        <Button icon="pi pi-upload" :label="android ? t.belege.datei : t.belege.hinzufuegen" :outlined="android" :loading="laeuft && !android" :disabled="laeuft" @click="eingabe?.click()" />
+        <Button icon="pi pi-wallet" :label="t.belege.auslage" outlined :disabled="laeuft" @click="auslageOeffnen(null)" />
         <input ref="eingabe" type="file" multiple hidden accept="application/pdf,image/jpeg,image/png,text/xml,application/xml,.xml" @change="gewaehlt" />
       </div>
     </header>
@@ -196,10 +192,10 @@ onBeforeUnmount(() => window.removeEventListener('belegbar-geteilt', neuLaden))
 
     <section class="panel" :class="{ zieht }">
       <div class="panel-kopf">
-        <h2>Belege ohne Buchung <Tag v-if="daten?.eingang.length" :value="String(daten.eingang.length)" severity="warn" rounded /></h2>
-        <span class="leise klein nur-maus">Dateien hierher ziehen: PDF, JPG, PNG, XRechnung (XML)</span>
+        <h2>{{ t.belege.ohneBuchung }} <Tag v-if="daten?.eingang.length" :value="String(daten.eingang.length)" severity="warn" rounded /></h2>
+        <span class="leise klein nur-maus">{{ t.belege.ziehen }}</span>
       </div>
-      <p v-if="daten && !daten.eingang.length" class="leise" style="margin: 0">Keine offenen Belege.</p>
+      <p v-if="daten && !daten.eingang.length" class="leise" style="margin: 0">{{ t.belege.keineOffenen }}</p>
       <ul v-else class="liste">
         <li v-for="b in daten?.eingang ?? []" :key="b.datei" class="beleg">
           <button type="button" class="beleg-kopf" @click="offen = b.datei">
@@ -207,20 +203,20 @@ onBeforeUnmount(() => window.removeEventListener('belegbar-geteilt', neuLaden))
             <span class="beleg-text">
               <strong>{{ b.lieferant || b.original || b.datei }}</strong>
               <span class="leise klein">
-                {{ b.datum ? datum(b.datum) : 'ohne Datum' }}<template v-if="b.rechnungsnummer"> · {{ b.rechnungsnummer }}</template> · {{ quellen[b.quelle] }}
+                {{ b.datum ? datum(b.datum) : t.belege.ohneDatum }}<template v-if="b.rechnungsnummer"> · {{ b.rechnungsnummer }}</template> · {{ t.belege.quellen[b.quelle] }}
               </span>
             </span>
-            <Tag v-if="b.fehler" value="Begleitdatei defekt" severity="danger" />
+            <Tag v-if="b.fehler" :value="t.belege.begleitdateiDefekt" severity="danger" />
             <Geld v-else-if="b.betrag && (b.waehrung ?? 'EUR') === 'EUR'" :wert="b.betrag" stark />
-            <span v-else-if="b.betrag" class="geld stark">{{ b.betrag }} {{ b.waehrung }}</span>
-            <Tag v-else value="Betrag fehlt" severity="secondary" />
+            <span v-else-if="b.betrag" class="geld stark">{{ sprache === 'de' ? `${b.betrag} ${b.waehrung}` : geld(b.betrag, b.waehrung) }}</span>
+            <Tag v-else :value="t.belege.betragFehlt" severity="secondary" />
           </button>
           <div v-if="b.vorschlaege.length" class="vorschlag">
             <span class="klein">
               <i class="pi pi-arrow-right" aria-hidden="true" /> {{ datum(b.vorschlaege[0].datum) }} {{ b.vorschlaege[0].payee }}, {{ b.vorschlaege[0].text }}
               <span class="leise">({{ b.vorschlaege[0].gruende.slice(1).join(', ') }})</span>
             </span>
-            <Button label="Zuordnen" icon="pi pi-check" size="small" :disabled="laeuft" @click="zuordnen(b.datei, b.vorschlaege[0].buchung)" />
+            <Button :label="t.allgemein.zuordnen" icon="pi pi-check" size="small" :disabled="laeuft" @click="zuordnen(b.datei, b.vorschlaege[0].buchung)" />
           </div>
         </li>
       </ul>
@@ -228,46 +224,46 @@ onBeforeUnmount(() => window.removeEventListener('belegbar-geteilt', neuLaden))
 
     <section class="panel flach" style="margin-top: 1rem">
       <div class="panel-kopf">
-        <h2>Buchungen ohne Beleg <Tag v-if="daten?.ohne_beleg.length" :value="String(daten.ohne_beleg.length)" severity="warn" rounded /></h2>
+        <h2>{{ t.belege.ohneBeleg }} <Tag v-if="daten?.ohne_beleg.length" :value="String(daten.ohne_beleg.length)" severity="warn" rounded /></h2>
         
       </div>
       <DataTable :value="daten?.ohne_beleg ?? []" data-key="buchung" size="small" :loading="laedt && !daten" sort-field="datum" :sort-order="-1" paginator :rows="25" :always-show-paginator="false">
-        <template #empty><span class="leise">Alle Aufwandsbuchungen haben einen Beleg.</span></template>
-        <Column field="datum" header="Datum" sortable style="width: 7rem">
-          <template #body="{ data }">{{ datum(data.datum) }}</template>
+        <template #empty><span class="leise">{{ t.allgemein.geklaertLeer }}</span></template>
+        <Column field="datum" :header="t.allgemein.datum" sortable style="width: 7rem">
+          <template #body="{ data }"><span style="white-space: nowrap">{{ datum(data.datum) }}</span></template>
         </Column>
-        <Column field="payee" header="Empfänger" sortable>
+        <Column field="payee" :header="t.allgemein.empfaenger" sortable>
           <template #body="{ data }">
             <div>{{ data.payee }}</div>
             <div class="leise klein">{{ data.text }}</div>
             <div v-if="data.ungeklaert" class="ungeklaert">
-              <Tag value="Ungeklärt" severity="warn" />
-              <Button v-if="data.klaerbar" label="Klären" size="small" outlined class="tippbar" :aria-label="`Klären: ${data.payee}`" @click="klaeren = { buchung: data.buchung, beleg: null }" />
+              <Tag :value="t.allgemein.ungeklaert" severity="warn" />
+              <Button v-if="data.klaerbar" :label="t.allgemein.klaeren" size="small" outlined class="tippbar" :aria-label="t.allgemein.klaerenVon(data.payee)" @click="klaeren = { buchung: data.buchung, beleg: null }" />
             </div>
           </template>
         </Column>
         <Column field="betrag" header-class="zahl" body-class="zahl" style="width: 8rem">
-          <template #header><span class="zahl-kopf">Betrag</span></template>
+          <template #header><span class="zahl-kopf">{{ t.allgemein.betrag }}</span></template>
           <template #body="{ data }"><Geld :wert="data.betrag" /></template>
         </Column>
       </DataTable>
     </section>
 
     <section v-if="daten?.verwaist.length" class="panel" style="margin-top: 1rem">
-      <h2>Verknüpfungen ohne Buchung</h2>
-      <p class="leise klein">Die Buchung zu diesen Belegen wurde nicht gefunden – bitte <code>journal/…/belege.beancount</code> prüfen.</p>
+      <h2>{{ t.belege.verwaist }}</h2>
+      <p class="leise klein"><Rich :text="t.belege.verwaistHinweis" /></p>
       <ul class="liste">
         <li v-for="v in daten.verwaist" :key="v.datei + v.buchung"><span class="mono">{{ v.datei }}</span> <span class="leise mono">{{ v.buchung }}</span></li>
       </ul>
     </section>
 
     <details v-if="daten?.ignoriert.length" class="panel" style="margin-top: 1rem">
-      <summary>Ignorierte Belege ({{ daten.ignoriert.length }})</summary>
+      <summary>{{ t.belege.ignorierte(daten.ignoriert.length) }}</summary>
       <ul class="liste">
         <li v-for="b in daten.ignoriert" :key="b.datei" style="align-items: center">
           <a :href="b.url ?? undefined" target="_blank" rel="noopener" style="flex: 1">{{ b.lieferant || b.original || b.datei }}</a>
           <span class="leise">{{ datum(b.datum) }}</span>
-          <Button label="In den Eingang" size="small" text :disabled="laeuft" @click="wiederherstellen(b)" />
+          <Button :label="t.belege.inDenEingang" size="small" text :disabled="laeuft" @click="wiederherstellen(b)" />
         </li>
       </ul>
     </details>

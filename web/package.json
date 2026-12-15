@@ -1,11 +1,12 @@
 {
   "name": "belegbar-web",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\""
   },
   "type": "module",
   "dependencies": {
