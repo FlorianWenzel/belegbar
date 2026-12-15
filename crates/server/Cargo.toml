@@ -13,8 +13,8 @@ anyhow = "1.0.105"
 axum = { version = "0.8.9", features = ["multipart"] }
 chrono = "0.4.46"
 getrandom = "0.3"
-belegbar-core = { version = "0.2.1", path = "../core" }
-belegbar-import = { version = "0.2.1", path = "../import" }
+belegbar-core = { version = "0.3.0", path = "../core" }
+belegbar-import = { version = "0.3.0", path = "../import" }
 rust_decimal = "1.43.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
