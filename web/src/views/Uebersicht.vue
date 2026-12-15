@@ -6,6 +6,7 @@ import Column from 'primevue/column'
 import Tag from 'primevue/tag'
 import Button from 'primevue/button'
 import Skeleton from 'primevue/skeleton'
+import KlaerenDialog from '../components/KlaerenDialog.vue'
 import Geld from '../components/Geld.vue'
 import Fehlermeldung from '../components/Fehlermeldung.vue'
 import { api, fehlerText, istOffline, type KontoSaldo, type Salden, type UStVA } from '../api'
@@ -44,6 +45,13 @@ async function laden() {
 }
 
 onMounted(laden)
+
+/** booking open in the dialog "Wofür war das?" */
+const klaeren = ref<string | null>(null)
+function geklaert() {
+  klaeren.value = null
+  laden()
+}
 
 function summe(konten: KontoSaldo[] | undefined, praefix: string): number {
   return (konten ?? []).filter((k) => k.konto.startsWith(praefix)).reduce((a, k) => a + num(k.saldo), 0)
@@ -137,7 +145,7 @@ function inTagen(tage: number): string {
         </Column>
         <Column field="name" header="Konto">
           <template #body="{ data }">
-            <div>{{ data.name || data.konto }}</div>
+            <div>{{ data.konto === konten?.ungeklaert ? 'Ungeklärt' : data.name || data.konto }}</div>
             <div class="leise klein mono">{{ data.konto }}</div>
           </template>
         </Column>
@@ -180,18 +188,20 @@ function inTagen(tage: number): string {
             <li v-if="gitStore.status?.warnung"><i class="pi pi-exclamation-triangle" /> <span>git: {{ gitStore.status.warnung }}</span></li>
           </ul>
           <h3 class="klein" style="margin: 1.25rem 0 0.25rem; font-weight: 600">
-            Zu prüfen
+            Ungeklärt
             <Tag v-if="status.offen.length" :value="String(status.offen.length)" severity="warn" rounded class="ml-1" />
           </h3>
-          <p v-if="status.offen.length === 0" class="leise klein" style="margin: 0">Keine offenen Posten.</p>
+          <p v-if="status.offen.length === 0" class="leise klein" style="margin: 0">Bei allen Buchungen steht fest, wofür sie waren.</p>
           <ul v-else class="liste">
-            <li v-for="(o, i) in status.offen" :key="i">
-              <span class="leise" style="font-variant-numeric: tabular-nums">{{ datum(o.datum) }}</span>
-              <strong>{{ o.payee }}</strong>
-              <span class="leise">{{ o.text }}</span>
+            <li v-for="o in status.offen" :key="o.buchung" class="ungeklaert">
+              <div>
+                <div><strong>{{ o.payee }}</strong> <Geld :wert="o.betrag" /></div>
+                <div class="leise klein">{{ datum(o.datum) }} · {{ o.text }}</div>
+              </div>
+              <Button v-if="o.klaerbar" label="Klären" size="small" outlined class="tippbar" :aria-label="`Klären: ${o.payee}`" @click="klaeren = o.buchung" />
             </li>
           </ul>
-          <RouterLink v-if="status.offen.length" to="/journal" class="klein">Im Journal ansehen →</RouterLink>
+          <RouterLink v-if="status.offen.length" :to="{ path: '/journal', query: { ungeklaert: '1' } }" class="klein">Im Journal ansehen →</RouterLink>
           <h3 class="klein" style="margin: 1.25rem 0 0.25rem; font-weight: 600">Belege</h3>
           <p class="leise klein" style="margin: 0">
             <template v-if="status.ohne_beleg || status.belege_offen">
@@ -236,9 +246,14 @@ function inTagen(tage: number): string {
       </section>
     </div>
   </div>
+
+  <KlaerenDialog :buchung="klaeren" @schliessen="klaeren = null" @fertig="geklaert" />
 </template>
 
 <style scoped>
+.liste .ungeklaert { flex-wrap: nowrap; align-items: center; justify-content: space-between; }
+.ungeklaert > div { min-width: 0; overflow-wrap: anywhere; }
+.ungeklaert .p-button { flex: none; }
 .warnungen { color: var(--p-amber-600, #b45309); }
 .ueberfaellig { color: var(--negativ); font-weight: 600; }
 .bald { color: var(--p-amber-600, #b45309); font-weight: 600; }

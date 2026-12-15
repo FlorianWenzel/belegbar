@@ -5,8 +5,8 @@ use chrono::{Datelike, NaiveDate};
 use belegbar_core::git::{Commit, CommitInfo, Git, GitFehler, GitStatus, SyncErgebnis};
 use belegbar_core::belege as ablage;
 use belegbar_core::fristen::{self, Frist};
-use belegbar_core::{Flag, Konfig, Konten, Ledger, Meta, geld, ustva};
-use crate::belege;
+use belegbar_core::{Flag, Konfig, Konten, Ledger, Meta, geld, klaerung, ustva};
+use crate::{belege, klaeren};
 use belegbar_import::{Importiert, Vorhaben};
 use rust_decimal::Decimal;
 use serde::Serialize;
@@ -101,7 +101,8 @@ pub struct Status {
     pub buchungen: usize,
     pub saldenpruefungen: usize,
     pub fehler: Vec<FehlerDto>,
-    pub offen: Vec<OffenDto>,
+    /// ungeklärte Buchungen: Flag `!` oder auf dem Sammelkonto
+    pub offen: Vec<klaeren::Offen>,
     /// Warnungen, die kein Fehler im Journal sind (z. B. UStVA-Nachtrag nach dem Abschluss)
     pub warnungen: Vec<String>,
     /// Aufwandsbuchungen ohne verknüpften Beleg (Hinweis, kein Fehler)
@@ -133,13 +134,6 @@ pub struct FehlerDto {
     pub meldung: String,
 }
 
-#[derive(Debug, Serialize)]
-pub struct OffenDto {
-    pub datum: NaiveDate,
-    pub payee: String,
-    pub text: String,
-}
-
 /// Anzahl offener Belege im Eingang
 pub fn belege_offen(root: &Path) -> usize {
     ablage::alle(root).iter().filter(|b| b.datei.starts_with(ablage::EINGANG) && b.daten.status != ablage::BelegStatus::Ignoriert).count()
@@ -148,7 +142,6 @@ pub fn belege_offen(root: &Path) -> usize {
 pub fn status(root: &Path) -> Ergebnis<Status> {
     let k = konfig(root)?;
     let l = laden(root);
-    let ungeklaert = &k.konten.ungeklaert;
     Ok(Status {
         firma: FirmaDto::aus(&k),
         konten: k.konten.clone(),
@@ -159,11 +152,7 @@ pub fn status(root: &Path) -> Ergebnis<Status> {
             .iter()
             .map(|f| FehlerDto { datei: relativ(root, &f.quelle.datei), zeile: f.quelle.zeile, meldung: f.meldung.clone() })
             .collect(),
-        offen: l
-            .buchungen()
-            .filter(|b| b.flag == Flag::Pruefen || b.postings.iter().any(|p| &p.konto == ungeklaert))
-            .map(|b| OffenDto { datum: b.datum, payee: b.payee.clone(), text: b.text.clone() })
-            .collect(),
+        offen: klaeren::offene(&l, &k),
         warnungen: warnungen(&l, &k),
         ohne_beleg: belege::ohne_beleg(root, &l, &k)?.len(),
         belege_offen: belege_offen(root),
@@ -185,6 +174,12 @@ pub struct Filter {
 pub struct BuchungDto {
     pub datum: NaiveDate,
     pub flag: Flag,
+    /// Flag `!` oder auf dem Sammelkonto: noch zu klären
+    pub ungeklaert: bool,
+    /// steht trotz `!` schon auf einem richtigen Konto („Passt so" genügt)
+    pub bestaetigbar: bool,
+    /// lässt sich mit „Wofür war das?" klären bzw. ändern
+    pub klaerbar: bool,
     pub payee: String,
     pub text: String,
     pub meta: Meta,
@@ -236,7 +231,8 @@ pub(crate) fn beleg_url(beleg: &str) -> Option<String> {
 /// selbst nennen – als Metadatum `beleg_datei`, auch wenn die Verknüpfung in `belege.beancount` steht.
 pub fn buchungen(root: &Path, f: &Filter) -> Vec<BuchungDto> {
     let l = laden(root);
-    let bank = konfig(root).map(|k| k.konten.bank).unwrap_or_else(|_| Konten::default().bank);
+    let k = konfig(root).unwrap_or_default();
+    let bank = k.konten.bank.clone();
     let links = ablage::zuordnung(root, &l, &bank).belege;
     let suche = f.suche.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_lowercase);
     let mut out: Vec<BuchungDto> = ablage::schluessel_alle(&l, &bank)
@@ -253,6 +249,9 @@ pub fn buchungen(root: &Path, f: &Filter) -> Vec<BuchungDto> {
         .map(|(schluessel, b)| BuchungDto {
             datum: b.datum,
             flag: b.flag,
+            ungeklaert: klaerung::ist_ungeklaert(b, &k),
+            bestaetigbar: b.flag == Flag::Pruefen && !klaerung::auf_sammelkonto(b, &k),
+            klaerbar: klaeren::aenderbar(b, &k),
             payee: b.payee.clone(),
             text: b.text.clone(),
             meta: {

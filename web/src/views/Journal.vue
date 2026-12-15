@@ -10,12 +10,13 @@ import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
 import Button from 'primevue/button'
 import ToggleButton from 'primevue/togglebutton'
+import KlaerenDialog from '../components/KlaerenDialog.vue'
 import Geld from '../components/Geld.vue'
 import Fehlermeldung from '../components/Fehlermeldung.vue'
 import { useToast } from 'primevue/usetoast'
 import { api, commitText, fehlerText, istOffline, type Buchung, type Posting } from '../api'
 import { aktuellesJahr, betragOhneWaehrung, datum, num } from '../format'
-import { allesLaden, statusStore } from '../store'
+import { allesLaden, statusLaden, statusStore } from '../store'
 
 interface Zeile extends Buchung {
   key: string
@@ -30,7 +31,9 @@ const jetzt = aktuellesJahr()
 const jahre = Array.from({ length: 6 }, (_, i) => jetzt - i)
 const jahr = ref<number>(Number(route.query.jahr) || jetzt)
 const suche = ref('')
-const nurPruefen = ref(false)
+const nurUngeklaert = ref(route.query.ungeklaert === '1')
+/** booking open in the dialog "Wofür war das?" */
+const klaeren = ref<string | null>(null)
 
 const buchungen = ref<Buchung[]>([])
 const kontoNamen = ref<Record<string, { name: string; skr04: string }>>({})
@@ -60,7 +63,7 @@ const zeilen = computed<Zeile[]>(() =>
         datum(b.datum),
         b.payee,
         b.text,
-        b.flag === 'ok' ? 'geprüft' : 'prüfen',
+        b.ungeklaert ? 'ungeklärt' : 'geklärt',
         betragOhneWaehrung(betrag),
         ...b.postings.map((p) => `${p.konto} ${kontoNamen.value[p.konto]?.name ?? ''}`),
         ...Object.entries(b.meta).map(([k, v]) => `${k} ${v}`),
@@ -74,11 +77,11 @@ const zeilen = computed<Zeile[]>(() =>
 const gefiltert = computed(() => {
   const teile = suche.value.toLowerCase().split(/\s+/).filter(Boolean)
   return zeilen.value.filter(
-    (z) => (!nurPruefen.value || z.flag === 'pruefen') && teile.every((t) => z.suchtext.includes(t)),
+    (z) => (!nurUngeklaert.value || z.ungeklaert) && teile.every((t) => z.suchtext.includes(t)),
   )
 })
 
-const anzahlPruefen = computed(() => buchungen.value.filter((b) => b.flag === 'pruefen').length)
+const anzahlUngeklaert = computed(() => buchungen.value.filter((b) => b.ungeklaert).length)
 const summeGefiltert = computed(() => gefiltert.value.reduce((a, z) => a + z.betrag, 0))
 
 async function laden() {
@@ -99,8 +102,9 @@ async function laden() {
 
 async function kontenLaden() {
   try {
-    const s = await api.salden()
-    kontoNamen.value = Object.fromEntries(s.konten.map((k) => [k.konto, { name: k.name, skr04: k.skr04 }]))
+    const [s] = await Promise.all([api.salden(), statusStore.status ? null : statusLaden()])
+    const ungeklaert = statusStore.status?.konten.ungeklaert
+    kontoNamen.value = Object.fromEntries(s.konten.map((k) => [k.konto, { name: k.konto === ungeklaert ? 'Ungeklärt' : k.name, skr04: k.skr04 }]))
   } catch {
     /* optional – names are only decoration */
   }
@@ -117,7 +121,13 @@ onMounted(() => {
 })
 
 function zeilenKlasse(z: Zeile) {
-  return z.flag === 'pruefen' ? 'zeile-pruefen' : undefined
+  return z.ungeklaert ? 'zeile-pruefen' : undefined
+}
+
+async function geklaert() {
+  klaeren.value = null
+  await laden()
+  kontenLaden()
 }
 
 const toast = useToast()
@@ -149,18 +159,18 @@ function metaEintraege(m: Record<string, string>) {
       <h1>Journal</h1>
       <p>
         {{ buchungen.length }} Buchungen {{ jahr }}
-        <template v-if="anzahlPruefen"> · <span style="color: var(--p-amber-600)">{{ anzahlPruefen }} zu prüfen</span></template>
+        <template v-if="anzahlUngeklaert"> · <span style="color: var(--p-amber-600)">{{ anzahlUngeklaert }} ungeklärt</span></template>
       </p>
     </div>
     <div class="werkzeuge">
       <Select v-model="jahr" :options="jahre" aria-label="Jahr" style="width: 7rem" />
       <ToggleButton
-        v-model="nurPruefen"
-        on-label="Nur prüfen"
-        off-label="Nur prüfen"
+        v-model="nurUngeklaert"
+        on-label="Nur ungeklärte"
+        off-label="Nur ungeklärte"
         on-icon="pi pi-filter-fill"
         off-icon="pi pi-filter"
-        :disabled="!anzahlPruefen && !nurPruefen"
+        :disabled="!anzahlUngeklaert && !nurUngeklaert"
       />
       <IconField>
         <InputIcon class="pi pi-search" />
@@ -191,15 +201,15 @@ function metaEintraege(m: Record<string, string>) {
     >
       <template #empty>
         <div class="leise" style="padding: 1rem 0">
-          {{ suche || nurPruefen ? 'Keine Treffer für den Filter.' : `Keine Buchungen für ${jahr}.` }}
+          {{ suche || nurUngeklaert ? 'Keine Treffer für den Filter.' : `Keine Buchungen für ${jahr}.` }}
         </div>
       </template>
 
       <Column expander style="width: 2.5rem" />
-      <Column field="flag" header="Status" sortable style="width: 6.5rem">
+      <Column field="ungeklaert" header="Status" sortable style="width: 7rem" header-class="nur-breit" body-class="nur-breit">
         <template #body="{ data }">
-          <Tag v-if="data.flag === 'ok'" value="geprüft" severity="success" />
-          <Tag v-else value="prüfen" severity="warn" icon="pi pi-exclamation-triangle" />
+          <Tag v-if="!data.ungeklaert" value="Geklärt" severity="success" />
+          <Tag v-else value="Ungeklärt" severity="warn" />
         </template>
       </Column>
       <Column field="datum" header="Datum" sortable style="width: 7rem">
@@ -209,6 +219,10 @@ function metaEintraege(m: Record<string, string>) {
         <template #body="{ data }">
           <div class="payee">{{ data.payee }}</div>
           <div class="leise klein nur-schmal">{{ data.text }}</div>
+          <div v-if="data.ungeklaert" class="klaeren-zeile">
+            <Tag value="Ungeklärt" severity="warn" class="nur-schmal" />
+            <Button v-if="data.klaerbar" label="Klären" size="small" outlined class="tippbar" :aria-label="`Klären: ${data.payee}`" @click="klaeren = data.schluessel" />
+          </div>
         </template>
       </Column>
       <Column field="text" header="Buchungstext" header-class="nur-breit" body-class="nur-breit">
@@ -263,6 +277,15 @@ function metaEintraege(m: Record<string, string>) {
               </tr>
             </tbody>
           </table>
+          <div v-if="data.klaerbar" class="quelle">
+            <Button
+              :label="data.ungeklaert ? 'Wofür war das?' : 'Zuordnung ändern'"
+              :icon="data.ungeklaert ? 'pi pi-question-circle' : 'pi pi-pencil'"
+              size="small"
+              outlined
+              @click="klaeren = data.schluessel"
+            />
+          </div>
           <dl v-if="metaEintraege(data.meta).length" class="meta">
             <template v-for="[k, v] in metaEintraege(data.meta)" :key="k">
               <dt>{{ k }}</dt>
@@ -296,6 +319,8 @@ function metaEintraege(m: Record<string, string>) {
       </template>
     </DataTable>
   </section>
+
+  <KlaerenDialog :buchung="klaeren" @schliessen="klaeren = null" @fertig="geklaert" />
 </template>
 
 <style scoped>
@@ -304,6 +329,7 @@ function metaEintraege(m: Record<string, string>) {
 .beleg-link { color: var(--text-leise); display: inline-flex; padding: 0.25rem; border-radius: 6px; }
 .beleg-link:hover { color: var(--p-primary-color); background: color-mix(in srgb, var(--text) 6%, transparent); }
 :deep(.symbole) { white-space: nowrap; }
+.klaeren-zeile { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.3rem; }
 .umbruch { word-break: break-all; }
 .details { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem 2rem; padding: 0.5rem 0.75rem 0.75rem 2.5rem; }
 .postings { width: 100%; border-collapse: collapse; }
@@ -322,5 +348,6 @@ function metaEintraege(m: Record<string, string>) {
   .details { grid-template-columns: 1fr; padding-left: 0.5rem; }
   :deep(.nur-breit) { display: none; }
   .nur-schmal { display: block; }
+  .klaeren-zeile .nur-schmal { display: inline-flex; }
 }
 </style>

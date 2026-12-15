@@ -62,7 +62,10 @@ async fn api_status() {
     assert_eq!(v["buchungen"], 6);
     assert_eq!(v["saldenpruefungen"], 3);
     assert_eq!(v["fehler"], json!([]));
-    assert_eq!(v["offen"], json!([{ "datum": "2026-02-10", "payee": "Muster Handel KG", "text": "Muster Handel KG Bestellung 4711" }]));
+    assert_eq!(v["offen"], json!([{
+        "buchung": "2026-02-10/-3.00/1983942d", "datum": "2026-02-10", "payee": "Muster Handel KG",
+        "text": "Muster Handel KG Bestellung 4711", "betrag": "-3.00", "bestaetigbar": false, "klaerbar": true
+    }]));
     assert_eq!(v["firma"]["name"], "Beispiel GmbH");
     assert_eq!(v["firma"]["kurzname"], "Beispiel");
     assert_eq!(v["konten"]["bank"], "Assets:Bank:Giro");
@@ -217,7 +220,7 @@ async fn mcp_tools_list() {
     let namen: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(namen, [
         "status", "buchungen", "salden", "ustva", "ustva_buchen", "importieren", "belege_offen", "beleg_hinzufuegen", "beleg_zuordnen",
-        "auslage_buchen", "git_status", "verlauf", "sync"
+        "buchung_klaeren", "auslage_buchen", "git_status", "verlauf", "sync"
     ]);
     for t in tools {
         assert_eq!(t["inputSchema"]["type"], "object");

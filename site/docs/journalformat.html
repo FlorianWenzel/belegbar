@@ -28,7 +28,7 @@
 <dt><code>option</code></dt><dd>Wird gelesen und ignoriert (z.&nbsp;B. <code>title</code>, <code>operating_currency</code>) – für Beancount gedacht. <code>plugin</code>-Zeilen werden ebenfalls übergangen.</dd>
 <dt><code>include</code></dt><dd>Bindet Dateien ein; Glob-Muster relativ zur einbindenden Datei, Treffer in sortierter Reihenfolge.</dd>
 <dt><code>open</code></dt><dd>Eröffnet ein Konto ab einem Datum. Buchungen vor diesem Datum sind ein Fehler, ebenso ein zweites <code>open</code> für dasselbe Konto.</dd>
-<dt>Buchungen</dt><dd>Datum, Flag <code>*</code> (geprüft) oder <code>!</code> (noch zu prüfen), Payee und Text in Anführungszeichen, darunter eingerückt Metadaten und Postings.</dd>
+<dt>Buchungen</dt><dd>Datum, Flag <code>*</code> (geprüft) oder <code>!</code> (ungeklärt), Payee und Text in Anführungszeichen, darunter eingerückt Metadaten und Postings.</dd>
 <dt><code>balance</code></dt><dd>Saldo eines Kontos <em>zu Beginn</em> des angegebenen Tages, also ohne Buchungen dieses Tages – wie bei Beancount.</dd>
 <dt><code>document</code></dt><dd>Verknüpft eine Datei mit einem Konto; der Pfad gilt relativ zur Journaldatei. Fehlt die Datei, meldet <code>pruefen</code> einen Fehler.</dd>
 </dl>
@@ -78,6 +78,20 @@
 2026-02-27 document Assets:Bank:Giro "../../belege/bank/2026/Kontoauszug_2026-02_FYRST.pdf"
 2026-02-28 balance Assets:Bank:Giro 968.20 EUR</code></pre>
 <p>Am Ende jeder Monatsdatei stehen ein <code>document</code> für den Auszug und ein <code>balance</code> mit dem neuen Saldo laut Bank am Folgetag. So prüft jede spätere Prüfung erneut, dass Journal und Bank übereinstimmen.</p>
+
+<h2 id="klaerungen">Entscheidungen: klaerungen.toml</h2>
+<p>Beantworten Sie bei einer Buchung <a href="belege.html#klaeren">„Wofür war das?"</a>, ändert Belegbar im Journal nur die Zeilen dieser Buchung. Damit ein erneuter Import dasselbe ergibt, steht das Ergebnis zusätzlich in <code>journal/&lt;jahr&gt;/klaerungen.toml</code>:</p>
+<pre aria-label="Eintrag in klaerungen.toml"><code>version = 1
+
+[[klaerung]]
+buchung = "2026-02-10/-3.00/1983942d"
+payee = "Muster Handel KG"
+text = "Druckerpapier"
+posten = [
+  { konto = "Expenses:Buerobedarf", betrag = "2.52" },
+  { konto = "Assets:Vorsteuer:Satz19", betrag = "0.48" },
+]</code></pre>
+<p><code>buchung</code> besteht aus Datum, Bankbetrag und einer Prüfsumme des Banktextes; gleiche Buchungen am selben Tag bekommen <code>#2</code>, <code>#3</code>, …. Beim Import gilt zuerst dieser Eintrag, dann die erste passende Regel. Ergibt eine Regel schon dasselbe, entfällt der Eintrag. Beancount liest die Datei nicht; maßgeblich bleibt das Journal.</p>
 
 <h2 id="gegenpruefen">Mit Beancount gegenprüfen</h2>
 <p>Weil das Format eine Teilmenge ist, können Sie dasselbe Journal mit <code>bean-check main.beancount</code> oder in Fava öffnen. Belegbar enthält keinen Beancount-Code und braucht Beancount nicht.</p>

@@ -9,6 +9,7 @@
 pub mod belege;
 pub mod fristen;
 pub mod git;
+pub mod klaerung;
 pub mod konfig;
 pub mod ledger;
 pub mod model;

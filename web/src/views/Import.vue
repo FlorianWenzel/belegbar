@@ -44,7 +44,7 @@ async function hochladen(e: FileUploadUploaderEvent) {
       detail: [
         `${ergebnisse.length} Datei(en)`,
         uebersprungen ? `${uebersprungen} übersprungen` : '',
-        offen ? `${offen} zu prüfen` : '',
+        offen ? `${offen} ungeklärt` : '',
         commitText(antwort.commit),
       ]
         .filter(Boolean)
@@ -55,7 +55,7 @@ async function hochladen(e: FileUploadUploaderEvent) {
       toast.add({ severity: 'warn', summary: 'Push fehlgeschlagen', detail: `Der Commit ist lokal gespeichert. ${antwort.push_fehler}`, life: 10000 })
     }
     if (offen > 0) {
-      toast.add({ severity: 'warn', summary: 'Bitte prüfen', detail: `${offen} Buchung(en) brauchen eine Zuordnung.`, life: 7000 })
+      toast.add({ severity: 'warn', summary: `${offen} ungeklärt`, detail: 'Gib in der Übersicht an, wofür diese Buchungen waren.', life: 7000 })
     }
     upload.value?.clear()
   } catch (err) {
@@ -75,7 +75,7 @@ const zeitFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '
   <header class="seitenkopf">
     <div>
       <h1>Import</h1>
-      <p>Kontoauszüge (PDF, derzeit FYRST) einlesen und per Regeln aus belegbar.toml zuordnen. Bereits importierte Umsätze werden übersprungen.</p>
+      <p>Kontoauszüge (PDF, derzeit FYRST) einlesen und zuordnen. Was Belegbar nicht erkennt, bleibt „Ungeklärt“, bis du angibst, wofür es war. Bereits importierte Umsätze werden übersprungen.</p>
     </div>
   </header>
 
@@ -133,7 +133,7 @@ const zeitFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '
           <span class="tags">
             <Tag v-if="r.uebersprungen" value="übersprungen (schon importiert)" severity="secondary" />
             <Tag v-else :value="`${r.buchungen} importiert`" :severity="r.buchungen ? 'success' : 'secondary'" />
-            <Tag v-if="r.offen && !r.uebersprungen" :value="`${r.offen} zu prüfen`" severity="warn" />
+            <Tag v-if="r.offen && !r.uebersprungen" :value="`${r.offen} ungeklärt`" severity="warn" />
           </span>
         </li>
         <li v-if="!lauf.ergebnisse.length" class="leise">Keine Dateien verarbeitet.</li>

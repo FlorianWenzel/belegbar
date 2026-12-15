@@ -10,6 +10,7 @@
 
 pub mod belege;
 pub mod dienste;
+pub mod klaeren;
 pub mod mcp;
 pub mod stdio;
 
@@ -226,6 +227,7 @@ pub fn router_mit_web(zustand: Zustand, web: Web) -> Router {
         .route("/api/status", get(status))
         .route("/api/konfig", get(konfig))
         .route("/api/buchungen", get(buchungen))
+        .route("/api/buchungen/klaeren", get(klaeren_auskunft).post(buchung_klaeren))
         .route("/api/salden", get(salden))
         .route("/api/ustva/{jahr}/{quartal}", get(ustva))
         .route("/api/ustva/{jahr}/{quartal}/buchen", post(ustva_buchen))
@@ -551,9 +553,40 @@ fn koerper<T: serde::de::DeserializeOwned>(body: &Bytes) -> Result<T, Response> 
 }
 
 #[derive(Deserialize)]
+struct KlaerenQuery {
+    buchung: String,
+    /// Beleg im Eingang, der gerade zugeordnet wird
+    beleg: Option<String>,
+}
+
+/// Konten, Vorschläge und Vorbelegung für „Wofür war das?"
+async fn klaeren_auskunft(State(z): Z, q: Result<Query<KlaerenQuery>, QueryRejection>) -> Response {
+    let Ok(Query(q)) = q else {
+        return fehler(StatusCode::BAD_REQUEST, "Parameter `buchung` (Schlüssel) fehlt");
+    };
+    json_antwort(blockierend(move || klaeren::auskunft(&z.root, &q.buchung, q.beleg.as_deref())).await)
+}
+
+async fn buchung_klaeren(State(z): Z, body: Bytes) -> Response {
+    let a = match koerper(&body).and_then(|v| klaeren::Anfrage::aus_json(v).map_err(|e| fehler(StatusCode::BAD_REQUEST, e))) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    json_antwort(
+        blockierend(move || {
+            let _sperre = z.sperre();
+            a.ausfuehren(&z.root, z.commit)
+        })
+        .await,
+    )
+}
+
+#[derive(Deserialize)]
 struct ZuordnenAnfrage {
     datei: String,
     buchung: String,
+    /// ungeklärte Buchung im selben Schritt klären
+    klaerung: Option<klaeren::Angaben>,
 }
 
 async fn beleg_zuordnen(State(z): Z, body: Bytes) -> Response {
@@ -564,7 +597,7 @@ async fn beleg_zuordnen(State(z): Z, body: Bytes) -> Response {
     json_antwort(
         blockierend(move || {
             let _sperre = z.sperre();
-            belege::zuordnen(&z.root, &a.datei, &a.buchung, z.commit)
+            belege::zuordnen_und_klaeren(&z.root, &a.datei, &a.buchung, a.klaerung.as_ref(), z.commit)
         })
         .await,
     )

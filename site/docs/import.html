@@ -29,7 +29,7 @@
 <h2 id="ablauf">Was beim Import passiert</h2>
 <ol>
 <li>Jeder Auszug wird gelesen: Zeitraum, alter Saldo, Bewegungen, neuer Saldo. <strong>Alter Saldo + Bewegungen muss den neuen Saldo ergeben</strong> – sonst bricht der Import ab. Das Jahr einer Buchung kommt aus der Jahreszeile unter der Buchung; fehlt sie, aus dem Auszugszeitraum (auch über den Jahreswechsel). Liegt eine Buchung nicht zwischen 7&nbsp;Tagen vor Beginn und dem Ende des Zeitraums, bricht der Import mit einer Fehlermeldung ab.</li>
-<li>Jede Bewegung läuft durch die <a href="#regeln">Regeln</a>. Erkannte Bewegungen bekommen Flag <code>*</code>, unerkannte <code>!</code> und das Sammelkonto.</li>
+<li>Jede Bewegung läuft durch die <a href="#regeln">Regeln</a>. Erkannte Bewegungen bekommen Flag <code>*</code>, unerkannte bleiben <a href="belege.html#klaeren">ungeklärt</a>: <code>!</code> und das Sammelkonto.</li>
 <li>Erst wenn <em>alle</em> angegebenen PDFs gültig sind, wird geschrieben: das PDF nach <code>belege/bank/&lt;jahr&gt;/</code>, die Buchungen nach <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;.beancount</code>, jeweils mit <code>beleg</code>, <code>bank</code>, <code>document</code> und <code>balance</code>.</li>
 <li>Bei aktivem Git entsteht genau ein Commit mit genau diesen Dateien, z.&nbsp;B. <code>Import Kontoauszug 2026-07 (3 Buchungen)</code>.</li>
 </ol>
@@ -40,13 +40,14 @@
 <p>Der Dateiname richtet sich nach dem Monat des Auszugsendes. Welcher Auszug in einer Datei steht, erkennt Belegbar am Zeitraum in ihrer Kopfzeile (<code>; FYRST-Kontoauszug 01.03.2026–15.03.2026</code>). Kommt ein <em>weiterer</em> Auszug für denselben Monat hinzu, schreibt Belegbar ihn nach <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;-b.beancount</code> (dann <code>-c</code>, …) und legt sein PDF als <code>Kontoauszug_&lt;von&gt;_bis_&lt;bis&gt;_FYRST.pdf</code> ab, etwa <code>Kontoauszug_2026-03-16_bis_2026-03-31_FYRST.pdf</code>. Das <code>include "journal/*/[0-9]*.beancount"</code> in <code>main.beancount</code> erfasst auch diese Dateien. Überschneidet sich der Zeitraum mit einem schon importierten Auszug, bricht der Import ab – dieselben Buchungen stünden sonst doppelt im Journal.</p>
 
 <h2 id="erneut">Erneut importieren</h2>
-<p>Ist derselbe Auszug (gleicher Zeitraum) schon importiert, wird er übersprungen. Mit <code>--force</code> werden seine Datei und sein PDF neu geschrieben – etwa nachdem Sie eine Regel ergänzt haben. Dabei gehen manuelle Änderungen <em>in dieser Datei</em> verloren. Hat die Datei nicht committete Änderungen, bricht Belegbar vorher ab; committen oder verwerfen Sie sie zuerst.</p>
+<p>Ist derselbe Auszug (gleicher Zeitraum) schon importiert, wird er übersprungen. Mit <code>--force</code> werden seine Datei und sein PDF neu geschrieben – etwa nachdem Sie eine Regel ergänzt haben. Dabei gehen Änderungen von Hand <em>in dieser Datei</em> verloren. Belege und Antworten auf „Wofür war das?" bleiben: Sie stehen zusätzlich in <code>belege.beancount</code> und <a href="journalformat.html#klaerungen"><code>klaerungen.toml</code></a>. Hat die Datei nicht committete Änderungen, bricht Belegbar vorher ab; committen oder verwerfen Sie sie zuerst.</p>
 <div class="note"><p>Handbuchungen gehören deshalb nach <code>journal/&lt;jahr&gt;/manuell.beancount</code>, nicht in die Monatsdateien.</p></div>
 
 <h2 id="regeln">Regeln schreiben</h2>
+<p>Meist brauchen Sie das nicht: In der Oberfläche geben Sie bei einer <a href="belege.html#klaeren">ungeklärten Buchung</a> an, wofür sie war, und wählen „immer so" – Belegbar schreibt die Regel dann selbst. Für alles Weitere gilt:</p>
 <p>Regeln stehen als <code>[[regel]]</code> in <code>belegbar.toml</code>; die vollständige Referenz steht unter <a href="konfiguration.html#regel">Konfiguration</a>. Vorgehen in der Praxis:</p>
 <ol>
-<li>Importieren, <code>belegbar pruefen</code> listet die offenen Buchungen.</li>
+<li>Importieren, <code>belegbar pruefen</code> listet die ungeklärten Buchungen.</li>
 <li>Im Metadatum <code>bank</code> steht der Originaltext. Wählen Sie einen Begriff (<code>enthaelt</code>), die Gegenpartei (<code>gegenpartei</code>) oder einen regulären Ausdruck (<code>regex</code>), der genau diese Bewegungen trifft.</li>
 <li>Gegenkonto, Payee und Text festlegen; bei Rechnungen mit 19&nbsp;% Umsatzsteuer <code>vorsteuer = 19</code>.</li>
 <li>Spezielle Regeln nach oben – die erste passende gewinnt.</li>

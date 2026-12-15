@@ -3,7 +3,7 @@
 //! `POST /mcp` mit einfacher `application/json`-Antwort) und von stdio (`belegbar mcp`, siehe
 //! [`crate::stdio`]). Die Werkzeuge nutzen dieselben Funktionen wie die REST-API (`dienste`).
 
-use crate::belege;
+use crate::{belege, klaeren};
 use crate::dienste::{self, DienstFehler, Filter};
 use crate::Zustand;
 use chrono::NaiveDate;
@@ -23,7 +23,7 @@ pub fn anleitung(z: &Zustand) -> String {
         Err(_) => ("einer Firma".to_string(), Default::default()),
     };
     let git = if dienste::git_aktiv(&z.root) && z.commit {
-        "Das Datenverzeichnis ist ein git-Repository: jede Änderung (Import, UStVA, Belege, Auslagen) wird \
+        "Das Datenverzeichnis ist ein git-Repository: jede Änderung (Import, UStVA, Belege, Klärungen, Auslagen) wird \
 genau ein (ggf. signierter) git-Commit mit nur den betroffenen Dateien; das Ergebnis nennt ihn im Feld `commit`. \
 Dateien mit nicht committeten Änderungen werden nicht überschrieben. git_status und verlauf zeigen den Stand, \
 sync gleicht mit dem Remote ab (fetch, fast-forward, push bzw. rebase; Konflikte werden nicht automatisch gelöst)."
@@ -37,10 +37,11 @@ nicht committet. git_status, verlauf und sync stehen trotzdem zur Verfügung."
         "Belegbar: Buchhaltung {firma}. Das Journal liegt im Beancount-Format vor (nur EUR, Kontonummern als \
 Metadatum `skr04`); die Buchungen stammen überwiegend aus Kontoauszügen (PDF), die importiert, per Regeln \
 aus belegbar.toml zugeordnet und gegen die Auszugssalden geprüft werden. Bankkonto: {bank}. Mit `!` \
-markierte Buchungen und Buchungen auf {ungeklaert} sind noch offen. Beträge sind Strings mit zwei \
+markierte Buchungen und Buchungen auf {ungeklaert} sind noch ungeklärt (status: `offen`); buchung_klaeren hält fest, wofür sie waren – den \
+Zweck und den Steuersatz nennt der Nutzer, nicht raten. Beträge sind Strings mit zwei \
 Nachkommastellen; Vorzeichen nach Beancount (Soll positiv, Haben negativ). Rechnungen und Quittungen liegen im Eingang, bis sie einer Buchung zugeordnet sind \
 (belege_offen). Lesen: status, buchungen, salden, ustva, belege_offen, git_status, verlauf. Schreiben (nur nach \
-Rückfrage beim Nutzer): ustva_buchen, importieren, beleg_hinzufuegen, beleg_zuordnen, auslage_buchen, sync. {git}",
+Rückfrage beim Nutzer): ustva_buchen, importieren, beleg_hinzufuegen, beleg_zuordnen, buchung_klaeren, auslage_buchen, sync. {git}",
         bank = konten.bank,
         ungeklaert = konten.ungeklaert,
     )
@@ -52,6 +53,37 @@ fn antwort(id: &Value, result: Value) -> Value {
 
 pub fn rpc_fehler(id: &Value, code: i64, message: impl Into<String>) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message.into() } })
+}
+
+/// Felder der Klärung für `buchung_klaeren` (mit `buchung`, `beleg`, `nur_pruefen`) und `beleg_zuordnen`
+fn klaerung_felder(mit_buchung: bool) -> Value {
+    let mut f = json!({
+        "konto": { "type": "string", "description": "Konto aus `konten`, z. B. Expenses:Buerobedarf; auch eindeutige SKR04-Nummer oder Name" },
+        "neues_konto": {
+            "type": "object",
+            "description": "statt konto: neues Aufwandskonto anlegen",
+            "properties": {
+                "name": { "type": "string", "description": "z. B. Bürobedarf" },
+                "skr04": { "type": "string", "description": "nur, wenn der Nutzer die Nummer nennt" }
+            },
+            "required": ["name"],
+            "additionalProperties": false
+        },
+        "ust_satz": { "type": "string", "enum": ["19", "7", "0"], "default": "0", "description": "enthaltene Umsatzsteuer laut Rechnung; 0 = keine" },
+        "text": { "type": "string", "description": "kurze Beschreibung; fehlt sie, bleibt der Buchungstext" },
+        "immer": { "type": "boolean", "default": false, "description": "bei diesem Empfänger künftig immer so" },
+        "muster": { "type": "string", "description": "Anfang des Empfängernamens, an dem er erkannt wird; Standard: `empfaenger`" },
+        "auch": { "type": "array", "items": { "type": "string" }, "description": "Schlüssel weiterer ungeklärter Buchungen aus `gleiche`" },
+        "nachtrag_ok": { "type": "boolean", "default": false, "description": "Steuer in einem schon verbuchten UStVA-Quartal ändern (danach ustva_buchen für die Korrektur); Nutzer fragen" },
+        "bestaetigen": { "type": "boolean", "default": false },
+        "zuruecksetzen": { "type": "boolean", "default": false }
+    });
+    if mit_buchung {
+        f["buchung"] = json!({ "type": "string", "description": "Schlüssel der Buchung (status: offen[].buchung, buchungen: schluessel)" });
+        f["beleg"] = json!({ "type": "string", "description": "Beleg im Eingang, der im selben Schritt zugeordnet wird" });
+        f["nur_pruefen"] = json!({ "type": "boolean", "default": false, "description": "nichts schreiben, nur das Ergebnis zeigen" });
+    }
+    f
 }
 
 fn werkzeuge() -> Value {
@@ -69,8 +101,8 @@ fn werkzeuge() -> Value {
             "name": "status",
             "title": "Prüfergebnis",
             "description": "Prüft das Journal (Soll = Haben, eröffnete Konten, Salden laut Kontoauszug, vorhandene Belege) \
-und liefert Anzahl Buchungen und Saldenprüfungen, alle Fehler mit Datei und Zeile sowie die noch offenen \
-Buchungen (Flag `!` oder Sammelkonto für Ungeklärtes). Enthält auch Firma und Kontenrollen aus belegbar.toml, die Anzahl der Buchungen ohne Beleg (`ohne_beleg`) und offenen \
+und liefert Anzahl Buchungen und Saldenprüfungen, alle Fehler mit Datei und Zeile sowie die ungeklärten \
+Buchungen (`offen`: Flag `!` oder Sammelkonto; mit Schlüssel `buchung` für buchung_klaeren). Enthält auch Firma und Kontenrollen aus belegbar.toml, die Anzahl der Buchungen ohne Beleg (`ohne_beleg`) und offenen \
 Belege (`belege_offen`) sowie die nächsten Fristen (`fristen`). Nur lesend.",
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
             "annotations": { "readOnlyHint": true }
@@ -136,8 +168,8 @@ wenn das Journal fehlerfrei ist und etwas zu verbuchen ist. Vorher mit `ustva` p
             "description": "SCHREIBT INS DATENVERZEICHNIS: liest FYRST-Kontoauszüge (PDF) ein, prüft sie gegen alten und neuen \
 Saldo, ordnet die Umsätze per Regeln aus belegbar.toml zu, legt das PDF unter belege/bank/<jahr>/ ab und schreibt journal/<jahr>/<jahr>-<monat>.beancount (ein weiterer \
 Auszug desselben Monats: <jahr>-<monat>-b.beancount; überschneidende Zeiträume sind ein Fehler). Ein schon \
-importierter Auszug wird nur mit force=true samt PDF ersetzt (dabei gehen manuelle Änderungen in \
-dieser Datei verloren). Erst wenn alle PDFs gültig sind, wird geschrieben; bei aktivem git entsteht genau ein \
+importierter Auszug wird nur mit force=true samt PDF ersetzt (dabei gehen Änderungen von Hand in \
+dieser Datei verloren; Klärungen und Belege bleiben). Erst wenn alle PDFs gültig sind, wird geschrieben; bei aktivem git entsteht genau ein \
 Commit mit den geschriebenen Dateien. Ergebnis: `importiert` (je Auszug), `commit` (hash, nachricht oder null), \
 ggf. `push_fehler`.",
             "inputSchema": {
@@ -195,14 +227,40 @@ Ein git-Commit. Danach mit belege_offen die Vorschläge ansehen.",
             "title": "Beleg zuordnen",
             "description": "SCHREIBT INS DATENVERZEICHNIS: ordnet einen Beleg aus dem Eingang einer Buchung zu (Schlüssel aus \
 belege_offen), verschiebt ihn nach belege/rechnungen/<jahr>/ und schreibt die Verknüpfung nach journal/<jahr>/belege.beancount \
-(übersteht einen erneuten Import). Ein git-Commit. Weichen die Beträge ab, steht das in `hinweis`. Vorher den Nutzer fragen.",
+(übersteht einen erneuten Import). Ist die Buchung ungeklärt (`ungeklaert`), am besten im selben Schritt mit `klaerung` angeben, wofür \
+sie war (wie bei buchung_klaeren). Ein git-Commit. Weichen die Beträge ab, steht das in `hinweis`. Vorher den Nutzer fragen.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "datei": { "type": "string", "description": "Beleg im Eingang, z. B. belege/eingang/2026/2026-03-02_haufe-1a2b3c.pdf" },
-                    "buchung": { "type": "string", "description": "Schlüssel der Buchung, z. B. 2026-03-05/-29.75/9f86d081" }
+                    "buchung": { "type": "string", "description": "Schlüssel der Buchung, z. B. 2026-03-05/-29.75/9f86d081" },
+                    "klaerung": {
+                        "type": "object",
+                        "description": "Antwort auf „Wofür war das?\", Felder wie bei buchung_klaeren",
+                        "properties": klaerung_felder(false),
+                        "additionalProperties": false
+                    }
                 },
                 "required": ["datei", "buchung"],
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false }
+        },
+        {
+            "name": "buchung_klaeren",
+            "title": "Buchung klären",
+            "description": "SCHREIBT INS JOURNAL: beantwortet für eine ungeklärte Buchung „Wofür war das?\" (oder ändert eine schon \
+geklärte). Ablauf: 1. nur mit `buchung` aufrufen – das schreibt nichts und liefert `konten`, `vorschlaege`, den vorbelegten \
+`ust_satz` (mit `ust_quelle`; null = unbekannt, nicht raten) und `gleiche` ungeklärte Buchungen. 2. den Nutzer fragen, wofür die \
+Zahlung war und welche Umsatzsteuer auf der Rechnung steht. 3. mit `nur_pruefen: true` die Aufteilung, `hinweise` und \
+`nachtrag` ansehen, 4. schreiben. Genau eines angeben: `konto`, `neues_konto`, `bestaetigen` (Konto stimmt schon, nur das Flag `!` \
+entfernen) oder `zuruecksetzen` (wieder ungeklärt). `immer` merkt die Zuordnung für den Empfänger (in belegbar.toml), nur auf \
+ausdrücklichen Wunsch. Mit `beleg` wird ein Beleg aus dem Eingang im selben Commit zugeordnet. Die Entscheidung übersteht einen \
+erneuten Import. SKR04-Nummern nie selbst ausdenken. Ein git-Commit.",
+            "inputSchema": {
+                "type": "object",
+                "properties": klaerung_felder(true),
+                "required": ["buchung"],
                 "additionalProperties": false
             },
             "annotations": { "readOnlyHint": false, "destructiveHint": false }
@@ -366,8 +424,17 @@ fn werkzeug_aufrufen(z: &Zustand, name: &str, args: &Value) -> Result<Value, Str
         }
         "beleg_zuordnen" => {
             let (datei, buchung): (String, String) = (pflicht(args, "datei")?, pflicht(args, "buchung")?);
+            let klaerung: Option<klaeren::Angaben> = arg(args, "klaerung")?;
             let _sperre = z.sperre();
-            dienst(belege::zuordnen(root, &datei, &buchung, z.commit).map(|r| ok_ergebnis(&r)))
+            dienst(belege::zuordnen_und_klaeren(root, &datei, &buchung, klaerung.as_ref(), z.commit).map(|r| ok_ergebnis(&r)))
+        }
+        "buchung_klaeren" => {
+            let a = klaeren::Anfrage::aus_json(args.clone())?;
+            if a.nur_auskunft() {
+                return dienst(klaeren::auskunft(root, &a.buchung, a.beleg.as_deref()).map(|r| ok_ergebnis(&r)));
+            }
+            let _sperre = z.sperre();
+            dienst(a.ausfuehren(root, z.commit).map(|r| ok_ergebnis(&r)))
         }
         "auslage_buchen" => {
             let mut args = args.clone();

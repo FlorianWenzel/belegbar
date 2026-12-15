@@ -3,11 +3,11 @@
 //! Die Regeln stehen als `[[regel]]` in `belegbar.toml` und werden hier einmal kompiliert
 //! (reguläre Ausdrücke, Vorlagen). Die erste passende Regel gewinnt. Jede Regel liefert die
 //! Gegenbuchungen ohne die Bankseite (die ergänzt der Renderer). Was keine Regel erkennt,
-//! landet mit Flag `!` auf dem Konto `konten.ungeklaert` und muss vor dem Abschluss von Hand
-//! zugeordnet werden.
+//! landet mit Flag `!` auf dem Konto `konten.ungeklaert` und muss vor dem Abschluss geklärt werden
+//! (siehe [`belegbar_core::klaerung`]; Entscheidungen zu einzelnen Buchungen gehen den Regeln vor).
 //!
 //! Vorlagen (payee, text, konto, meta) kennen die Platzhalter `{monat}` (MM/JJJJ des
-//! Buchungsdatums), `{1}` … `{9}` (Gruppen aus `regex`), `{finanzamt}`, `{firma}` und
+//! Buchungsdatums), `{gegenpartei}`, `{zweck}` (die ersten 80 Zeichen des Banktextes), `{1}` … `{9}` (Gruppen aus `regex`), `{finanzamt}`, `{firma}` und
 //! `{konten.<rolle>}`; `{{` und `}}` stehen für geschweifte Klammern.
 
 use crate::fyrst::Bewegung;
@@ -33,14 +33,43 @@ pub struct Vorschlag {
     pub meta: Vec<(String, String)>,
 }
 
-/// Teilt einen Bruttobetrag in Netto + 19 % Vorsteuer. Der Nettobetrag wird kaufmännisch
-/// (half away from zero) auf Cent gerundet, die Vorsteuer ist die Differenz – wie auf der Rechnung.
-pub fn brutto_mit_vorsteuer(brutto: Decimal, konto: &str, vorsteuer_konto: &str) -> Vec<Gegenbuchung> {
-    let netto = (brutto / Decimal::new(119, 2)).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+/// Teilt einen Bruttobetrag in Netto + Steuer (`satz` in Prozent). Der Nettobetrag wird kaufmännisch
+/// (half away from zero) auf Cent gerundet, die Steuer ist die Differenz – wie auf der Rechnung.
+pub fn brutto_aufteilen(brutto: Decimal, satz: u32, konto: &str, steuer_konto: &str) -> Vec<Gegenbuchung> {
+    let netto = (brutto / Decimal::new(100 + satz as i64, 2)).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
     vec![
         Gegenbuchung { konto: konto.to_string(), betrag: netto },
-        Gegenbuchung { konto: vorsteuer_konto.to_string(), betrag: brutto - netto },
+        Gegenbuchung { konto: steuer_konto.to_string(), betrag: brutto - netto },
     ]
+}
+
+/// [`brutto_aufteilen`] mit 19 %
+pub fn brutto_mit_vorsteuer(brutto: Decimal, konto: &str, vorsteuer_konto: &str) -> Vec<Gegenbuchung> {
+    brutto_aufteilen(brutto, 19, konto, vorsteuer_konto)
+}
+
+/// So viele Zeichen des Banktextes werden zum Buchungstext, wenn keine Regel einen vorgibt
+const ZWECK_ZEICHEN: usize = 80;
+
+/// Buchungstext ohne Regel
+pub fn zweck(banktext: &str) -> String {
+    banktext.chars().take(ZWECK_ZEICHEN).collect()
+}
+
+/// Die Bankbewegung zu einer importierten Buchung, aus Datum, Bankbetrag und Metadatum `bank` (höchstens
+/// 160 Zeichen). Die Gegenpartei ist der Payee, wenn der Banktext mit ihm beginnt (so schreibt ihn
+/// der Import ohne Regel), sonst unbekannt. `None` ohne Metadatum `bank`.
+pub fn bewegung_aus(b: &Buchung, bank: &str) -> Option<Bewegung> {
+    let text = b.meta.get("bank")?;
+    let zeilen = match text.strip_prefix(b.payee.as_str()) {
+        _ if text.is_empty() => vec![],
+        Some("") => vec![text.clone()],
+        Some(rest) if !b.payee.is_empty() && rest.starts_with(' ') => vec![b.payee.clone(), rest[1..].to_string()],
+        _ => vec![text.clone()],
+    };
+    // Bewegungen ohne Verwendungszweck nennen den Vorgang als Payee
+    let vorgang = if text.is_empty() { b.payee.clone() } else { String::new() };
+    Some(Bewegung { datum: b.datum, valuta: b.datum, betrag: b.betrag(bank), vorgang, zeilen })
 }
 
 // ---------------------------------------------------------------- Vorlagen
@@ -49,6 +78,8 @@ pub fn brutto_mit_vorsteuer(brutto: Decimal, konto: &str, vorsteuer_konto: &str)
 enum Teil {
     Text(String),
     Monat,
+    Gegenpartei,
+    Zweck,
     Gruppe(usize),
 }
 
@@ -82,15 +113,17 @@ impl Vorlage {
                         }
                     }
                     let wert = match name.as_str() {
-                        "monat" => None,
-                        "finanzamt" => Some(k.firma.finanzamt.clone()),
-                        "firma" => Some(k.firma.name.clone()),
-                        "konten.bank" => Some(k.konten.bank.clone()),
-                        "konten.vorsteuer_19" => Some(k.konten.vorsteuer_19.clone()),
-                        "konten.ust_forderung" => Some(k.konten.ust_forderung.clone()),
-                        "konten.ust_verbindlichkeit" => Some(k.konten.ust_verbindlichkeit.clone()),
-                        "konten.ust_19" => Some(k.konten.ust_19.clone()),
-                        "konten.ungeklaert" => Some(k.konten.ungeklaert.clone()),
+                        "monat" => Err(Teil::Monat),
+                        "gegenpartei" => Err(Teil::Gegenpartei),
+                        "zweck" => Err(Teil::Zweck),
+                        "finanzamt" => Ok(k.firma.finanzamt.clone()),
+                        "firma" => Ok(k.firma.name.clone()),
+                        "konten.bank" => Ok(k.konten.bank.clone()),
+                        "konten.vorsteuer_19" => Ok(k.konten.vorsteuer_19.clone()),
+                        "konten.ust_forderung" => Ok(k.konten.ust_forderung.clone()),
+                        "konten.ust_verbindlichkeit" => Ok(k.konten.ust_verbindlichkeit.clone()),
+                        "konten.ust_19" => Ok(k.konten.ust_19.clone()),
+                        "konten.ungeklaert" => Ok(k.konten.ungeklaert.clone()),
                         n if n.parse::<usize>().is_ok() => {
                             let g: usize = n.parse().unwrap();
                             if g == 0 || g > gruppen {
@@ -107,12 +140,12 @@ impl Vorlage {
                         n => return Err(format!("unbekannter Platzhalter {{{n}}} in „{s}\"")),
                     };
                     match wert {
-                        Some(w) => text.push_str(&w),
-                        None => {
+                        Ok(w) => text.push_str(&w),
+                        Err(teil) => {
                             if !text.is_empty() {
                                 teile.push(Teil::Text(std::mem::take(&mut text)));
                             }
-                            teile.push(Teil::Monat);
+                            teile.push(teil);
                         }
                     }
                 }
@@ -131,6 +164,8 @@ impl Vorlage {
             match t {
                 Teil::Text(s) => out.push_str(s),
                 Teil::Monat => out.push_str(&b.datum.format("%m/%Y").to_string()),
+                Teil::Gegenpartei => out.push_str(b.gegenpartei()),
+                Teil::Zweck => out.push_str(&zweck(&b.text())),
                 Teil::Gruppe(g) => out.push_str(gruppen.and_then(|c| c.get(*g)).map_or("", |m| m.as_str())),
             }
         }
@@ -149,7 +184,8 @@ struct Regel {
     payee: Vorlage,
     text: Vorlage,
     konto: Vorlage,
-    vorsteuer: bool,
+    /// Steuersatz und Steuerkonto, wenn der Betrag aufgeteilt wird
+    steuer: Option<(u32, String)>,
     meta: Vec<(String, Vorlage)>,
     meta_regex: Vec<(String, Regex)>,
     /// `beleg_noetig = false`
@@ -165,6 +201,11 @@ impl Regel {
         let regex = d.regex.as_deref().map(|r| kompilieren(r, "regex")).transpose()?;
         let gruppen = regex.as_ref().map_or(0, |r| r.captures_len() - 1);
         let vorlage = |s: &str, feld: &str| Vorlage::neu(s, k, gruppen).map_err(|e| format!("{feld}: {e}"));
+        let steuer = match (d.vorsteuer, d.ust_satz) {
+            (Some(satz), _) => Some((satz, k.konten.vorsteuer_19.clone())),
+            (None, Some(satz)) => Some((satz, k.konten.steuerkonto(&d.konto, satz)?.to_string())),
+            (None, None) => None,
+        };
         Ok(Regel {
             enthaelt: d.enthaelt.clone(),
             richtung: d.richtung,
@@ -172,7 +213,7 @@ impl Regel {
             payee: vorlage(&d.payee, "payee")?,
             text: vorlage(&d.text, "text")?,
             konto: vorlage(&d.konto, "konto")?,
-            vorsteuer: d.vorsteuer.is_some(),
+            steuer,
             ohne_beleg: d.beleg_noetig == Some(false),
             meta: d.meta.iter().map(|(n, v)| Ok((n.clone(), vorlage(v, &format!("meta.{n}"))?))).collect::<Result<_, String>>()?,
             meta_regex: d
@@ -184,7 +225,7 @@ impl Regel {
         })
     }
 
-    fn anwenden(&self, b: &Bewegung, vorsteuer_konto: &str) -> Option<Vorschlag> {
+    fn anwenden(&self, b: &Bewegung) -> Option<Vorschlag> {
         let text = b.text();
         if !self.enthaelt.is_empty() && !self.enthaelt.iter().any(|t| text.contains(t.as_str())) {
             return None;
@@ -205,10 +246,9 @@ impl Regel {
         };
         let g = gruppen.as_ref();
         let konto = self.konto.fuellen(b, g);
-        let buchungen = if self.vorsteuer {
-            brutto_mit_vorsteuer(-b.betrag, &konto, vorsteuer_konto)
-        } else {
-            vec![Gegenbuchung { konto, betrag: -b.betrag }]
+        let buchungen = match &self.steuer {
+            Some((satz, steuer_konto)) => brutto_aufteilen(-b.betrag, *satz, &konto, steuer_konto),
+            None => vec![Gegenbuchung { konto, betrag: -b.betrag }],
         };
         let mut meta: Vec<(String, String)> = self.meta.iter().map(|(n, v)| (n.clone(), v.fuellen(b, g))).collect();
         for (n, r) in &self.meta_regex {
@@ -225,7 +265,6 @@ impl Regel {
 #[derive(Debug, Clone)]
 pub struct Regelwerk {
     regeln: Vec<Regel>,
-    vorsteuer_konto: String,
     ungeklaert: String,
 }
 
@@ -237,7 +276,7 @@ impl Regelwerk {
             .enumerate()
             .map(|(i, d)| Regel::neu(d, k).map_err(|e| format!("Regel {}: {e}", d.bezeichnung(i))))
             .collect::<Result<_, _>>()?;
-        Ok(Regelwerk { regeln, vorsteuer_konto: k.konten.vorsteuer_19.clone(), ungeklaert: k.konten.ungeklaert.clone() })
+        Ok(Regelwerk { regeln, ungeklaert: k.konten.ungeklaert.clone() })
     }
 
     pub fn anzahl(&self) -> usize {
@@ -256,16 +295,21 @@ impl Regelwerk {
             vorgang: String::new(),
             zeilen: vec![text.clone()],
         };
-        self.regeln.iter().find(|r| r.anwenden(&bewegung, &self.vorsteuer_konto).is_some()).is_some_and(|r| r.ohne_beleg)
+        self.erste(&bewegung).is_some_and(|i| self.regeln[i].ohne_beleg)
+    }
+
+    /// Nummer (ab 0) der ersten passenden Regel
+    pub fn erste(&self, b: &Bewegung) -> Option<usize> {
+        self.regeln.iter().position(|r| r.anwenden(b).is_some())
     }
 
     /// Erste passende Regel; sonst Flag `!` und Konto `konten.ungeklaert`.
     pub fn vorschlag(&self, b: &Bewegung) -> Vorschlag {
-        self.regeln.iter().find_map(|r| r.anwenden(b, &self.vorsteuer_konto)).unwrap_or_else(|| {
+        self.regeln.iter().find_map(|r| r.anwenden(b)).unwrap_or_else(|| {
             let text = b.text();
             Vorschlag {
                 payee: if b.gegenpartei().is_empty() { b.vorgang.clone() } else { b.gegenpartei().to_string() },
-                text: text.chars().take(80).collect(),
+                text: zweck(&text),
                 buchungen: vec![Gegenbuchung { konto: self.ungeklaert.clone(), betrag: -b.betrag }],
                 sicher: false,
                 meta: vec![],
@@ -385,6 +429,28 @@ meta = { art = "Einlage" }
         // ohne Gegenpartei → Vorgang als Payee
         let v = w.vorschlag(&bewegung("2026-02-18", -500, &[]));
         assert_eq!(v.payee, "SEPA Überweisung");
+    }
+
+    #[test]
+    fn steuersatz_und_platzhalter_der_festen_zuordnung() {
+        let regel = |konto: &str, satz: u32| {
+            let t = format!(
+                "[konten]\nvorsteuer_7 = \"Assets:V7\"\nust_7 = \"Liabilities:U7\"\n[[regel]]\ngegenpartei = \"Verlag\"\n\
+                 payee = \"{{gegenpartei}}\"\ntext = \"{{zweck}}\"\nkonto = \"{konto}\"\nust_satz = {satz}"
+            );
+            Regelwerk::neu(&Konfig::aus_text(&t).unwrap())
+        };
+        let b = bewegung("2026-03-04", -1070, &["Verlag Nord", "Buch 7"]);
+        let v = regel("Expenses:Buecher", 7).unwrap().vorschlag(&b);
+        assert_eq!((v.payee.as_str(), v.text.as_str()), ("Verlag Nord", "Verlag Nord Buch 7"));
+        assert_eq!(v.buchungen[1], Gegenbuchung { konto: "Assets:V7".into(), betrag: Decimal::new(70, 2) });
+        // Einnahme: Umsatzsteuer, im Haben
+        let b = bewegung("2026-03-04", 11900, &["Verlag Nord"]);
+        let v = regel("Income:Erloese", 19).unwrap().vorschlag(&b);
+        assert_eq!(v.buchungen[1], Gegenbuchung { konto: "Liabilities:Umsatzsteuer:Satz19".into(), betrag: Decimal::new(-1900, 2) });
+        let v = regel("Income:Erloese", 7).unwrap().vorschlag(&b);
+        assert_eq!((v.buchungen[0].betrag, v.buchungen[1].konto.as_str()), (Decimal::new(-11121, 2), "Liabilities:U7"));
+        assert!(regel("Equity:X", 7).unwrap_err().contains("keine Umsatzsteuer"));
     }
 
     #[test]
