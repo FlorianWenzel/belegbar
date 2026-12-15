@@ -20,7 +20,7 @@ toml = "1.2.3"
 
 # libssh2 nutzt unter Windows sonst WinCNG, und das kann keine ed25519-Schlüssel (unsere Deploy-Keys)
 [target.'cfg(windows)'.dependencies]
-libssh2-sys = { version = "0.3", features = ["openssl-on-win32"], optional = true }
+libssh2-sys = { version = "0.3", features = ["openssl-on-win32", "vendored-openssl"], optional = true }
 
 [features]
 default = ["libgit2"]

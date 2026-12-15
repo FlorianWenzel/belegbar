@@ -66,13 +66,17 @@ jobs:
           git config --global user.name CI
           git config --global user.email ci@example.invalid
           git config --global init.defaultBranch main
+      - name: Perl für OpenSSL
+        # das Perl von Git Bash kann OpenSSL unter Windows nicht konfigurieren
+        if: runner.os == 'Windows'
+        run: echo 'OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe' >> "$GITHUB_ENV"
       - name: Web-Oberfläche
         run: cd web && npm ci && npm run build
       - name: Tests
         env:
           BELEGBAR_TEST_SSH_URL: git@github.com:FlorianWenzel/belegbar-demo.git
           BELEGBAR_TEST_SSH_KEY: ${{ secrets.DEMO_DEPLOY_KEY }}
-        run: cargo test --workspace --locked -- --nocapture 2>&1 | tee test.log | grep -vE '^test .* ok$|^\s*Compiling|^running' ; exit ${PIPESTATUS[0]}
+        run: cargo test --workspace --locked --no-fail-fast -- --nocapture 2>&1 | tee test.log | grep -vE '^test .* ok$|^\s*Compiling|^running' ; exit ${PIPESTATUS[0]}
       - name: Kommandozeile
         run: cargo build --release --locked -p belegbar
       - name: Desktop-App

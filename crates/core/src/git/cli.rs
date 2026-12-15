@@ -256,13 +256,19 @@ impl Umsetzung for CliGit {
 
     fn verlauf(&self, n: usize) -> GitErgebnis<Vec<CommitInfo>> {
         let anzahl = format!("-n{n}");
-        let aus = self.lauf(&[
+        // Ohne allowedSignersFile meldet git SSH-signierte Commits als unsigniert (`N`). Mit einer leeren
+        // Liste prüft es die Signatur und meldet `U` (gültig, Schlüssel nicht als vertraut eingetragen).
+        let liste_fehlt = !self.ausfuehren(&["config", "--get", "gpg.ssh.allowedSignersFile"], false)?.status.success();
+        let leere_liste: &[&str] = if liste_fehlt { &["-c", "gpg.ssh.allowedSignersFile=/dev/null"] } else { &[] };
+        let mut args = leere_liste.to_vec();
+        args.extend([
             "log",
             &anzahl,
             "--no-color",
             "--name-only",
             "--format=%x1e%H%x1f%h%x1f%aI%x1f%an%x1f%ae%x1f%G?%x1f%s",
-        ])?;
+        ]);
+        let aus = self.lauf(&args)?;
         Ok(aus
             .split('\x1e')
             .filter(|t| !t.trim().is_empty())
