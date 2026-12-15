@@ -510,7 +510,8 @@ Zusätzliche Funktionen der Android-App:
 
 **Datenschutz:** Bilder und erkannter Text bleiben auf dem Gerät. ML Kit selbst übermittelt aber laut Google
 [Nutzungs- und Leistungsdaten](https://developers.google.com/ml-kit/terms) (keine Bilder, kein Text) an Google,
-sobald Scanner oder Texterkennung benutzt werden.
+sobald Scanner oder Texterkennung benutzt werden. Deshalb fragt die App vor der ersten Benutzung; ohne Zustimmung wird
+ML Kit nicht gestartet, und „Scannen" öffnet die Kamera-App. Das Google-Backup von Android ist für die App abgeschaltet.
 
 ### Bauen
 

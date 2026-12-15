@@ -37,6 +37,15 @@ pub fn zeitlimits_setzen() {
     });
 }
 
+/// Liest den privaten Schlüssel selbst und übergibt ihn aus dem Speicher. `Cred::ssh_key` (libssh2 öffnet
+/// die Datei) scheitert auf Android immer mit „Unable to open private key file": OpenSSL wird dort mit
+/// `no-stdio` gebaut.
+fn schluessel_aus_datei(user: &str, pfad: &Path) -> Result<Cred, git2::Error> {
+    let schluessel = std::fs::read_to_string(pfad)
+        .map_err(|e| git2::Error::from_str(&format!("SSH-Schlüssel {} nicht lesbar: {e}", pfad.display())))?;
+    Cred::ssh_key_from_memory(user, None, &schluessel, None)
+}
+
 /// Callbacks für Netzwerkzugriffe: Anmeldung und Host-Schlüssel.
 fn callbacks<'a>(k: &GitKonfig, basis: &Path) -> RemoteCallbacks<'a> {
     let mut cb = RemoteCallbacks::new();
@@ -58,11 +67,11 @@ fn callbacks<'a>(k: &GitKonfig, basis: &Path) -> RemoteCallbacks<'a> {
             ));
         }
         match &schluessel {
-            Some(s) => Cred::ssh_key(user, None, s, None),
+            Some(s) => schluessel_aus_datei(user, s),
             None if versuche == 1 => Cred::ssh_key_from_agent(user),
             None => {
                 let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-                Cred::ssh_key(user, None, &home.join(".ssh/id_ed25519"), None)
+                schluessel_aus_datei(user, &home.join(".ssh/id_ed25519"))
             }
         }
     });

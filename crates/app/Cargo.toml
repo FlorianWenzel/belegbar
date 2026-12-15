@@ -23,8 +23,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 axum = "0.8.9"
-belegbar-core = { version = "0.2.0", path = "../core" }
-belegbar-server = { version = "0.2.0", path = "../server" }
+belegbar-core = { version = "0.2.1", path = "../core" }
+belegbar-server = { version = "0.2.1", path = "../server" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tauri = { version = "2", features = [] }

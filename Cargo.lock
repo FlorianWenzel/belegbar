@@ -368,7 +368,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "belegbar"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "belegbar-core",
@@ -384,7 +384,7 @@ dependencies = [
 
 [[package]]
 name = "belegbar-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "belegbar-core",
@@ -405,7 +405,7 @@ dependencies = [
 
 [[package]]
 name = "belegbar-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "git2",
@@ -419,7 +419,7 @@ dependencies = [
 
 [[package]]
 name = "belegbar-import"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "belegbar-core",
@@ -434,7 +434,7 @@ dependencies = [
 
 [[package]]
 name = "belegbar-server"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",

@@ -34,6 +34,24 @@
 </div>
 </section>
 
+<section class="section" aria-labelledby="bilder">
+<h2 id="bilder">Bildschirmfotos</h2>
+<p class="small muted">Alle Bilder zeigen frei erfundene Demodaten. Zum Vergrößern anklicken.</p>
+<h3>Web-Oberfläche und Desktop-App</h3>
+<ul class="shots">
+<li><figure><a href="assets/img/uebersicht-hell.webp"><picture><source srcset="assets/img/uebersicht-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/uebersicht-hell.webp" alt="Übersicht mit Bankguthaben, Kontensalden, Prüfstatus ohne Fehler und anstehenden Fristen" width="1600" height="1075" decoding="async"></picture></a><figcaption><strong>Übersicht</strong> Salden, Prüfergebnis und Fristen</figcaption></figure></li>
+<li><figure><a href="assets/img/journal-hell.webp"><picture><source srcset="assets/img/journal-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/journal-hell.webp" alt="Journal mit Liste aller Buchungen, eine ist zum Prüfen markiert" width="1600" height="1075" decoding="async"></picture></a><figcaption><strong>Journal</strong> Jede Buchung mit Kontoauszug und Beleg</figcaption></figure></li>
+<li><figure><a href="assets/img/belege-hell.webp"><picture><source srcset="assets/img/belege-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/belege-hell.webp" alt="Beleg-Eingang mit zwei Rechnungen und einem Zuordnungsvorschlag, darunter Buchungen ohne Beleg" width="1600" height="1075" loading="lazy" decoding="async"></picture></a><figcaption><strong>Belege</strong> Rechnungen mit Vorschlag für die passende Buchung</figcaption></figure></li>
+<li><figure><a href="assets/img/ustva-hell.webp"><picture><source srcset="assets/img/ustva-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/ustva-hell.webp" alt="Umsatzsteuer-Voranmeldung mit den Kennzahlen 81, 66 und 83" width="1600" height="1075" loading="lazy" decoding="async"></picture></a><figcaption><strong>UStVA</strong> Kennzahlen zum Übertragen in ELSTER</figcaption></figure></li>
+</ul>
+<h3>Android-App</h3>
+<ul class="shots shots-handy">
+<li><figure><a href="assets/img/android-belege-hell.webp"><picture><source srcset="assets/img/android-belege-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/android-belege-hell.webp" alt="Android-App: Belege mit den Knöpfen Scannen, Bilder und Datei" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Scannen</strong> Belege per Kamera, Bild oder Datei erfassen</figcaption></figure></li>
+<li><figure><a href="assets/img/android-erkennung-hell.webp"><picture><img src="assets/img/android-erkennung-hell.webp" alt="Android-App: Foto eines Kassenbons, darunter automatisch ausgefüllte Felder" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Auslesen</strong> Datum, Betrag und Lieferant vorausgefüllt</figcaption></figure></li>
+<li><figure><a href="assets/img/android-uebersicht-hell.webp"><picture><source srcset="assets/img/android-uebersicht-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/android-uebersicht-hell.webp" alt="Android-App: Übersicht mit Bankguthaben und Salden" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Übersicht</strong> Dieselben Bücher, per Git abgeglichen</figcaption></figure></li>
+</ul>
+</section>
+
 <section class="section" aria-labelledby="beispiel">
 <h2 id="beispiel">So sieht eine Buchung aus</h2>
 <div class="split">
@@ -70,15 +88,6 @@
 <p>Jeder Schritt, der etwas schreibt, ist danach ein Commit in Ihrem Repository.</p>
 </section>
 
-<section class="section" aria-labelledby="bilder">
-<h2 id="bilder">Bildschirmfotos</h2>
-<ul class="shots">
-<li><div class="shot-placeholder" role="img" aria-label="Platzhalter: Bildschirmfoto der Übersicht folgt"><strong>Übersicht</strong><span>Bildschirmfoto folgt</span></div></li>
-<li><div class="shot-placeholder" role="img" aria-label="Platzhalter: Bildschirmfoto des Journals folgt"><strong>Journal</strong><span>Bildschirmfoto folgt</span></div></li>
-<li><div class="shot-placeholder" role="img" aria-label="Platzhalter: Bildschirmfoto der UStVA-Seite folgt"><strong>UStVA</strong><span>Bildschirmfoto folgt</span></div></li>
-</ul>
-</section>
-
 <section class="section" aria-labelledby="fuer-wen">
 <h2 id="fuer-wen">Für wen – und für wen nicht</h2>
 <div class="split">
@@ -110,14 +119,13 @@
 <div class="split">
 <div>
 <h3>Verfügbar</h3>
-<p>Kommandozeilenprogramm <code>belegbar</code> mit Web-Oberfläche, REST-API und MCP-Server; Import von FYRST-Kontoauszügen; Regeln; Prüfungen; Salden; UStVA; Git-Versionierung und Synchronisation. Beleg-Eingang mit E-Rechnungen und Zuordnung zu Buchungen. Desktop-App und Kommandozeile für macOS (Apple Silicon) gibt es als Vorabversion auf der <a href="download.html">Download-Seite</a>.</p>
+<p>Kommandozeilenprogramm <code>belegbar</code> mit Web-Oberfläche, REST-API und MCP-Server; Import von FYRST-Kontoauszügen; Regeln; Prüfungen; Salden; UStVA; Git-Versionierung und Synchronisation. Beleg-Eingang mit E-Rechnungen und Zuordnung zu Buchungen. Desktop-App und Kommandozeile für macOS (Apple Silicon) sowie die Android-App mit Belegerfassung per Kamera gibt es als Vorabversion auf der <a href="download.html">Download-Seite</a>.</p>
 </div>
 <div>
 <h3>Als Nächstes</h3>
 <ul>
 <li>Pakete für Intel-Macs, Windows und Linux <span class="badge">geplant</span></li>
-<li>Android-App: erste Vorabversion in <a href="https://github.com/FlorianWenzel/belegbar/releases/tag/v0.1.0">0.1.0</a> <span class="badge">in Arbeit</span></li>
-<li>Belege scannen und fotografieren (Android) <span class="badge">in Arbeit</span></li>
+<li>Rechnung zuordnen und Aufwand klären in einem Schritt <span class="badge">geplant</span></li>
 </ul>
 </div>
 </div>

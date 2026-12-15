@@ -4,6 +4,7 @@ import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import Tag from 'primevue/tag'
+import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import AuslageDialog from '../components/AuslageDialog.vue'
 import BelegDialog from '../components/BelegDialog.vue'
@@ -17,6 +18,7 @@ import { allesLaden, appStore, mitNativ } from '../store'
 import { datum } from '../format'
 
 const toast = useToast()
+const confirm = useConfirm()
 const daten = ref<BelegeUebersicht | null>(null)
 const laedt = ref(false)
 const laeuft = ref(false)
@@ -92,7 +94,36 @@ function abgelegt(e: DragEvent) {
   hochladen(e.dataTransfer?.files)
 }
 
+/** Google ML Kit reports usage data to Google, so ask once before it is ever loaded. */
+function mlkitFragen(): Promise<boolean | null> {
+  return new Promise((fertig) =>
+    confirm.require({
+      header: 'Scanner und Texterkennung von Google?',
+      message:
+        'Belegbar kann Belege mit Google ML Kit scannen und Datum, Betrag und Lieferant auslesen. Das passiert auf deinem Gerät: ' +
+        'Bilder und Text werden nicht übertragen. Laut Google sendet ML Kit aber Nutzungs- und Leistungsdaten an Google. ' +
+        'Ohne Google machst du ein einfaches Foto und trägst die Angaben selbst ein. Du kannst das in den Einstellungen ändern.',
+      icon: 'pi pi-shield',
+      acceptProps: { label: 'Google nutzen' },
+      rejectProps: { label: 'Ohne Google', severity: 'secondary', outlined: true },
+      accept: () => fertig(true),
+      reject: () => fertig(false),
+      onHide: () => fertig(null), // closed without an answer: ask again next time
+    }),
+  )
+}
+
 async function scannen(art: 'scannen' | 'bilder') {
+  if (appStore.app && appStore.app.mlkit === undefined) {
+    const ja = await mlkitFragen()
+    if (ja === null) return
+    try {
+      appStore.app = await appApi.geraet({ mlkit: ja })
+    } catch (e) {
+      toast.add({ severity: 'error', summary: 'Fehlgeschlagen', detail: fehlerText(e), life: 9000 })
+      return
+    }
+  }
   await aufnehmen(() => mitNativ(() => (art === 'scannen' ? appApi.scannen() : appApi.bilder())))
 }
 

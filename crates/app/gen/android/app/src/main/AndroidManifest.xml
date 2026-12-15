@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
+    <!-- allowBackup aus: Buchhaltung und Deploy-Key gehören nicht ins Google-Backup -->
     <application
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.belegbar_app"
@@ -34,6 +37,12 @@
                 <data android:mimeType="application/xml" />
             </intent-filter>
         </activity>
+
+        <!-- ML Kit nicht beim Öffnen der App starten, sondern erst nach Zustimmung (NativPlugin.kt) -->
+        <provider
+          android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+          android:authorities="${applicationId}.mlkitinitprovider"
+          tools:node="remove" />
 
         <provider
           android:name="androidx.core.content.FileProvider"

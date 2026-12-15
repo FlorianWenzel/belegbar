@@ -85,7 +85,7 @@ async function buchen() {
       <span class="mono">{{ statusStore.status?.konten.gesellschafter_verrechnung }}</span>
     </p>
     <Message v-if="fehler" severity="error" :closable="false">{{ fehler }}</Message>
-    <form class="formular" @submit.prevent="buchen">
+    <form class="beleg-formular" @submit.prevent="buchen">
       <label class="breit">
         Beleg
         <span v-if="beleg" class="mono klein umbruch">{{ beleg.datei }}</span>

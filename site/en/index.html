@@ -36,6 +36,24 @@
 
 <div class="note"><p>Belegbar is built for German companies and follows German accounting terms (Beleg, UStVA, SKR04, GoBD). Its interface and documentation are in German; this page is an English summary.</p></div>
 
+<section class="section" aria-labelledby="bilder">
+<h2 id="bilder">Screenshots</h2>
+<p class="small muted">All screenshots show made-up demo data; the user interface is in German. Click to enlarge.</p>
+<h3>Web UI and desktop app</h3>
+<ul class="shots">
+<li><figure><a href="../assets/img/uebersicht-hell.webp"><picture><source srcset="../assets/img/uebersicht-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="../assets/img/uebersicht-hell.webp" alt="Overview with bank balance, account balances, a clean check result and upcoming deadlines" width="1600" height="1075" decoding="async"></picture></a><figcaption><strong>Overview</strong> Balances, check results and deadlines</figcaption></figure></li>
+<li><figure><a href="../assets/img/journal-hell.webp"><picture><source srcset="../assets/img/journal-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="../assets/img/journal-hell.webp" alt="Journal listing all bookings, one flagged for review" width="1600" height="1075" decoding="async"></picture></a><figcaption><strong>Journal</strong> Every booking with its statement and receipt</figcaption></figure></li>
+<li><figure><a href="../assets/img/belege-hell.webp"><picture><source srcset="../assets/img/belege-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="../assets/img/belege-hell.webp" alt="Receipt inbox with two invoices and one suggested match, bookings without a receipt below" width="1600" height="1075" loading="lazy" decoding="async"></picture></a><figcaption><strong>Receipts</strong> Invoices with a suggested booking</figcaption></figure></li>
+<li><figure><a href="../assets/img/ustva-hell.webp"><picture><source srcset="../assets/img/ustva-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="../assets/img/ustva-hell.webp" alt="German VAT return with boxes 81, 66 and 83" width="1600" height="1075" loading="lazy" decoding="async"></picture></a><figcaption><strong>VAT return</strong> Figures ready for ELSTER, the German tax portal</figcaption></figure></li>
+</ul>
+<h3>Android app</h3>
+<ul class="shots shots-handy">
+<li><figure><a href="../assets/img/android-belege-hell.webp"><picture><source srcset="../assets/img/android-belege-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="../assets/img/android-belege-hell.webp" alt="Android app: receipts with buttons for scanning, images and files" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Scan</strong> Capture receipts by camera, image or file</figcaption></figure></li>
+<li><figure><a href="../assets/img/android-erkennung-hell.webp"><picture><img src="../assets/img/android-erkennung-hell.webp" alt="Android app: photo of a receipt with automatically filled fields below" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Read</strong> Date, amount and supplier filled in</figcaption></figure></li>
+<li><figure><a href="../assets/img/android-uebersicht-hell.webp"><picture><source srcset="../assets/img/android-uebersicht-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="../assets/img/android-uebersicht-hell.webp" alt="Android app: overview with bank balance and account balances" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Overview</strong> The same books, synced with git</figcaption></figure></li>
+</ul>
+</section>
+
 <section class="section" aria-labelledby="beispiel">
 <h2 id="beispiel">What a booking looks like</h2>
 <div class="split">
@@ -58,15 +76,6 @@
 <section class="section" aria-labelledby="funktionen">
 <h2 id="funktionen">What Belegbar does</h2>
 <ul class="features"><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Plain-text journal</h3><p>Every booking is text in files you can read, grep and edit by hand – compatible with Beancount and Fava.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg>In your own git repository</h3><p>Every change Belegbar makes is exactly one commit containing exactly the affected files, optionally signed. <code>sync</code> reconciles with your remote.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h3"/></svg>Every booking has its source document</h3><p>Imported bookings point to the stored bank statement via <code>beleg:</code>; rules can record invoice numbers as metadata.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Bank statement import</h3><p>Read bank statements as PDF (currently FYRST only). Rules in <code>belegbar.toml</code> assign account, text and input VAT – no code needed.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v18M5 21h14M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></svg>Checks</h3><p>Debits = credits, opened accounts, balance reconciliation against every statement, existing documents and open items – with file and line.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 5L5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>VAT return figures</h3><p>Quarterly figures for the German VAT pre-return (UStVA: Kz 81, 86, 66, 83) and the closing entry for output and input VAT.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h1M4 12h1M4 18h1"/></svg>SKR04 chart of accounts</h3><p>Accounts carry their SKR04 number as metadata, so balances at a cut-off date are the basis for the E-Bilanz.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Web UI</h3><p>Overview, journal with search and document view, PDF import, VAT and history – locally in your browser, plus a REST API.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2v6M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v5"/></svg>MCP for AI assistants</h3><p>Claude and other MCP clients can read and check your books and – after asking you – import or post. Via stdio or HTTP.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Local-first, no cloud</h3><p>Belegbar runs on your machine and listens on 127.0.0.1 only. Your data stays in your repository – there is no Belegbar server.</p></li></ul>
-</section>
-
-<section class="section" aria-labelledby="bilder">
-<h2 id="bilder">Screenshots</h2>
-<ul class="shots">
-<li><div class="shot-placeholder" role="img" aria-label="Placeholder: screenshot of the overview coming soon"><strong>Overview</strong><span>Screenshot coming soon</span></div></li>
-<li><div class="shot-placeholder" role="img" aria-label="Placeholder: screenshot of the journal coming soon"><strong>Journal</strong><span>Screenshot coming soon</span></div></li>
-<li><div class="shot-placeholder" role="img" aria-label="Placeholder: screenshot of the VAT page coming soon"><strong>UStVA</strong><span>Screenshot coming soon</span></div></li>
-</ul>
 </section>
 
 <section class="section" aria-labelledby="fuer-wen">
@@ -100,14 +109,13 @@
 <div class="split">
 <div>
 <h3>Available</h3>
-<p>The <code>belegbar</code> command-line program with web UI, REST API and MCP server; FYRST statement import; rules; checks; balances; VAT figures; git versioning and sync. Receipt inbox with e-invoices and matching to bookings. Preview builds of the desktop app and command line for macOS (Apple Silicon) are on the <a href="../download.html">download page</a>.</p>
+<p>The <code>belegbar</code> command-line program with web UI, REST API and MCP server; FYRST statement import; rules; checks; balances; VAT figures; git versioning and sync. Receipt inbox with e-invoices and matching to bookings. Preview builds of the desktop app and command line for macOS (Apple Silicon) and of the Android app with camera capture are on the <a href="../download.html">download page</a>.</p>
 </div>
 <div>
 <h3>Next</h3>
 <ul>
 <li>Packages for Intel Macs, Windows and Linux <span class="badge">planned</span></li>
-<li>Android app: first preview in <a href="https://github.com/FlorianWenzel/belegbar/releases/tag/v0.1.0">0.1.0</a> <span class="badge">in progress</span></li>
-<li>Scanning and photographing receipts (Android) <span class="badge">in progress</span></li>
+<li>Match an invoice and classify the expense in one step <span class="badge">planned</span></li>
 </ul>
 </div>
 </div>

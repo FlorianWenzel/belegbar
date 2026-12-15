@@ -58,7 +58,7 @@ function gitSetzen(e: { signieren?: boolean; auto_push?: boolean }) {
   }, 'Gespeichert')
 }
 
-function geraetSetzen(e: { sperre?: boolean; erinnerungen?: boolean }) {
+function geraetSetzen(e: { sperre?: boolean; erinnerungen?: boolean; mlkit?: boolean }) {
   ausfuehren(async () => {
     appStore.app = await mitNativ(() => appApi.geraet(e))
   }, 'Gespeichert')
@@ -171,6 +171,13 @@ function neuerSchluessel() {
           <span class="leise klein block">UStVA und eigene Termine aus <code>[fristen]</code> in belegbar.toml, um 9 Uhr am Erinnerungstag und am Tag der Frist</span>
         </label>
         <ToggleSwitch input-id="erinnerungen" :model-value="app.erinnerungen" :disabled="laeuft" @update:model-value="(v: boolean) => geraetSetzen({ erinnerungen: v })" />
+      </div>
+      <div class="schalter">
+        <label for="mlkit">
+          Scanner und Texterkennung von Google
+          <span class="leise klein block">Google ML Kit, arbeitet auf dem Gerät. Bilder und Text werden nicht übertragen, laut Google aber Nutzungs- und Leistungsdaten. Aus: einfaches Foto, Angaben selbst eintragen</span>
+        </label>
+        <ToggleSwitch input-id="mlkit" :model-value="app.mlkit === true" :disabled="laeuft" @update:model-value="(v: boolean) => geraetSetzen({ mlkit: v })" />
       </div>
     </section>
 

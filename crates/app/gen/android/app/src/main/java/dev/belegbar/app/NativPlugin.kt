@@ -38,6 +38,7 @@ import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate.InstallState
 import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.common.MlKit
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
@@ -58,6 +59,12 @@ class PfadArgs {
 }
 
 @InvokeArg
+class MlKitArgs {
+  /** Zustimmung des Nutzers zu ML Kit (Scanner und Texterkennung) */
+  var mlkit: Boolean = false
+}
+
+@InvokeArg
 class SichtschutzArgs {
   var an: Boolean = false
 }
@@ -75,6 +82,9 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
   private val geteilt = File(activity.filesDir, "geteilt")
   private var webView: WebView? = null
   private var foto: File? = null
+  /** ML Kit nur mit Zustimmung; je Aufruf von Rust mitgegeben */
+  @Volatile private var mlkit = false
+  private var mlkitGestartet = false
   /** nur im Hintergrund-Thread benutzt */
   private val teilenFehler = mutableListOf<String>()
 
@@ -85,6 +95,19 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun onNewIntent(intent: Intent) {
     aufnehmen(intent)
+  }
+
+  /**
+   * Übernimmt die Zustimmung aus den Argumenten und startet ML Kit erst dann. Der automatische Start beim
+   * Öffnen der App ist im Manifest abgeschaltet: Ohne Zustimmung läuft kein Code von ML Kit.
+   */
+  @Synchronized
+  private fun zustimmung(invoke: Invoke) {
+    mlkit = invoke.parseArgs(MlKitArgs::class.java).mlkit
+    if (mlkit && !mlkitGestartet) {
+      MlKit.initialize(activity.applicationContext)
+      mlkitGestartet = true
+    }
   }
 
   // ---------------------------------------------------------------- Teilen an Belegbar
@@ -120,6 +143,7 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
   /** Geteilte Dateien, die noch nicht im Eingang liegen. Wartet auf laufendes Kopieren (ein Thread). */
   @Command
   fun geteilt(invoke: Invoke) = imHintergrund(invoke) {
+    zustimmung(invoke)
     val fertig = geteilt.listFiles().orEmpty().filter { it.isDirectory && !it.name.endsWith(UNFERTIG) }.sortedBy { it.lastModified() }
     antwort(fertig.flatMap { it.listFiles().orEmpty().toList() }.map { mitText(it) }).apply {
       put("fehler", JSONArray(teilenFehler))
@@ -131,6 +155,11 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun scannen(invoke: Invoke) {
+    zustimmung(invoke)
+    if (!mlkit) {
+      fotografieren(invoke)
+      return
+    }
     val optionen = GmsDocumentScannerOptions.Builder()
       .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
       .setGalleryImportAllowed(true)
@@ -207,7 +236,7 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  /** Ersatz ohne Google-Play-Dienste: ein Foto mit der Kamera-App. */
+  /** Ohne Zustimmung zu ML Kit oder ohne Google-Play-Dienste: ein Foto mit der Kamera-App. */
   private fun fotografieren(invoke: Invoke) {
     try {
       val datei = File(File(eingang, UUID.randomUUID().toString()).apply { mkdirs() }, "Foto.jpg")
@@ -218,7 +247,7 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
       startActivityForResult(invoke, intent, "fotografiert")
     } catch (e: Exception) {
-      invoke.reject("Weder Dokumentscanner noch Kamera-App verfügbar: ${e.message}")
+      invoke.reject("Keine Kamera-App verfügbar: ${e.message}")
     }
   }
 
@@ -236,6 +265,7 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun bilder(invoke: Invoke) {
+    zustimmung(invoke)
     val auswahl = PickMultipleVisualMedia(MAX_BILDER).createIntent(activity, PickVisualMediaRequest(PickVisualMedia.ImageOnly))
     startActivityForResult(invoke, auswahl, "bilderGewaehlt")
   }
@@ -306,6 +336,7 @@ class NativPlugin(private val activity: Activity) : Plugin(activity) {
 
   /** Mit erkanntem Text; gelingt das Erkennen nicht, kommt die Datei trotzdem in den Eingang. */
   private fun mitText(datei: File): JSObject {
+    if (!mlkit) return eintrag(datei, null)
     val text = try {
       when {
         istPdf(datei) -> buildString { pdfRendern(datei, MAX_SEITEN_TEXT) { append(erkennen(InputImage.fromBitmap(it, 0))).append('\n') } }

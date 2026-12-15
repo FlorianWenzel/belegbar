@@ -87,7 +87,7 @@ fn nichts() -> Hinzugefuegt {
 /// bleiben die Dateien als „Geteiltes" erhalten und kommen beim nächsten Öffnen an die Reihe.
 fn erfassen(app: &App, h: &AppHandle, befehl: &str, quelle: Herkunft) -> Result<Hinzugefuegt, String> {
     let daten = app.daten().ok_or("kein Datenverzeichnis eingerichtet")?;
-    let Some(NativDateien { dateien, .. }) = rufen(h, befehl, json!({}))? else { return Ok(nichts()) };
+    let Some(NativDateien { dateien, .. }) = rufen(h, befehl, json!({ "mlkit": app.mlkit() }))? else { return Ok(nichts()) };
     let gelesen = dateien.iter().map(NativDatei::lesen).collect::<Result<Vec<_>, _>>()?;
     let ergebnis = {
         let _sperre = app.sperre();
@@ -125,7 +125,7 @@ pub async fn bilder(State(app): S, h: H) -> Response {
 pub async fn geteilt(State(app): S, h: H) -> Response {
     let r = blockierend(move || {
         let Some(daten) = app.daten() else { return Ok(nichts()) };
-        let Some(NativDateien { dateien, fehler }) = rufen(&h, "geteilt", json!({}))? else { return Ok(nichts()) };
+        let Some(NativDateien { dateien, fehler }) = rufen(&h, "geteilt", json!({ "mlkit": app.mlkit() }))? else { return Ok(nichts()) };
         let mut e = nichts();
         e.hinweise = fehler;
         for d in dateien {
@@ -234,6 +234,9 @@ pub struct GeraetAnfrage {
     sperre: Option<bool>,
     #[serde(default)]
     erinnerungen: Option<bool>,
+    /// Zustimmung zu Googles ML Kit (Scanner und Texterkennung)
+    #[serde(default)]
+    mlkit: Option<bool>,
 }
 
 /// Einstellungen dieses Geräts. Die Sperre lässt sich nur nach erfolgreicher Anmeldung ein- oder
@@ -245,6 +248,9 @@ pub async fn geraet(State(app): S, h: H, Json(a): Json<GeraetAnfrage>) -> Respon
             authentifizieren(&h, if an { "App-Sperre einschalten" } else { "App-Sperre ausschalten" })?;
             app2.einstellungen_aendern(|e| e.sperre = an)?;
             sichtschutz(&h, an);
+        }
+        if let Some(an) = a.mlkit {
+            app2.einstellungen_aendern(|e| e.mlkit = Some(an))?;
         }
         if let Some(an) = a.erinnerungen {
             if an && !matches!(h.notification().request_permission(), Ok(PermissionState::Granted)) {

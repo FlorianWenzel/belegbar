@@ -81,7 +81,7 @@ const auswahl = computed(() =>
       <BelegVorschau v-if="beleg.url" :url="beleg.url" :datei="beleg.datei" />
       <div>
         <Message v-if="beleg.fehler" severity="error" :closable="false">Begleitdatei nicht lesbar – bitte korrigieren: {{ beleg.fehler }}</Message>
-        <form class="formular" @submit.prevent="emit('speichern', angaben, false)">
+        <form class="beleg-formular" @submit.prevent="emit('speichern', angaben, false)">
           <label>Belegdatum <InputText v-model="form.datum" type="date" /></label>
           <label>Betrag brutto ({{ form.waehrung || 'EUR' }}) <InputText v-model="form.betrag" inputmode="decimal" :invalid="ungueltig.betrag" /></label>
           <label class="breit">Lieferant <InputText v-model="form.lieferant" /></label>

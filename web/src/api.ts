@@ -238,6 +238,8 @@ export interface AppZustand {
   gesperrt: boolean
   /** deadline notifications enabled (Android) */
   erinnerungen: boolean
+  /** consent to Google ML Kit (Android); missing until the user was asked */
+  mlkit?: boolean
 }
 
 export interface KlonAnfrage {
@@ -469,7 +471,7 @@ export const appApi = {
   entsperren: () => request<AppZustand>('/api/app/entsperren', { method: 'POST' }),
   sperren: () => request<AppZustand>('/api/app/sperren', { method: 'POST' }),
   /** settings of this device (Android): app lock, deadline notifications */
-  geraet: (e: { sperre?: boolean; erinnerungen?: boolean }) => request<AppZustand>('/api/app/geraet', json(e)),
+  geraet: (e: { sperre?: boolean; erinnerungen?: boolean; mlkit?: boolean }) => request<AppZustand>('/api/app/geraet', json(e)),
   /** Android: pages of a PDF as data: URLs */
   pdfSeiten: (datei: string) => request<{ seiten: string[] }>('/api/app/pdf', json({ datei })),
   zuruecksetzen: (loeschen = false) => request<AppZustand>('/api/app/zuruecksetzen', json({ loeschen })),

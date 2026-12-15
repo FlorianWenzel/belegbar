@@ -54,6 +54,9 @@ struct Einstellungen {
     /// Benachrichtigungen zu Fristen (Android)
     #[serde(default)]
     erinnerungen: bool,
+    /// Zustimmung zu Googles ML Kit für Scanner und Texterkennung (Android); `None` = noch nicht gefragt
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mlkit: Option<bool>,
 }
 
 struct Pfade {
@@ -148,6 +151,12 @@ impl App {
         self.einstellungen().daten
     }
 
+    /// Darf ML Kit benutzt werden? Nur nach ausdrücklicher Zustimmung.
+    #[cfg(target_os = "android")]
+    fn mlkit(&self) -> bool {
+        self.einstellungen().mlkit == Some(true)
+    }
+
     #[cfg(target_os = "android")]
     fn sperre(&self) -> std::sync::MutexGuard<'_, ()> {
         self.schreiben.lock().unwrap_or_else(|e| e.into_inner())
@@ -203,6 +212,9 @@ struct AppZustand {
     /// gerade gesperrt
     gesperrt: bool,
     erinnerungen: bool,
+    /// Zustimmung zu ML Kit; fehlt, solange nicht gefragt wurde
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mlkit: Option<bool>,
 }
 
 fn zustand_berechnen(app: &App) -> AppZustand {
@@ -228,6 +240,7 @@ fn zustand_berechnen(app: &App) -> AppZustand {
         sperre: e.sperre,
         gesperrt: app.gesperrt.load(Ordering::SeqCst),
         erinnerungen: e.erinnerungen,
+        mlkit: e.mlkit,
     }
 }
 

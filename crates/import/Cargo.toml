@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.105"
-belegbar-core = { version = "0.2.0", path = "../core" }
+belegbar-core = { version = "0.2.1", path = "../core" }
 chrono = "0.4.46"
 lopdf = "0.42"
 pdf-extract = "0.12"

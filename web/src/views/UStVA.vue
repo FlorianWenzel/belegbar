@@ -130,7 +130,7 @@ function verbuchen() {
 
   <Fehlermeldung v-if="fehler" :text="fehler" :offline="offline" @retry="laden" />
 
-  <section class="panel formular">
+  <section class="panel voranmeldung">
     <div class="panel-kopf">
       <div>
         <h2>Voranmeldungszeitraum {{ jahr }} · {{ quartal }}. Kalendervierteljahr</h2>
@@ -231,7 +231,7 @@ function verbuchen() {
 </template>
 
 <style scoped>
-.formular { max-width: 860px; }
+.voranmeldung { max-width: 860px; }
 .abschnitt { margin: 1.25rem 0 0.5rem; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-leise); }
 .zeile {
   display: grid; grid-template-columns: 1fr 3rem 9rem 2.5rem; align-items: center; gap: 0.75rem;
