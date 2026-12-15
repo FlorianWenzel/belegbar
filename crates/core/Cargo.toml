@@ -1,0 +1,16 @@
+[package]
+name = "belegbar-core"
+version.workspace = true
+edition.workspace = true
+homepage.workspace = true
+repository.workspace = true
+license.workspace = true
+description = "Beancount-Teilmenge, Prüfungen und UStVA für Belegbar"
+publish = false
+
+[dependencies]
+chrono = { version = "0.4.46", features = ["serde"] }
+glob = "0.3.4"
+rust_decimal = { version = "1.43.0", features = ["serde-str"] }
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2.3"

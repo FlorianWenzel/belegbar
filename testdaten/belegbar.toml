@@ -1,0 +1,34 @@
+# Testdaten: erfundene Firma für die automatischen Tests
+[firma]
+name = "Beispiel GmbH"
+kurzname = "Beispiel"
+rechtsform = "GmbH"
+finanzamt = "Finanzamt Musterstadt"
+
+[konten]
+bank = "Assets:Bank:Giro"
+
+[[regel]]
+name = "Software-Abo"
+enthaelt = ["Cloud Office"]
+richtung = "ausgang"
+payee = "Software AG"
+text = "Cloud Office {monat}"
+konto = "Expenses:Software"
+vorsteuer = 19
+meta_regex = { rechnung = '\b(RE\d{6})\b' }
+
+[[regel]]
+name = "Kontoführung"
+enthaelt = ["Saldo der Abschlussposten"]
+payee = "Beispielbank"
+text = "Kontoführung {monat}"
+konto = "Expenses:Bankgebuehren"
+
+[[regel]]
+name = "USt-Erstattung"
+regex = 'ERSTATT\.\S+ UMS\.ST (\d)VJ\.(\d{2})'
+payee = "{finanzamt}"
+text = "USt-Erstattung Q{1}/20{2}"
+konto = "{konten.ust_forderung}"
+meta = { ustva = "20{2}-Q{1}" }

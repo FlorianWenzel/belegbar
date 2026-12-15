@@ -1,0 +1,19 @@
+; Beispielbank-Kontoauszug 31.01.2026–27.02.2026 (erfunden)
+; Quelle: belege/bank/2026/Kontoauszug_2026-02_FYRST.pdf
+
+2026-02-05 * "Software AG" "Cloud Office 02/2026"
+  beleg: "belege/bank/2026/Kontoauszug_2026-02_FYRST.pdf"
+  bank: "Software AG RE100002 Cloud Office Basis"
+  rechnung: "RE100002"
+  Expenses:Software                             10.00 EUR
+  Assets:Vorsteuer:Satz19                        1.90 EUR
+  Assets:Bank:Giro                             -11.90 EUR
+
+2026-02-10 ! "Muster Handel KG" "Muster Handel KG Bestellung 4711"
+  beleg: "belege/bank/2026/Kontoauszug_2026-02_FYRST.pdf"
+  bank: "Muster Handel KG Bestellung 4711"
+  Expenses:Ungeklaert                            3.00 EUR
+  Assets:Bank:Giro                              -3.00 EUR
+
+2026-02-27 document Assets:Bank:Giro "../../belege/bank/2026/Kontoauszug_2026-02_FYRST.pdf"
+2026-02-28 balance Assets:Bank:Giro 968.20 EUR

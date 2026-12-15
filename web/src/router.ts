@@ -1,0 +1,14 @@
+import { createRouter, createWebHistory } from 'vue-router'
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/', name: 'uebersicht', component: () => import('./views/Uebersicht.vue'), meta: { titel: 'Übersicht' } },
+    { path: '/journal', name: 'journal', component: () => import('./views/Journal.vue'), meta: { titel: 'Journal' } },
+    { path: '/import', name: 'import', component: () => import('./views/Import.vue'), meta: { titel: 'Import' } },
+    { path: '/ustva', name: 'ustva', component: () => import('./views/UStVA.vue'), meta: { titel: 'UStVA' } },
+    { path: '/:pfad(.*)*', redirect: '/' },
+  ],
+})
+
+// The browser title ("<page> · <company> · Belegbar") is set in App.vue.

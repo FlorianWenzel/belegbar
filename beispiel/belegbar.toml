@@ -1,0 +1,80 @@
+# Beispielkonfiguration für Belegbar (erfundene Firma).
+#
+# Die Datei liegt im Datenverzeichnis neben main.beancount. Belegbar findet das
+# Datenverzeichnis über `--daten <verzeichnis>`, die Umgebungsvariable BELEGBAR_DATEN oder
+# indem es ab dem aktuellen Verzeichnis aufwärts nach belegbar.toml (ersatzweise
+# main.beancount) sucht.
+
+# ── Firma ──────────────────────────────────────────────────────────────────
+[firma]
+# Vollständiger Name, erscheint in der Oberfläche und in der MCP-Anleitung
+name = "Beispiel GmbH"
+# optional: kurzer Name für die Seitenleiste (Standard: name)
+kurzname = "Beispiel"
+# optional, nur zur Information
+rechtsform = "GmbH"
+# Payee der UStVA-Abschlussbuchungen; in Regeln als {finanzamt} verfügbar
+finanzamt = "Finanzamt Musterstadt"
+
+# ── Konten ─────────────────────────────────────────────────────────────────
+# Konten, die Belegbar für bestimmte Aufgaben braucht. Weggelassene Einträge haben
+# die angegebenen Standardwerte. Alle Konten müssen in konten.beancount eröffnet sein.
+[konten]
+# Bankkonto, auf das importierte Kontoauszüge gebucht werden (Standard: "Assets:Bank")
+bank = "Assets:Bank:Giro"
+# Abziehbare Vorsteuer 19 % – Grundlage für Kz 66 der UStVA
+vorsteuer_19 = "Assets:Vorsteuer:Satz19"
+# Forderung gegen das Finanzamt (angemeldete Erstattungen)
+ust_forderung = "Assets:Forderungen:Umsatzsteuer"
+# Sammelkonto für Bankbewegungen, die keine Regel erkennt (Flag "!")
+ungeklaert = "Expenses:Ungeklaert"
+
+# ── Buchungsregeln ─────────────────────────────────────────────────────────
+# Jede Bankbewegung wird gegen die Regeln in dieser Reihenfolge geprüft; die erste
+# passende gewinnt. Passt keine, wird sie mit "!" auf konten.ungeklaert gebucht.
+#
+# Bedingungen (alle angegebenen müssen zutreffen):
+#   enthaelt    = ["…", "…"]   Text enthält mindestens einen Begriff (Groß-/Kleinschreibung zählt)
+#   richtung    = "eingang" | "ausgang"
+#   gegenpartei = "…"          Gegenpartei (erste Zeile des Verwendungszwecks) beginnt damit
+#   regex       = '…'          regulärer Ausdruck, muss passen; Gruppen als {1}, {2}, …
+#
+# Ergebnis:
+#   payee, text   Vorlagen mit {monat} (MM/JJJJ des Buchungsdatums), {1}…{9},
+#                 {finanzamt}, {firma}, {konten.bank|vorsteuer_19|ust_forderung|ungeklaert}
+#   konto         Gegenkonto (auch als Vorlage, z. B. "{konten.ust_forderung}")
+#   vorsteuer     = 19 → Bruttobetrag in netto (kaufmännisch auf Cent gerundet) und
+#                 19 % Vorsteuer auf konten.vorsteuer_19 aufteilen
+#   meta          = { schluessel = "Vorlage" }   feste Metadaten
+#   meta_regex    = { schluessel = '…' }         Metadaten aus dem Text (erste Gruppe);
+#                                                 passt der Ausdruck nicht, entfällt der Eintrag
+
+[[regel]]
+name = "Kontoführung"
+# So beschriftet FYRST die monatlichen Entgelte
+enthaelt = ["Saldo der Abschlussposten"]
+richtung = "ausgang"
+payee = "Bank"
+text = "Kontoführung {monat}"
+# Bankentgelte sind umsatzsteuerfrei
+konto = "Expenses:Bankgebuehren"
+
+[[regel]]
+name = "USt-Erstattung"
+# z. B. „ERSTATT.12/345/67890 UMS.ST 4VJ.25" → Q4/2025
+regex = 'ERSTATT\.\S+ UMS\.ST (\d)VJ\.(\d{2})'
+payee = "{finanzamt}"
+text = "USt-Erstattung Q{1}/20{2}"
+konto = "{konten.ust_forderung}"
+meta = { ustva = "20{2}-Q{1}" }
+
+# Weiteres Beispiel (auskommentiert): Software-Abo mit 19 % Vorsteuer und Rechnungsnummer
+# [[regel]]
+# name = "Software-Abo"
+# enthaelt = ["Cloud Office"]
+# richtung = "ausgang"
+# payee = "Software AG"
+# text = "Cloud Office {monat}"
+# konto = "Expenses:Software"
+# vorsteuer = 19
+# meta_regex = { rechnung = '\b(RE\d{6})\b' }

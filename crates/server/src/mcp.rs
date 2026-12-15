@@ -1,0 +1,267 @@
+//! Minimaler MCP-Server (Model Context Protocol) über „Streamable HTTP“, zustandslos:
+//! jede JSON-RPC-Anfrage per `POST /mcp` bekommt eine einfache `application/json`-Antwort.
+//! Die Werkzeuge nutzen dieselben Funktionen wie die REST-API (`dienste`).
+
+use crate::dienste::{self, DienstFehler, Filter};
+use crate::Zustand;
+use chrono::NaiveDate;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+
+pub const PROTOKOLL_STANDARD: &str = "2025-06-18";
+const PROTOKOLLE: [&str; 2] = ["2025-06-18", "2025-03-26"];
+
+/// Anleitung für den MCP-Client, mit Firma und Konten aus `belegbar.toml`.
+pub fn anleitung(z: &Zustand) -> String {
+    let (firma, konten) = match dienste::konfig(&z.root) {
+        Ok(k) => (format!("der Firma {}", k.firma.name), k.konten),
+        Err(_) => ("einer Firma".to_string(), Default::default()),
+    };
+    format!(
+        "Belegbar: Buchhaltung {firma}. Das Journal liegt im Beancount-Format vor (nur EUR, Kontonummern als \
+Metadatum `skr04`); die Buchungen stammen überwiegend aus Kontoauszügen (PDF), die importiert, per Regeln \
+aus belegbar.toml zugeordnet und gegen die Auszugssalden geprüft werden. Bankkonto: {bank}. Mit `!` \
+markierte Buchungen und Buchungen auf {ungeklaert} sind noch offen. Beträge sind Strings mit zwei \
+Nachkommastellen; Vorzeichen nach Beancount (Soll positiv, Haben negativ). Lesen: status, buchungen, salden, \
+ustva. Schreiben ins Journal (nur nach Rückfrage beim Nutzer): ustva_buchen, importieren.",
+        bank = konten.bank,
+        ungeklaert = konten.ungeklaert,
+    )
+}
+
+fn antwort(id: &Value, result: Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "result": result })
+}
+
+pub fn rpc_fehler(id: &Value, code: i64, message: impl Into<String>) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message.into() } })
+}
+
+fn werkzeuge() -> Value {
+    let jahr_quartal = json!({
+        "type": "object",
+        "properties": {
+            "jahr": { "type": "integer", "description": "Kalenderjahr, z. B. 2026" },
+            "quartal": { "type": "integer", "minimum": 1, "maximum": 4, "description": "Quartal 1–4" }
+        },
+        "required": ["jahr", "quartal"],
+        "additionalProperties": false
+    });
+    json!([
+        {
+            "name": "status",
+            "title": "Prüfergebnis",
+            "description": "Prüft das Journal (Soll = Haben, eröffnete Konten, Salden laut Kontoauszug, vorhandene Belege) \
+und liefert Anzahl Buchungen und Saldenprüfungen, alle Fehler mit Datei und Zeile sowie die noch offenen \
+Buchungen (Flag `!` oder Sammelkonto für Ungeklärtes). Enthält auch Firma und Kontenrollen aus belegbar.toml. Nur lesend.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "buchungen",
+            "title": "Buchungen",
+            "description": "Listet Buchungen nach Datum sortiert, mit Flag (ok/pruefen), Payee, Text, Metadaten, \
+Postings (Konto, Betrag), Beleg-URL und Fundstelle im Journal. Optional gefiltert nach Jahr, Monat und \
+Suchbegriff. Nur lesend.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "jahr": { "type": "integer", "description": "nur Buchungen dieses Jahres, z. B. 2026" },
+                    "monat": { "type": "integer", "minimum": 1, "maximum": 12, "description": "nur Buchungen dieses Monats (1–12)" },
+                    "suche": { "type": "string", "description": "Suchbegriff, ohne Groß-/Kleinschreibung, in Payee, Text und Metadaten" }
+                },
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "salden",
+            "title": "Kontensalden",
+            "description": "Salden aller Konten mit Bewegung zu Beginn eines Tages (also ohne Buchungen dieses Tages), \
+mit SKR04-Nummer, Kontoname und Summe (muss 0 sein). Für den Stand zum 31.12.2026 das Datum 2027-01-01 \
+angeben. Standard: morgen, d. h. Stand nach allen heutigen Buchungen. Nur lesend.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "datum": { "type": "string", "format": "date", "description": "Datum JJJJ-MM-TT" }
+                },
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "ustva",
+            "title": "Umsatzsteuer-Voranmeldung",
+            "description": "Berechnet die Zahlen der vierteljährlichen Umsatzsteuer-Voranmeldung: Kz 66 (Vorsteuer \
+des Quartals) und Kz 83 (verbleibende Vorauszahlung, negativ = Erstattung) sowie ob die Abschlussbuchung \
+schon im Journal steht. Nur lesend.",
+            "inputSchema": jahr_quartal.clone(),
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "ustva_buchen",
+            "title": "UStVA verbuchen",
+            "description": "SCHREIBT INS JOURNAL: hängt an journal/<jahr>/ustva.beancount die Abschlussbuchung des \
+Quartals an (Vorsteuer → Forderung gegen das Finanzamt). Nur möglich, wenn das Journal fehlerfrei ist und \
+das Quartal noch nicht verbucht wurde. Vorher mit `ustva` prüfen und den Nutzer fragen.",
+            "inputSchema": jahr_quartal,
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true }
+        },
+        {
+            "name": "importieren",
+            "title": "Kontoauszüge importieren",
+            "description": "SCHREIBT INS DATENVERZEICHNIS: liest FYRST-Kontoauszüge (PDF) ein, prüft sie gegen alten und neuen \
+Saldo, ordnet die Umsätze per Regeln aus belegbar.toml zu, legt das PDF unter belege/bank/<jahr>/ ab und schreibt journal/<jahr>/<jahr>-<monat>.beancount. \
+Bestehende Monatsdateien werden nur mit force=true überschrieben (dabei gehen manuelle Änderungen in \
+dieser Datei verloren). Erst wenn alle PDFs gültig sind, wird geschrieben.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "pfade": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "minItems": 1,
+                        "description": "absolute Pfade der PDF-Dateien auf diesem Rechner"
+                    },
+                    "force": { "type": "boolean", "default": false, "description": "bestehende Monatsdatei überschreiben" }
+                },
+                "required": ["pfade"],
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": true }
+        }
+    ])
+}
+
+fn ok_ergebnis<T: serde::Serialize>(wert: &T) -> Value {
+    let text = serde_json::to_string_pretty(wert).unwrap_or_else(|e| format!("Serialisierung fehlgeschlagen: {e}"));
+    json!({ "content": [{ "type": "text", "text": text }], "isError": false })
+}
+
+fn werkzeug_fehler(meldung: &str) -> Value {
+    json!({ "content": [{ "type": "text", "text": meldung }], "isError": true })
+}
+
+/// Argument lesen: fehlt → `None`, falscher Typ → Fehlermeldung.
+fn arg<T: serde::de::DeserializeOwned>(args: &Value, name: &str) -> Result<Option<T>, String> {
+    match args.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|e| format!("Argument `{name}` ungültig: {e}")),
+    }
+}
+
+fn pflicht<T: serde::de::DeserializeOwned>(args: &Value, name: &str) -> Result<T, String> {
+    arg(args, name)?.ok_or_else(|| format!("Argument `{name}` fehlt"))
+}
+
+fn werkzeug_aufrufen(z: &Zustand, name: &str, args: &Value) -> Result<Value, String> {
+    let root = &z.root;
+    let dienst = |r: Result<Value, DienstFehler>| r.map_err(|e| e.meldung);
+    match name {
+        "status" => dienst(dienste::status(root).map(|s| ok_ergebnis(&s))),
+        "buchungen" => {
+            let monat: Option<u32> = arg(args, "monat")?;
+            if monat.is_some_and(|m| !(1..=12).contains(&m)) {
+                return Err("Monat muss 1–12 sein".into());
+            }
+            let f = Filter { jahr: arg(args, "jahr")?, monat, suche: arg(args, "suche")? };
+            Ok(ok_ergebnis(&dienste::buchungen(root, &f)))
+        }
+        "salden" => {
+            let datum: Option<String> = arg(args, "datum")?;
+            let datum = datum
+                .map(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").map_err(|_| format!("Datum ungültig: {d} (JJJJ-MM-TT)")))
+                .transpose()?;
+            Ok(ok_ergebnis(&dienste::salden(root, datum)))
+        }
+        "ustva" => dienst(dienste::ustva(root, pflicht(args, "jahr")?, pflicht(args, "quartal")?).map(|u| ok_ergebnis(&u))),
+        "ustva_buchen" => {
+            let (jahr, quartal) = (pflicht(args, "jahr")?, pflicht(args, "quartal")?);
+            let _sperre = z.schreiben.lock().unwrap_or_else(|e| e.into_inner());
+            dienst(dienste::ustva_buchen(root, jahr, quartal).map(|u| ok_ergebnis(&u)))
+        }
+        "importieren" => {
+            let pfade: Vec<String> = pflicht(args, "pfade")?;
+            let force = arg(args, "force")?.unwrap_or(false);
+            let mut pdfs = Vec::new();
+            for p in pfade {
+                let pfad = PathBuf::from(&p);
+                if !pfad.is_absolute() {
+                    return Err(format!("Pfad muss absolut sein: {p}"));
+                }
+                if !pfad.is_file() {
+                    return Err(format!("Datei nicht gefunden: {p}"));
+                }
+                pdfs.push((pfad, p));
+            }
+            let _sperre = z.schreiben.lock().unwrap_or_else(|e| e.into_inner());
+            dienst(dienste::importieren(root, &pdfs, force).map(|i| ok_ergebnis(&i)))
+        }
+        _ => unreachable!(),
+    }
+}
+
+/// Bearbeitet eine einzelne JSON-RPC-Nachricht. `None` = Benachrichtigung oder Antwort
+/// des Clients, also keine Antwort (HTTP 202).
+pub fn nachricht(z: &Zustand, msg: &Value) -> Option<Value> {
+    let Some(obj) = msg.as_object() else {
+        return Some(rpc_fehler(&Value::Null, -32600, "Invalid Request: Objekt erwartet"));
+    };
+    let id = obj.get("id").cloned();
+    let Some(methode) = obj.get("method").and_then(Value::as_str) else {
+        // Antwort des Clients auf eine (nie gestellte) Server-Anfrage
+        if id.is_some() && (obj.contains_key("result") || obj.contains_key("error")) {
+            return None;
+        }
+        return Some(rpc_fehler(&id.unwrap_or(Value::Null), -32600, "Invalid Request: `method` fehlt"));
+    };
+    let Some(id) = id else {
+        // Benachrichtigung (notifications/initialized, notifications/cancelled, …)
+        return None;
+    };
+    let params = obj.get("params").cloned().unwrap_or(Value::Null);
+
+    Some(match methode {
+        "initialize" => {
+            let gewuenscht = params.get("protocolVersion").and_then(Value::as_str).unwrap_or("");
+            let version = if PROTOKOLLE.contains(&gewuenscht) { gewuenscht } else { PROTOKOLL_STANDARD };
+            antwort(
+                &id,
+                json!({
+                    "protocolVersion": version,
+                    "capabilities": { "tools": {} },
+                    "serverInfo": { "name": "belegbar", "title": "Belegbar", "version": env!("CARGO_PKG_VERSION") },
+                    "instructions": anleitung(z)
+                }),
+            )
+        }
+        "ping" => antwort(&id, json!({})),
+        "tools/list" => antwort(&id, json!({ "tools": werkzeuge() })),
+        "tools/call" => {
+            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+            let bekannt = werkzeuge().as_array().unwrap().iter().any(|w| w["name"] == name);
+            if !bekannt {
+                return Some(rpc_fehler(&id, -32602, format!("Unbekanntes Werkzeug: {name}")));
+            }
+            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            if !args.is_object() {
+                return Some(rpc_fehler(&id, -32602, "`arguments` muss ein Objekt sein"));
+            }
+            let ergebnis = werkzeug_aufrufen(z, name, &args).unwrap_or_else(|m| werkzeug_fehler(&m));
+            antwort(&id, ergebnis)
+        }
+        _ => rpc_fehler(&id, -32601, format!("Method not found: {methode}")),
+    })
+}
+
+/// Bearbeitet den Body eines `POST /mcp`: einzelne Nachricht oder Batch (2025-03-26).
+pub fn body(z: &Zustand, body: &Value) -> Option<Value> {
+    match body {
+        Value::Array(msgs) if msgs.is_empty() => Some(rpc_fehler(&Value::Null, -32600, "Invalid Request: leerer Batch")),
+        Value::Array(msgs) => {
+            let antworten: Vec<Value> = msgs.iter().filter_map(|m| nachricht(z, m)).collect();
+            (!antworten.is_empty()).then(|| Value::Array(antworten))
+        }
+        m => nachricht(z, m),
+    }
+}

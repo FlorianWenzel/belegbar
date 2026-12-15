@@ -1,0 +1,19 @@
+[package]
+name = "belegbar"
+version.workspace = true
+edition.workspace = true
+homepage.workspace = true
+repository.workspace = true
+license.workspace = true
+description = "Belegbar – kleine Buchhaltung im Beancount-Format"
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+chrono = "0.4.46"
+clap = { version = "4.6.10", features = ["derive"] }
+belegbar-core = { version = "0.1.0", path = "../core" }
+belegbar-import = { version = "0.1.0", path = "../import" }
+belegbar-server = { version = "0.1.0", path = "../server" }
+rust_decimal = "1.43.0"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }

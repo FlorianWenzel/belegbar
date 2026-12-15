@@ -1,0 +1,17 @@
+[package]
+name = "belegbar-import"
+version.workspace = true
+edition.workspace = true
+homepage.workspace = true
+repository.workspace = true
+license.workspace = true
+description = "Import von Kontoauszügen (PDF) mit konfigurierbaren Buchungsregeln für Belegbar"
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+belegbar-core = { version = "0.1.0", path = "../core" }
+chrono = "0.4.46"
+regex = "1.13.2"
+rust_decimal = "1.43.0"
+serde = { version = "1.0.230", features = ["derive"] }

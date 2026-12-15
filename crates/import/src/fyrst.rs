@@ -1,0 +1,260 @@
+//! Liest FYRST-Kontoauszüge (PDF) in Bankbewegungen.
+//!
+//! Die Auszüge sind Text-PDFs. `pdftotext -layout` (poppler) liefert eine stabile
+//! Spaltenstruktur: eine Zeile pro Buchung mit Buchungs-/Valutadatum, Vorgang und Betrag,
+//! darunter die Jahreszahl und die Verwendungszweck-Zeilen. Jeder Auszug wird beim Einlesen
+//! gegen seinen alten und neuen Saldo geprüft.
+
+use anyhow::{Context, Result, anyhow, bail};
+use chrono::NaiveDate;
+use regex::Regex;
+use rust_decimal::Decimal;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::str::FromStr;
+use std::sync::LazyLock;
+
+const BETRAG: &str = r"([+-])\s?(\d{1,3}(?:\.\d{3})*,\d{2})";
+
+static BUCHUNGSZEILE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(r"^\s*(\d{{2}})\.(\d{{2}})\.\s+(\d{{2}})\.(\d{{2}})\.\s+(.*?)\s{{2,}}{BETRAG}\s*$")).unwrap()
+});
+static JAHRESZEILE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(\d{4})\s+(\d{4})\s*(.*)$").unwrap());
+static ZEITRAUM: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"Kontoauszug vom (\d{2})\.(\d{2})\.(\d{4}) bis (\d{2})\.(\d{2})\.(\d{4})").unwrap());
+static ALTER_SALDO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Alter Saldo per \d{2}\.\d{2}\.\d{4}").unwrap());
+static BETRAG_AM_ENDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"{BETRAG}\s*$")).unwrap());
+static NEUER_SALDO: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"EUR\s+{BETRAG}\s*$")).unwrap());
+static SPALTENKOPF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*Buchung\s+Valuta\s+Vorgang").unwrap());
+static ENDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(Filialnummer|Neuer Saldo)\b").unwrap());
+static SEITENFUSS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*\d{10} / \d{8} / \d{8}\s*$").unwrap());
+/// Zeilen ohne Informationsgehalt für die Buchung
+static RAUSCHEN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(Verwendungszweck/ Kundenreferenz|Gläubiger-ID|Mand-ID|RCUR |FRST |OOFF |ABWA )").unwrap());
+
+#[derive(Debug, Clone)]
+pub struct Bewegung {
+    pub datum: NaiveDate,
+    pub valuta: NaiveDate,
+    pub betrag: Decimal,
+    /// „SEPA Lastschrifteinzug von", „SEPA Überweisung an", … (leer bei Bankentgelten)
+    pub vorgang: String,
+    /// Gegenpartei und Verwendungszweck
+    pub zeilen: Vec<String>,
+}
+
+impl Bewegung {
+    pub fn gegenpartei(&self) -> &str {
+        self.zeilen.first().map(String::as_str).unwrap_or("")
+    }
+    pub fn text(&self) -> String {
+        self.zeilen.join(" ")
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Auszug {
+    pub pfad: PathBuf,
+    pub von: NaiveDate,
+    pub bis: NaiveDate,
+    pub alter_saldo: Decimal,
+    pub neuer_saldo: Decimal,
+    pub bewegungen: Vec<Bewegung>,
+}
+
+fn betrag(vorzeichen: &str, ziffern: &str) -> Decimal {
+    let wert = Decimal::from_str(&ziffern.replace('.', "").replace(',', ".")).expect("Regex garantiert Zahl");
+    if vorzeichen == "+" { wert } else { -wert }
+}
+
+fn datum(t: &str, m: &str, j: &str) -> Result<NaiveDate> {
+    NaiveDate::from_ymd_opt(j.parse()?, m.parse()?, t.parse()?).ok_or_else(|| anyhow!("ungültiges Datum {t}.{m}.{j}"))
+}
+
+pub fn pdf_text(pfad: &Path) -> Result<String> {
+    let out = Command::new("pdftotext")
+        .args(["-layout"])
+        .arg(pfad)
+        .arg("-")
+        .output()
+        .context("pdftotext nicht gefunden – `brew install poppler`")?;
+    if !out.status.success() {
+        bail!("pdftotext: {}", String::from_utf8_lossy(&out.stderr));
+    }
+    Ok(String::from_utf8(out.stdout)?)
+}
+
+pub fn lesen(pfad: &Path) -> Result<Auszug> {
+    let name = pfad.file_name().unwrap_or_default().to_string_lossy().to_string();
+    parse_text(&pdf_text(pfad)?, pfad).with_context(|| name)
+}
+
+pub fn parse_text(text: &str, pfad: &Path) -> Result<Auszug> {
+    let zeilen: Vec<&str> = text.lines().collect();
+
+    let z = zeilen.iter().find_map(|l| ZEITRAUM.captures(l)).ok_or_else(|| anyhow!("Zeitraum nicht gefunden"))?;
+    let von = datum(&z[1], &z[2], &z[3])?;
+    let bis = datum(&z[4], &z[5], &z[6])?;
+
+    // Alter Saldo: Kopfzeile, Betrag am Ende der nächsten Zeile
+    let i = zeilen.iter().position(|l| ALTER_SALDO.is_match(l)).ok_or_else(|| anyhow!("alter Saldo fehlt"))?;
+    let c = BETRAG_AM_ENDE.captures(zeilen.get(i + 1).unwrap_or(&"")).ok_or_else(|| anyhow!("alter Saldo unlesbar"))?;
+    let alter_saldo = betrag(&c[1], &c[2]);
+
+    let mut bewegungen: Vec<Bewegung> = Vec::new();
+    let mut im_buchungsteil = false;
+    let mut neuer_saldo = None;
+
+    for (idx, zeile) in zeilen.iter().enumerate() {
+        if !im_buchungsteil {
+            // Buchungsteil beginnt (auch erneut nach einem Seitenumbruch) mit dem Spaltenkopf
+            im_buchungsteil = SPALTENKOPF.is_match(zeile);
+            continue;
+        }
+        if SEITENFUSS.is_match(zeile) {
+            // Seitenumbruch: Fuß- und Kopfzeilen bis zum nächsten Spaltenkopf überspringen
+            im_buchungsteil = false;
+            continue;
+        }
+        if ENDE.is_match(zeile) {
+            // Neuer Saldo steht ein paar Zeilen tiefer hinter „EUR"
+            neuer_saldo = zeilen[idx..zeilen.len().min(idx + 12)]
+                .iter()
+                .find_map(|l| NEUER_SALDO.captures(l))
+                .map(|c| betrag(&c[1], &c[2]));
+            break;
+        }
+        if let Some(c) = BUCHUNGSZEILE.captures(zeile) {
+            let vorgang = c[5].trim();
+            bewegungen.push(Bewegung {
+                // Jahr folgt in der nächsten Zeile; bis dahin das Jahr des Auszugsendes
+                datum: datum(&c[1], &c[2], &bis.format("%Y").to_string())?,
+                valuta: datum(&c[3], &c[4], &bis.format("%Y").to_string())?,
+                betrag: betrag(&c[6], &c[7]),
+                vorgang: if vorgang.starts_with("Verwendungszweck") { String::new() } else { vorgang.to_string() },
+                zeilen: vec![],
+            });
+            continue;
+        }
+        let Some(akt) = bewegungen.last_mut() else { continue };
+        if akt.zeilen.is_empty() {
+            if let Some(j) = JAHRESZEILE.captures(zeile) {
+                akt.datum = datum(&akt.datum.format("%d").to_string(), &akt.datum.format("%m").to_string(), &j[1])?;
+                akt.valuta = datum(&akt.valuta.format("%d").to_string(), &akt.valuta.format("%m").to_string(), &j[2])?;
+                if !j[3].trim().is_empty() {
+                    akt.zeilen.push(j[3].trim().to_string());
+                }
+                continue;
+            }
+        }
+        let t = zeile.trim();
+        if !t.is_empty() && !RAUSCHEN.is_match(t) {
+            akt.zeilen.push(t.to_string());
+        }
+    }
+
+    let neuer_saldo = neuer_saldo.ok_or_else(|| anyhow!("neuer Saldo nicht gefunden"))?;
+    let summe: Decimal = bewegungen.iter().map(|b| b.betrag).sum();
+    if alter_saldo + summe != neuer_saldo {
+        bail!("alter Saldo {alter_saldo} + Umsätze {summe} ≠ neuer Saldo {neuer_saldo}");
+    }
+    Ok(Auszug { pfad: pfad.to_path_buf(), von, bis, alter_saldo, neuer_saldo, bewegungen })
+}
+
+/// Erfundener Auszug im Layout von `pdftotext -layout` (keine echten Daten), mit Seitenumbruch.
+#[cfg(test)]
+pub(crate) const BEISPIEL: &str = "                                                                          FYRST
+                                   Firma
+                                   Beispiel GmbH
+                                   Musterstraße 1
+                                   12345 Musterstadt
+
+                                   Kontoauszug vom 31.01.2026 bis 27.02.2026
+                                   Kontoinhaber: Beispiel GmbH
+
+                                    Auszug             Seite     von    IBAN                                     Alter Saldo per 30.01.2026
+                                    2                  1         2      DE00 0000 0000 0000 0000 00              EUR                            + 1.983,10
+
+                                    Buchung   Valuta       Vorgang                                                            Soll                Haben
+
+                                    04.02.    04.02.       SEPA Überweisung von                                                                 + 20,00
+                                    2026      2026         FA MUSTERSTADT
+                                                           Verwendungszweck/ Kundenreferenz
+                                                           ERSTATT.12/345/67890 UMS.ST 4VJ.25 20,00 EUR
+                                                           ABWA FA MUSTERSTADT
+                                    05.02.    05.02.       SEPA Lastschrifteinzug von                                      - 1.011,90
+                                    2026      2026         Software AG
+                                                           Verwendungszweck/ Kundenreferenz
+                                                           RE100002 Cloud Office Basis
+                                                           Gläubiger-ID DE00ZZZ00000000000
+                                                           Mand-ID 0000-0000
+                                                           RCUR Wiederholungslastschrift
+
+
+
+
+0000000001 / 00000000 / 20260228
+                                        Auszug                     Seite        von         IBAN
+                                        2                          2            2           DE00 0000 0000 0000 0000 00
+
+                                        Buchung       Valuta           Vorgang                                                                                          Soll        Haben
+
+                                        10.02.        10.02.           SEPA Überweisung an                                                                            - 3,00
+                                        2026          2026             Muster Handel KG
+                                                                       Verwendungszweck/ Kundenreferenz
+                                                                       Bestellung 4711
+                                        27.02.        02.03.           Verwendungszweck/ Kundenreferenz                                                               - 5,00
+                                        2026          2026             Saldo der Abschlussposten
+
+                                        Filialnummer                   Kontonummer                                                                      Neuer Saldo
+                                        100                            0000000 00
+                                                                                                                                                        EUR                    + 983,20
+
+                                        Wichtige Hinweise
+";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal::Decimal;
+
+    fn d(j: i32, m: u32, t: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(j, m, t).unwrap()
+    }
+
+    #[test]
+    fn liest_auszug_mit_seitenumbruch() {
+        let a = parse_text(BEISPIEL, Path::new("auszug.pdf")).unwrap();
+        assert_eq!((a.von, a.bis), (d(2026, 1, 31), d(2026, 2, 27)));
+        assert_eq!(a.alter_saldo, Decimal::new(198310, 2));
+        assert_eq!(a.neuer_saldo, Decimal::new(98320, 2));
+        assert_eq!(a.bewegungen.len(), 4);
+
+        let b = &a.bewegungen[0];
+        assert_eq!(b.datum, d(2026, 2, 4));
+        assert_eq!(b.betrag, Decimal::new(2000, 2));
+        assert_eq!(b.vorgang, "SEPA Überweisung von");
+        assert_eq!(b.gegenpartei(), "FA MUSTERSTADT");
+        // „Verwendungszweck/ Kundenreferenz" und „ABWA …" sind Rauschen
+        assert_eq!(b.text(), "FA MUSTERSTADT ERSTATT.12/345/67890 UMS.ST 4VJ.25 20,00 EUR");
+
+        let b = &a.bewegungen[1];
+        assert_eq!(b.betrag, Decimal::new(-101190, 2));
+        assert_eq!(b.text(), "Software AG RE100002 Cloud Office Basis");
+
+        // nach dem Seitenumbruch
+        assert_eq!(a.bewegungen[2].text(), "Muster Handel KG Bestellung 4711");
+        let b = &a.bewegungen[3];
+        assert_eq!((b.datum, b.valuta), (d(2026, 2, 27), d(2026, 3, 2)));
+        assert_eq!(b.vorgang, "");
+        assert_eq!(b.text(), "Saldo der Abschlussposten");
+    }
+
+    #[test]
+    fn saldenabgleich_schlaegt_fehl() {
+        let falsch = BEISPIEL.replace("+ 983,20", "+ 983,21");
+        let e = parse_text(&falsch, Path::new("auszug.pdf")).unwrap_err();
+        assert!(e.to_string().contains("≠ neuer Saldo"), "{e}");
+        assert!(parse_text("leer", Path::new("x.pdf")).is_err());
+    }
+}

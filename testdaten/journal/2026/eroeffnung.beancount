@@ -1,0 +1,8 @@
+; Eröffnungsbilanz 01.01.2026 (erfunden)
+
+2026-01-01 * "Eröffnungsbilanz" "Saldenvortrag"
+  Assets:Bank:Giro                             980.00 EUR
+  Assets:Forderungen:Umsatzsteuer               20.00 EUR
+  Equity:GezeichnetesKapital                 -1000.00 EUR
+
+2026-01-02 balance Assets:Bank:Giro            980.00 EUR

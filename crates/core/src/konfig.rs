@@ -1,0 +1,253 @@
+//! Konfiguration eines Datenverzeichnisses (`belegbar.toml`) und dessen Suche.
+//!
+//! Das Datenverzeichnis enthält `main.beancount`, die Journale, die Belege und optional
+//! `belegbar.toml` mit Firmendaten, Kontenzuordnung und Buchungsregeln.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+pub const DATEINAME: &str = "belegbar.toml";
+pub const HAUPTDATEI: &str = "main.beancount";
+/// Umgebungsvariable mit dem Datenverzeichnis
+pub const UMGEBUNG: &str = "BELEGBAR_DATEN";
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Konfig {
+    #[serde(default)]
+    pub firma: Firma,
+    #[serde(default)]
+    pub konten: Konten,
+    /// Buchungsregeln für den Import, in dieser Reihenfolge geprüft
+    #[serde(default, rename = "regel")]
+    pub regeln: Vec<RegelDef>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Firma {
+    /// Vollständiger Name, z. B. „Beispiel GmbH"
+    #[serde(default)]
+    pub name: String,
+    /// Rechtsform, z. B. „GmbH" oder „UG (haftungsbeschränkt)"
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rechtsform: Option<String>,
+    /// Kurzer Name für die Oberfläche; Standard: `name`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kurzname: Option<String>,
+    /// Payee der UStVA-Abschlussbuchungen (und in Regeln als `{finanzamt}` verfügbar)
+    #[serde(default = "standard_finanzamt")]
+    pub finanzamt: String,
+}
+
+fn standard_finanzamt() -> String {
+    "Finanzamt".into()
+}
+
+impl Firma {
+    pub fn anzeigename(&self) -> &str {
+        self.kurzname.as_deref().filter(|k| !k.is_empty()).unwrap_or(&self.name)
+    }
+}
+
+/// Konten, die der Code für bestimmte Rollen braucht.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Konten {
+    /// Bankkonto, auf das importierte Kontoauszüge gebucht werden
+    pub bank: String,
+    /// Abziehbare Vorsteuer 19 % (Kz 66 der UStVA)
+    pub vorsteuer_19: String,
+    /// Forderung gegen das Finanzamt aus angemeldeter Umsatzsteuer
+    pub ust_forderung: String,
+    /// Sammelkonto für Bankbewegungen, die keine Regel erkennt
+    pub ungeklaert: String,
+}
+
+impl Default for Konten {
+    fn default() -> Self {
+        Konten {
+            bank: "Assets:Bank".into(),
+            vorsteuer_19: "Assets:Vorsteuer:Satz19".into(),
+            ust_forderung: "Assets:Forderungen:Umsatzsteuer".into(),
+            ungeklaert: "Expenses:Ungeklaert".into(),
+        }
+    }
+}
+
+/// Richtung einer Bankbewegung aus Sicht des Bankkontos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Richtung {
+    /// Gutschrift (Betrag positiv)
+    Eingang,
+    /// Belastung (Betrag negativ)
+    Ausgang,
+}
+
+/// Eine Buchungsregel, wie sie in `belegbar.toml` als `[[regel]]` steht.
+/// Kompiliert und angewandt wird sie in `belegbar-import`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegelDef {
+    /// Bezeichnung für Fehlermeldungen
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Text der Bewegung enthält mindestens einen dieser Begriffe (Groß-/Kleinschreibung zählt)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enthaelt: Vec<String>,
+    /// nur Eingänge oder nur Ausgänge
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub richtung: Option<Richtung>,
+    /// Gegenpartei (erste Zeile des Verwendungszwecks) beginnt mit diesem Text
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gegenpartei: Option<String>,
+    /// Regulärer Ausdruck, der auf den Text passen muss; Gruppen als `{1}`, `{2}`, … verfügbar
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub regex: Option<String>,
+    /// Payee der Buchung (Vorlage)
+    pub payee: String,
+    /// Buchungstext (Vorlage)
+    pub text: String,
+    /// Gegenkonto (bei `vorsteuer` das Nettokonto)
+    pub konto: String,
+    /// Steuersatz der enthaltenen Vorsteuer; derzeit nur 19
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorsteuer: Option<u32>,
+    /// Metadaten mit festem Wert (Vorlage)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub meta: BTreeMap<String, String>,
+    /// Metadaten aus dem Text: Wert ist die erste Gruppe (sonst der ganze Treffer) des Ausdrucks;
+    /// passt er nicht, entfällt das Metadatum.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub meta_regex: BTreeMap<String, String>,
+}
+
+impl Konfig {
+    /// Liest `belegbar.toml` im Datenverzeichnis. Fehlt die Datei, gelten Standardwerte
+    /// (Firmenname = Name des Verzeichnisses, keine Regeln).
+    pub fn laden(daten: &Path) -> Result<Konfig, String> {
+        let pfad = daten.join(DATEINAME);
+        match std::fs::read_to_string(&pfad) {
+            Ok(text) => Konfig::aus_text(&text).map_err(|e| format!("{}: {e}", pfad.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let name = daten
+                    .canonicalize()
+                    .ok()
+                    .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
+                    .unwrap_or_default();
+                Ok(Konfig { firma: Firma { name, finanzamt: standard_finanzamt(), ..Firma::default() }, ..Konfig::default() })
+            }
+            Err(e) => Err(format!("{}: {e}", pfad.display())),
+        }
+    }
+
+    pub fn aus_text(text: &str) -> Result<Konfig, String> {
+        let k: Konfig = toml::from_str(text).map_err(|e| e.to_string())?;
+        for (i, r) in k.regeln.iter().enumerate() {
+            if let Some(v) = r.vorsteuer
+                && v != 19
+            {
+                return Err(format!("Regel {}: vorsteuer = {v} – unterstützt wird nur 19", r.bezeichnung(i)));
+            }
+        }
+        Ok(k)
+    }
+}
+
+impl RegelDef {
+    /// Name der Regel oder „#<n>" (1-basiert) für Fehlermeldungen.
+    pub fn bezeichnung(&self, index: usize) -> String {
+        match &self.name {
+            Some(n) => format!("„{n}\""),
+            None => format!("#{}", index + 1),
+        }
+    }
+}
+
+/// Woher das Datenverzeichnis stammt (für Meldungen).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Herkunft {
+    Argument,
+    Umgebung,
+    Suche,
+}
+
+/// Bestimmt das Datenverzeichnis: `explizit` (`--daten`), sonst `$BELEGBAR_DATEN`, sonst
+/// das erste Verzeichnis ab `start` aufwärts mit `belegbar.toml`, ersatzweise mit `main.beancount`.
+pub fn daten_finden(explizit: Option<&Path>, umgebung: Option<&str>, start: &Path) -> Result<(PathBuf, Herkunft), String> {
+    let pruefen = |p: PathBuf, h: Herkunft| {
+        if p.join(HAUPTDATEI).is_file() {
+            Ok((p, h))
+        } else {
+            Err(format!("{}: kein {HAUPTDATEI} gefunden", p.display()))
+        }
+    };
+    if let Some(p) = explizit {
+        return pruefen(p.to_path_buf(), Herkunft::Argument);
+    }
+    if let Some(u) = umgebung.filter(|u| !u.trim().is_empty()) {
+        return pruefen(PathBuf::from(u), Herkunft::Umgebung);
+    }
+    for datei in [DATEINAME, HAUPTDATEI] {
+        if let Some(d) = start.ancestors().find(|d| d.join(datei).is_file()) {
+            return pruefen(d.to_path_buf(), Herkunft::Suche);
+        }
+    }
+    Err(format!(
+        "kein Datenverzeichnis gefunden – `--daten <verzeichnis>` angeben, {UMGEBUNG} setzen oder in einem \
+         Verzeichnis mit {DATEINAME} bzw. {HAUPTDATEI} ausführen"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn standardwerte_und_regeln() {
+        let k = Konfig::aus_text(
+            r#"
+[firma]
+name = "Beispiel GmbH"
+
+[konten]
+bank = "Assets:Bank:Giro"
+
+[[regel]]
+enthaelt = ["Kontoführung"]
+payee = "Bank"
+text = "Kontoführung {monat}"
+konto = "Expenses:Bankgebuehren"
+"#,
+        )
+        .unwrap();
+        assert_eq!(k.firma.anzeigename(), "Beispiel GmbH");
+        assert_eq!(k.firma.finanzamt, "Finanzamt");
+        assert_eq!(k.konten.bank, "Assets:Bank:Giro");
+        assert_eq!(k.konten.ungeklaert, "Expenses:Ungeklaert");
+        assert_eq!(k.regeln.len(), 1);
+        assert!(Konfig::aus_text("[firma]\nnamen = \"x\"").is_err());
+        let e = Konfig::aus_text("[[regel]]\npayee = \"a\"\ntext = \"b\"\nkonto = \"c\"\nvorsteuer = 7").unwrap_err();
+        assert!(e.contains("nur 19"), "{e}");
+    }
+
+    #[test]
+    fn datenverzeichnis_suchen() {
+        let tmp = std::env::temp_dir().join(format!("belegbar-suche-{}", std::process::id()));
+        let unter = tmp.join("a/b");
+        std::fs::create_dir_all(&unter).unwrap();
+        std::fs::write(tmp.join(HAUPTDATEI), "").unwrap();
+        assert_eq!(daten_finden(None, None, &unter).unwrap(), (tmp.clone(), Herkunft::Suche));
+        // belegbar.toml weiter oben hat Vorrang vor main.beancount weiter unten
+        std::fs::write(tmp.join("a").join(HAUPTDATEI), "").unwrap();
+        assert_eq!(daten_finden(None, None, &unter).unwrap().0, tmp.join("a"));
+        std::fs::write(tmp.join(DATEINAME), "").unwrap();
+        assert_eq!(daten_finden(None, None, &unter).unwrap().0, tmp);
+        assert_eq!(daten_finden(None, Some(tmp.to_str().unwrap()), &unter).unwrap(), (tmp.clone(), Herkunft::Umgebung));
+        assert_eq!(daten_finden(Some(&tmp), Some("/gibt/es/nicht"), &unter).unwrap().1, Herkunft::Argument);
+        assert!(daten_finden(Some(&unter), None, &unter).is_err());
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+}

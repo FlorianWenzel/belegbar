@@ -1,0 +1,22 @@
+; Kontenplan der Beispiel GmbH (erfunden, nur für Tests)
+
+2020-01-01 open Assets:Bank:Giro                           EUR
+  skr04: "1800"
+  name: "Girokonto Beispielbank"
+2020-01-01 open Assets:Forderungen:Umsatzsteuer            EUR
+  skr04: "1401"
+  name: "Umsatzsteuerforderungen"
+2020-01-01 open Assets:Vorsteuer:Satz19                    EUR
+  skr04: "1406"
+  name: "Abziehbare Vorsteuer 19 %"
+2020-01-01 open Equity:GezeichnetesKapital                 EUR
+  skr04: "2900"
+  name: "Gezeichnetes Kapital"
+2020-01-01 open Expenses:Software                          EUR
+  skr04: "6837"
+  name: "Software-Abos"
+2020-01-01 open Expenses:Bankgebuehren                     EUR
+  skr04: "6855"
+  name: "Nebenkosten des Geldverkehrs"
+2020-01-01 open Expenses:Ungeklaert                        EUR
+  name: "Noch nicht zugeordnet"

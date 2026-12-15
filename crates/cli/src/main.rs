@@ -1,0 +1,192 @@
+//! `belegbar` – kleine Buchhaltung im Beancount-Format für eine Firma
+
+use anyhow::{Context, Result, anyhow, bail};
+use belegbar_core::konfig::{self, Konfig};
+use belegbar_core::{Direktive, Flag, Ledger, ustva};
+use chrono::NaiveDate;
+use clap::{Parser, Subcommand};
+use rust_decimal::Decimal;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+#[derive(Parser)]
+#[command(name = "belegbar", version, about = "Belegbar – Buchhaltung im Beancount-Format: Kontoauszüge importieren, prüfen, UStVA")]
+struct Cli {
+    /// Datenverzeichnis (mit main.beancount und belegbar.toml). Sonst $BELEGBAR_DATEN, sonst
+    /// Suche ab dem aktuellen Verzeichnis aufwärts nach belegbar.toml bzw. main.beancount.
+    #[arg(long, global = true, value_name = "VERZEICHNIS")]
+    daten: Option<PathBuf>,
+    #[command(subcommand)]
+    befehl: Befehl,
+}
+
+/// Datenverzeichnis und dessen Konfiguration
+struct Daten {
+    root: PathBuf,
+    konfig: Konfig,
+}
+
+#[derive(Subcommand)]
+enum Befehl {
+    /// FYRST-Kontoauszüge (PDF) einlesen → journal/<jahr>/<jahr>-<monat>.beancount
+    Import {
+        pdf: Vec<PathBuf>,
+        /// bestehende Monatsdatei überschreiben
+        #[arg(long)]
+        force: bool,
+    },
+    /// Journal prüfen: Soll = Haben, Salden laut Auszug, ungeklärte Buchungen
+    Pruefen,
+    /// Kontensalden zu Beginn eines Tages (Standard: heute)
+    Saldo {
+        /// z. B. 2027-01-01 für den Stand zum 31.12.2026
+        datum: Option<NaiveDate>,
+    },
+    /// Zahlen für die Umsatzsteuer-Voranmeldung, z. B. 2026-Q4
+    Ustva {
+        quartal: String,
+        /// Vorsteuer des Quartals als Erstattungsanspruch verbuchen
+        #[arg(long)]
+        buchen: bool,
+    },
+    /// Web-Oberfläche, REST-API und MCP-Endpunkt (/mcp) auf 127.0.0.1 starten
+    Serve {
+        #[arg(long, default_value_t = 7337)]
+        port: u16,
+        /// Verzeichnis der gebauten Web-Oberfläche. Sonst $BELEGBAR_WEB, sonst web/dist im Quellbaum.
+        #[arg(long, value_name = "VERZEICHNIS")]
+        web: Option<PathBuf>,
+    },
+}
+
+fn daten(explizit: Option<&Path>) -> Result<Daten> {
+    let umgebung = std::env::var(konfig::UMGEBUNG).ok();
+    let (root, _) = konfig::daten_finden(explizit, umgebung.as_deref(), &std::env::current_dir()?).map_err(|e| anyhow!(e))?;
+    let root = root.canonicalize().unwrap_or(root);
+    let konfig = Konfig::laden(&root).map_err(|e| anyhow!(e))?;
+    Ok(Daten { root, konfig })
+}
+
+fn import(d: &Daten, pdfs: &[PathBuf], force: bool) -> Result<()> {
+    if pdfs.is_empty() {
+        bail!("kein PDF angegeben");
+    }
+    for pdf in pdfs {
+        let i = belegbar_import::importieren(&d.root, pdf, force, &d.konfig)?;
+        if i.uebersprungen {
+            println!("übersprungen (existiert schon): {}", i.datei);
+            continue;
+        }
+        let hinweis = if i.offen > 0 { format!(", {} ungeklärt", i.offen) } else { String::new() };
+        println!("importiert: {} ({} Buchungen{hinweis})", i.datei, i.buchungen);
+    }
+    Ok(())
+}
+
+fn pruefen(d: &Daten) -> Result<bool> {
+    let root = &d.root;
+    belegbar_import::regeln::Regelwerk::neu(&d.konfig).map_err(|e| anyhow!("belegbar.toml: {e}"))?;
+    let l = Ledger::load(&root.join(konfig::HAUPTDATEI));
+    for f in &l.fehler {
+        let q = f.quelle.datei.strip_prefix(root).unwrap_or(&f.quelle.datei);
+        println!("FEHLER {}:{}  {}", q.display(), f.quelle.zeile, f.meldung);
+    }
+    let n = l.buchungen().count();
+    let salden = l.direktiven.iter().filter(|d| matches!(d, Direktive::Saldo { .. })).count();
+    let offen: Vec<_> = l
+        .buchungen()
+        .filter(|b| b.flag == Flag::Pruefen || b.postings.iter().any(|p| p.konto == d.konfig.konten.ungeklaert))
+        .collect();
+    println!("{n} Buchungen, {salden} Saldenprüfungen gegen Kontoauszüge, {} Fehler", l.fehler.len());
+    for b in &offen {
+        println!("  offen: {} {} — {}", b.datum, b.payee, b.text);
+    }
+    Ok(l.fehler.is_empty() && offen.is_empty())
+}
+
+fn saldo(root: &Path, datum: Option<NaiveDate>) -> Result<bool> {
+    let l = Ledger::load(&root.join(konfig::HAUPTDATEI));
+    let vor = datum.unwrap_or_else(|| chrono::Local::now().date_naive().succ_opt().unwrap());
+    println!("Salden zu Beginn des {}", vor.format("%d.%m.%Y"));
+    let mut summe = Decimal::ZERO;
+    for (konto, (_, meta)) in &l.konten {
+        let s = l.saldo(konto, vor);
+        if s.is_zero() {
+            continue;
+        }
+        summe += s;
+        let nr = meta.get("skr04").map(String::as_str).unwrap_or("");
+        println!("  {nr:>4}  {konto:<36} {:>12} €", de(s));
+    }
+    println!("  {:>4}  {:<36} {:>12} €  (muss 0 sein)", "", "Summe", de(summe));
+    if !l.fehler.is_empty() {
+        println!("Achtung: Journal hat {} Fehler – `belegbar pruefen`.", l.fehler.len());
+    }
+    Ok(l.fehler.is_empty())
+}
+
+fn quartal(spec: &str) -> Result<(i32, u32)> {
+    let (j, q) = spec.to_uppercase().split_once("-Q").map(|(a, b)| (a.to_string(), b.to_string())).context("Format: 2026-Q4")?;
+    let (j, n): (i32, u32) = (j.parse()?, q.parse()?);
+    if ustva::grenzen(j, n).is_none() {
+        bail!("Quartal 1–4");
+    }
+    Ok((j, n))
+}
+
+fn de(b: Decimal) -> String {
+    format!("{b:.2}").replace('.', ",")
+}
+
+fn ustva(d: &Daten, spec: &str, buchen: bool) -> Result<bool> {
+    let (j, n) = quartal(spec)?;
+    let l = Ledger::load(&d.root.join(konfig::HAUPTDATEI));
+    if !l.fehler.is_empty() {
+        println!("Journal hat Fehler – erst `belegbar pruefen`.");
+        return Ok(false);
+    }
+    let u = ustva::berechnen(&l, &d.konfig, j, n).context("Quartal 1–4")?;
+
+    println!("Umsatzsteuer-Voranmeldung {n}. Quartal {j} ({} – {})", u.von.format("%d.%m."), u.bis.format("%d.%m.%Y"));
+    println!("  Kz 81  Steuerpflichtige Umsätze 19 %            {:>10} €", "0,00");
+    println!("  Kz 66  Vorsteuerbeträge aus Rechnungen          {:>10} €", de(u.kz66));
+    println!("  Kz 83  Verbleibende Vorauszahlung               {:>10} €  (negativ = Erstattung)", de(u.kz83));
+
+    if buchen {
+        if u.gebucht {
+            println!("Schon verbucht.");
+            return Ok(true);
+        }
+        ustva::buchen(&d.root, &u, &d.konfig)?;
+        println!("verbucht in {}", ustva::datei_rel(j));
+    }
+    Ok(true)
+}
+
+/// Startet Web-Oberfläche, REST-API und MCP-Endpunkt (nur 127.0.0.1).
+fn serve(d: Daten, port: u16, web: Option<PathBuf>) -> Result<bool> {
+    let web = web
+        .or_else(|| std::env::var_os("BELEGBAR_WEB").map(PathBuf::from))
+        .unwrap_or_else(belegbar_server::standard_web);
+    tokio::runtime::Runtime::new()?.block_on(belegbar_server::starten(d.root, web, port))?;
+    Ok(true)
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let ergebnis = daten(cli.daten.as_deref()).and_then(|d| match cli.befehl {
+        Befehl::Import { pdf, force } => import(&d, &pdf, force).map(|_| true),
+        Befehl::Pruefen => pruefen(&d),
+        Befehl::Saldo { datum } => saldo(&d.root, datum),
+        Befehl::Ustva { quartal, buchen } => ustva(&d, &quartal, buchen),
+        Befehl::Serve { port, web } => serve(d, port, web),
+    });
+    match ergebnis {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(e) => {
+            eprintln!("Fehler: {e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}

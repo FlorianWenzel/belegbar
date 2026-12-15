@@ -1,0 +1,8 @@
+option "title" "Beispiel GmbH"
+option "operating_currency" "EUR"
+
+include "konten.beancount"
+include "journal/*/eroeffnung.beancount"
+include "journal/*/[0-9]*.beancount"
+include "journal/*/ustva.beancount"
+include "journal/*/manuell.beancount"

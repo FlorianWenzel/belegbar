@@ -1,0 +1,147 @@
+//! Lädt ein Journal und prüft es: Soll = Haben, Konten eröffnet, Salden laut
+//! Kontoauszug, Dokumente vorhanden.
+
+use crate::model::*;
+use crate::parse;
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Fehler {
+    pub quelle: Quelle,
+    pub meldung: String,
+}
+
+#[derive(Debug, Default)]
+pub struct Ledger {
+    pub direktiven: Vec<Direktive>,
+    pub fehler: Vec<Fehler>,
+    /// Kontoname → (Eröffnungsdatum, Metadaten wie `skr04`)
+    pub konten: BTreeMap<String, (NaiveDate, Meta)>,
+}
+
+impl Ledger {
+    pub fn load(haupt: &Path) -> Ledger {
+        let mut erg = parse::Ergebnis::default();
+        parse::datei(haupt, &mut erg);
+        let mut l = Ledger {
+            direktiven: erg.direktiven,
+            fehler: erg
+                .fehler
+                .into_iter()
+                .map(|f| Fehler { quelle: f.quelle, meldung: f.meldung })
+                .collect(),
+            konten: BTreeMap::new(),
+        };
+        // Stabil nach Datum; innerhalb eines Tages bleibt die Dateireihenfolge
+        l.direktiven.sort_by_key(|d| d.datum());
+        l.pruefen();
+        l
+    }
+
+    fn fehler(&mut self, quelle: &Quelle, meldung: String) {
+        self.fehler.push(Fehler { quelle: quelle.clone(), meldung });
+    }
+
+    fn pruefen(&mut self) {
+        // 1. Konten
+        for d in &self.direktiven {
+            if let Direktive::Eroeffnung { datum, konto, meta, .. } = d {
+                self.konten.insert(konto.clone(), (*datum, meta.clone()));
+            }
+        }
+
+        let mut neue_fehler = Vec::new();
+        let mut direktiven = std::mem::take(&mut self.direktiven);
+
+        for d in &mut direktiven {
+            match d {
+                Direktive::Buchung(b) => {
+                    // fehlenden Betrag ausgleichen
+                    let leer: Vec<usize> =
+                        b.postings.iter().enumerate().filter(|(_, p)| p.betrag.is_none()).map(|(i, _)| i).collect();
+                    let summe: Decimal = b.postings.iter().filter_map(|p| p.betrag).sum();
+                    match leer.as_slice() {
+                        [] if !summe.is_zero() => neue_fehler.push((b.quelle.clone(), format!(
+                            "Soll ≠ Haben: Buchung ergibt {summe} EUR statt 0"
+                        ))),
+                        [i] => b.postings[*i].betrag = Some(-summe),
+                        [_, _, ..] => neue_fehler.push((b.quelle.clone(), "mehr als ein Posting ohne Betrag".into())),
+                        _ => {}
+                    }
+                    if b.postings.len() < 2 {
+                        neue_fehler.push((b.quelle.clone(), "Buchung braucht mindestens zwei Postings".into()));
+                    }
+                    for p in &b.postings {
+                        self.konto_offen(&p.konto, b.datum, &b.quelle, &mut neue_fehler);
+                    }
+                }
+                Direktive::Saldo { datum, konto, quelle, .. } | Direktive::Dokument { datum, konto, quelle, .. } => {
+                    let (datum, konto, quelle) = (*datum, konto.clone(), quelle.clone());
+                    self.konto_offen(&konto, datum, &quelle, &mut neue_fehler);
+                }
+                Direktive::Eroeffnung { .. } => {}
+            }
+        }
+        self.direktiven = direktiven;
+
+        // 2. Salden: Beancount prüft zu Tagesbeginn, also nur Buchungen vor dem Datum
+        let saldo_checks: Vec<(NaiveDate, String, Decimal, Quelle)> = self
+            .direktiven
+            .iter()
+            .filter_map(|d| match d {
+                Direktive::Saldo { datum, konto, betrag, quelle } => Some((*datum, konto.clone(), *betrag, quelle.clone())),
+                _ => None,
+            })
+            .collect();
+        for (datum, konto, soll, quelle) in saldo_checks {
+            let ist = self.saldo(&konto, datum);
+            if ist != soll {
+                neue_fehler.push((quelle, format!(
+                    "Saldo {konto} am {datum}: laut Auszug {soll} EUR, gebucht {ist} EUR (Differenz {})",
+                    soll - ist
+                )));
+            }
+        }
+
+        // 3. Dokumente
+        for d in &self.direktiven {
+            if let Direktive::Dokument { pfad, quelle, .. } = d {
+                if !pfad.exists() {
+                    neue_fehler.push((quelle.clone(), format!("Dokument fehlt: {}", pfad.display())));
+                }
+            }
+        }
+
+        for (q, m) in neue_fehler {
+            self.fehler(&q, m);
+        }
+    }
+
+    fn konto_offen(&self, konto: &str, datum: NaiveDate, quelle: &Quelle, fehler: &mut Vec<(Quelle, String)>) {
+        match self.konten.get(konto) {
+            None => fehler.push((quelle.clone(), format!("Konto nicht eröffnet: {konto}"))),
+            Some((ab, _)) if *ab > datum => fehler.push((quelle.clone(), format!("Konto {konto} erst ab {ab} eröffnet"))),
+            _ => {}
+        }
+    }
+
+    pub fn buchungen(&self) -> impl Iterator<Item = &Buchung> {
+        self.direktiven.iter().filter_map(|d| if let Direktive::Buchung(b) = d { Some(b) } else { None })
+    }
+
+    /// Saldo eines Kontos (oder Kontenbaums) aus allen Buchungen **vor** `vor`.
+    pub fn saldo(&self, konto_praefix: &str, vor: NaiveDate) -> Decimal {
+        self.buchungen().filter(|b| b.datum < vor).map(|b| b.betrag(konto_praefix)).sum()
+    }
+
+    /// Summe eines Kontos (oder Kontenbaums) über einen Zeitraum, beide Grenzen inklusive.
+    pub fn summe(&self, konto_praefix: &str, von: NaiveDate, bis: NaiveDate) -> Decimal {
+        self.buchungen()
+            .filter(|b| b.datum >= von && b.datum <= bis)
+            .map(|b| b.betrag(konto_praefix))
+            .sum()
+    }
+}

@@ -1,0 +1,66 @@
+import type { Dezimal, Datum } from './api'
+
+const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' })
+const zahl = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+export function num(d: Dezimal | number | null | undefined): number {
+  if (d === null || d === undefined || d === '') return 0
+  const n = typeof d === 'number' ? d : Number(d)
+  return Number.isFinite(n) ? n : 0
+}
+
+/** "617.64" → "617,64 €" */
+export function geld(d: Dezimal | number | null | undefined): string {
+  // Avoid "-0,00 €"
+  const n = num(d)
+  return eur.format(Math.abs(n) < 0.005 ? 0 : n)
+}
+
+/** "8.32" → "8,32" (ELSTER input format, no currency, no thousands separator) */
+export function elster(d: Dezimal | number): string {
+  const n = num(d)
+  return (Math.abs(n) < 0.005 ? 0 : n).toFixed(2).replace('.', ',')
+}
+
+/** "8.32" → "8,32" with thousands separators */
+export function betragOhneWaehrung(d: Dezimal | number): string {
+  return zahl.format(num(d))
+}
+
+/** "2026-03-31" → "31.03.2026" */
+export function datum(d: Datum | null | undefined): string {
+  if (!d) return ''
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d)
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : d
+}
+
+export function isoHeute(): Datum {
+  return isoDatum(new Date())
+}
+
+export function isoDatum(d: Date): Datum {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+export function aktuellesJahr(): number {
+  return new Date().getFullYear()
+}
+
+export function aktuellesQuartal(): number {
+  return Math.floor(new Date().getMonth() / 3) + 1
+}
+
+/** Deadline for the UStVA of a quarter: 10th of the month after quarter end. */
+export function ustvaFrist(jahr: number, quartal: number): Date {
+  // month index of quarter end + 1 (JS Date handles overflow into next year)
+  return new Date(jahr, quartal * 3, 10)
+}
+
+export function datumDE(d: Date): string {
+  return datum(isoDatum(d))
+}
+
+export function negativ(d: Dezimal | number): boolean {
+  return num(d) < -0.005
+}
