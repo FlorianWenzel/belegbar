@@ -83,6 +83,10 @@ pub fn pdf_text(pfad: &Path) -> Result<String> {
         "pdftotext" => return pdftotext(pfad)?.ok_or_else(|| anyhow!("pdftotext nicht gefunden – `brew install poppler`")),
         _ => {}
     }
+    if cfg!(windows) {
+        // Git für Windows bringt ein anderes pdftotext (xpdf) mit, dessen Spalten abweichen können
+        return pdf_text_intern(pfad);
+    }
     match pdftotext(pfad)? {
         Some(t) => Ok(t),
         None => pdf_text_intern(pfad),
@@ -100,7 +104,7 @@ pub fn pdftotext(pfad: &Path) -> Result<Option<String>> {
     if cfg!(target_os = "android") {
         return Ok(None); // gibt es dort nicht
     }
-    let out = match belegbar_core::system::befehl("pdftotext").args(["-layout"]).arg(pfad).arg("-").output() {
+    let out = match belegbar_core::system::befehl("pdftotext").args(["-layout", "-enc", "UTF-8"]).arg(pfad).arg("-").output() {
         Ok(o) => o,
         // nicht installiert (oder ein PATH-Eintrag ist nicht lesbar, z. B. auf Android)
         Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied) => return Ok(None),

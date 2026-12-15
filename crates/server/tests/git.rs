@@ -165,7 +165,7 @@ fn deploy_key_wird_fuer_netzwerk_genutzt() {
     let u = Umgebung::neu("\n[git]\nauto_push = true\ndeploy_key = \"~/.ssh/gibt_es_nicht\"\n");
     let k = belegbar_core::Konfig::laden(&u.daten).unwrap();
     let g = belegbar_core::git::Git::oeffnen(&u.daten, &k.git).unwrap().unwrap();
-    let home = std::env::var("HOME").unwrap();
+    let home = belegbar_core::system::home().unwrap().display().to_string().replace('\\', "/");
     assert_eq!(
         g.netz_umgebung(),
         [("GIT_SSH_COMMAND".to_string(), format!("ssh -i {home}/.ssh/gibt_es_nicht -o IdentitiesOnly=yes"))]

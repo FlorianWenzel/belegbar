@@ -34,18 +34,24 @@ fn ausgabe_text(o: &Output) -> String {
     if fehler.is_empty() { String::from_utf8_lossy(&o.stdout).trim().to_string() } else { fehler }
 }
 
+/// Pfad für ssh: unter Windows mit `/`, das versteht ssh dort ebenso und die Shell deutet es nicht um.
+pub(crate) fn ssh_pfad(p: &Path) -> String {
+    let s = p.to_string_lossy();
+    if cfg!(windows) { s.replace('\\', "/") } else { s.into_owned() }
+}
+
 /// Umgebungsvariablen für Netzwerkzugriffe: mit `deploy_key` ein passendes `GIT_SSH_COMMAND`,
 /// damit nur dieser Schlüssel benutzt wird; mit `known_hosts` diese Datei (neue Hosts werden
 /// eingetragen, geänderte Schlüssel abgelehnt).
 pub(crate) fn netz_umgebung(k: &GitKonfig, basis: &Path) -> Vec<(String, String)> {
     let mut ssh = Vec::new();
     if let Some(p) = k.deploy_key_pfad(basis) {
-        ssh.push(format!("-i {} -o IdentitiesOnly=yes", shell_zitat(&p.to_string_lossy())));
+        ssh.push(format!("-i {} -o IdentitiesOnly=yes", shell_zitat(&ssh_pfad(&p))));
     }
     if let Some(p) = k.known_hosts_pfad(basis) {
         ssh.push(format!(
             "-o UserKnownHostsFile={} -o StrictHostKeyChecking=accept-new",
-            shell_zitat(&p.to_string_lossy())
+            shell_zitat(&ssh_pfad(&p))
         ));
     }
     if ssh.is_empty() { Vec::new() } else { vec![("GIT_SSH_COMMAND".into(), format!("ssh {}", ssh.join(" ")))] }
@@ -329,12 +335,12 @@ mod tests {
 
     #[test]
     fn deploy_key_setzt_ssh_befehl() {
-        let home = crate::system::home().unwrap().display().to_string();
+        let home = crate::system::home().unwrap();
         let basis = Path::new("/daten");
         let mut k = GitKonfig { deploy_key: Some("~/.ssh/deploy_buchhaltung".into()), ..Default::default() };
         assert_eq!(
             netz_umgebung(&k, basis),
-            vec![("GIT_SSH_COMMAND".to_string(), format!("ssh -i {} -o IdentitiesOnly=yes", shell_zitat(&format!("{home}/.ssh/deploy_buchhaltung"))))]
+            vec![("GIT_SSH_COMMAND".to_string(), format!("ssh -i {} -o IdentitiesOnly=yes", shell_zitat(&ssh_pfad(&home.join(".ssh/deploy_buchhaltung")))))]
         );
         k.deploy_key = Some("schluessel/mit leer'zeichen".into());
         assert_eq!(netz_umgebung(&k, basis)[0].1, r"ssh -i '/daten/schluessel/mit leer'\''zeichen' -o IdentitiesOnly=yes");

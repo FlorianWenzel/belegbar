@@ -25,7 +25,8 @@ fn intern_liest_erfundene_auszuege() {
         assert_eq!(a.bewegungen[0].text(), format!("Software AG RE1000{monat:02} Cloud Office Basis"));
         assert_eq!(a.bewegungen[1].text(), format!("Muster Handel KG Bestellung 47{monat:02}"));
         // gleiches Ergebnis wie mit poppler (falls installiert)
-        if let Some(referenz) = fyrst::pdftotext(&pdf).unwrap() {
+        // (Windows: Git bringt dort xpdf statt poppler mit, das ist kein Maßstab)
+        if let Some(referenz) = fyrst::pdftotext(&pdf).unwrap().filter(|_| !cfg!(windows)) {
             let r = fyrst::parse_text(&referenz, &pdf).unwrap();
             assert_eq!(zusammenfassung(&a), zusammenfassung(&r));
         }
