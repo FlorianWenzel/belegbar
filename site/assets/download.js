@@ -7,7 +7,8 @@
   "use strict";
 
   var REPO = "FlorianWenzel/belegbar";
-  var API = "https://api.github.com/repos/" + REPO + "/releases/latest";
+  // Liste statt releases/latest: latest überspringt Vorabversionen
+  var API = "https://api.github.com/repos/" + REPO + "/releases?per_page=10";
   var RELEASES = "https://github.com/" + REPO + "/releases";
 
   var box = document.getElementById("release");
@@ -249,7 +250,16 @@
         fallback("Noch kein Release veröffentlicht.", "Fertige Pakete gibt es noch nicht.");
         return;
       }
-      if (!rel || typeof rel !== "object" || Array.isArray(rel)) throw new Error("unerwartete Antwort");
+      // Echte API liefert eine Liste: neuestes veröffentlichtes Release (auch Vorabversion).
+      // Ein einzelnes Objekt kommt nur vom Test-Override (?api=).
+      if (Array.isArray(rel)) {
+        rel = rel.filter(function (r) { return r && !r.draft; })[0];
+        if (!rel) {
+          fallback("Noch kein Release veröffentlicht.", "Fertige Pakete gibt es noch nicht.");
+          return;
+        }
+      }
+      if (!rel || typeof rel !== "object") throw new Error("unerwartete Antwort");
       var sumsAsset = (rel.assets || []).filter(function (a) { return a && /^sha256sums(\.txt)?$/i.test(a.name || ""); })[0];
       var sums = sumsAsset ? loadSums(sumsAsset) : Promise.resolve(null);
       return sums.then(function (s) { render(rel, s); });
