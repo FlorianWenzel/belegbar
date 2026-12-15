@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import &amp; Regeln · Belegbar</title>
+<meta name="description" content="Kontoauszüge (PDF) importieren: Saldenprüfung, Ablage, Monatsdateien, Buchungsregeln und erneuter Import.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
+<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/index.html">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html" aria-current="page">Import & Regeln</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git & Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle & REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>Import &amp; Regeln</h1>
+<p class="lead">Kontoauszüge als PDF rein, geprüfte Buchungen mit Beleg raus.</p>
+
+<h2 id="bank">Unterstützte Bank</h2>
+<p>Derzeit gibt es einen Importer: <strong>FYRST</strong>-Kontoauszüge als PDF. Die Auszüge sind Text-PDFs; Belegbar liest sie mit <code>pdftotext -layout</code> aus poppler. Gescannte Auszüge (Bilder) funktionieren nicht. Andere Banken sind möglich, aber noch nicht umgesetzt.</p>
+
+<h2 id="ablauf">Was beim Import passiert</h2>
+<ol>
+<li>Jeder Auszug wird gelesen: Zeitraum, alter Saldo, Bewegungen, neuer Saldo. <strong>Alter Saldo + Bewegungen muss den neuen Saldo ergeben</strong> – sonst bricht der Import ab.</li>
+<li>Jede Bewegung läuft durch die <a href="#regeln">Regeln</a>. Erkannte Bewegungen bekommen Flag <code>*</code>, unerkannte <code>!</code> und das Sammelkonto.</li>
+<li>Erst wenn <em>alle</em> angegebenen PDFs gültig sind, wird geschrieben: das PDF nach <code>belege/bank/&lt;jahr&gt;/</code>, die Buchungen nach <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;.beancount</code>, jeweils mit <code>beleg</code>, <code>bank</code>, <code>document</code> und <code>balance</code>.</li>
+<li>Bei aktivem Git entsteht genau ein Commit mit genau diesen Dateien, z.&nbsp;B. <code>Import Kontoauszug 2026-07 (3 Buchungen)</code>.</li>
+</ol>
+<pre><code>belegbar import ~/Downloads/Kontoauszug_2026-0*.pdf</code></pre>
+<p>In der Oberfläche geht dasselbe über die Seite <em>Import</em> (PDFs auswählen, „Importieren"), per MCP mit dem Werkzeug <code>importieren</code>.</p>
+
+<h2 id="erneut">Erneut importieren</h2>
+<p>Existiert die Monatsdatei schon, wird der Auszug übersprungen. Mit <code>--force</code> wird sie neu geschrieben – etwa nachdem Sie eine Regel ergänzt haben. Dabei gehen manuelle Änderungen <em>in dieser Datei</em> verloren. Hat die Datei nicht committete Änderungen, bricht Belegbar vorher ab; committen oder verwerfen Sie sie zuerst.</p>
+<div class="note"><p>Handbuchungen gehören deshalb nach <code>journal/&lt;jahr&gt;/manuell.beancount</code>, nicht in die Monatsdateien.</p></div>
+
+<h2 id="regeln">Regeln schreiben</h2>
+<p>Regeln stehen als <code>[[regel]]</code> in <code>belegbar.toml</code>; die vollständige Referenz steht unter <a href="konfiguration.html#regel">Konfiguration</a>. Vorgehen in der Praxis:</p>
+<ol>
+<li>Importieren, <code>belegbar pruefen</code> listet die offenen Buchungen.</li>
+<li>Im Metadatum <code>bank</code> steht der Originaltext. Wählen Sie einen Begriff (<code>enthaelt</code>), die Gegenpartei (<code>gegenpartei</code>) oder einen regulären Ausdruck (<code>regex</code>), der genau diese Bewegungen trifft.</li>
+<li>Gegenkonto, Payee und Text festlegen; bei Rechnungen mit 19&nbsp;% Umsatzsteuer <code>vorsteuer = 19</code>.</li>
+<li>Spezielle Regeln nach oben – die erste passende gewinnt.</li>
+<li>Monat mit <code>--force</code> neu importieren und erneut prüfen.</li>
+</ol>
+<pre aria-label="Regel für eine Miete"><code>[[regel]]
+name = "Miete"
+gegenpartei = "Hausverwaltung Muster"
+richtung = "ausgang"
+payee = "Hausverwaltung Muster"
+text = "Büromiete {monat}"
+konto = "Expenses:Miete"</code></pre>
+<p class="muted small">Das Beispiel nutzt ein Konto <code>Expenses:Miete</code>, das im Kontenplan eröffnet sein muss. Ob eine Miete umsatzsteuerpflichtig ist, hängt vom Vertrag ab.</p>
+
+<h2 id="vorsteuer">Vorsteuer-Aufteilung</h2>
+<p>Mit <code>vorsteuer = 19</code> wird der Bruttobetrag aufgeteilt: netto = brutto ÷ 1,19, kaufmännisch auf Cent gerundet; die Vorsteuer ist die Differenz und geht auf <code>konten.vorsteuer_19</code>. 11,90&nbsp;€ werden so zu 10,00&nbsp;€ + 1,90&nbsp;€.</p>
+<nav class="pager" aria-label="Blättern"><a href="../docs/journalformat.html" rel="prev">← Journalformat</a><a href="../docs/ustva.html" rel="next">UStVA →</a></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – Buchhaltung im Klartext. Lizenz: MIT oder Apache-2.0.</p>
+<nav aria-label="Fußzeile"><ul>
+<li><a href="../impressum.html">Impressum</a></li>
+<li><a href="../datenschutz.html">Datenschutz</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

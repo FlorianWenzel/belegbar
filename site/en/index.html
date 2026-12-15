@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Belegbar – plain-text bookkeeping for German UG and GmbH</title>
+<meta name="description" content="Belegbar: plain-text bookkeeping for small German limited companies. Bank statement import, rules, balance reconciliation, VAT figures – local, in your own git repository, with MCP for AI assistants.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/en/">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Skip to content</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../en/"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Home</span></a>
+<nav class="site-nav" aria-label="Main navigation"><ul><li><a href="../docs/">Docs (German)</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../" hreflang="de" lang="de">Deutsch</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+
+<div class="wrap">
+<section class="hero" aria-labelledby="titel">
+<p class="eyebrow">Plain-text bookkeeping</p>
+<h1 id="titel">Bookkeeping for your German UG or GmbH – as text, in your own git repository.</h1>
+<p class="lead">Belegbar imports your bank statements, assigns bookings with rules, reconciles the journal against the bank's balances and computes the figures for the German VAT pre-return. Local, open source, no subscription.</p>
+<div class="buttons">
+<a class="button" href="../download.html"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Download</a>
+<a class="button secondary" href="../docs/schnellstart.html" hreflang="de"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Quick start (German)</a>
+<a class="button secondary" href="https://github.com/FlorianWenzel/belegbar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg>Source on GitHub</a>
+</div>
+</section>
+
+<div class="note"><p>Belegbar is built for German companies and follows German accounting terms (Beleg, UStVA, SKR04, GoBD). Its interface and documentation are in German; this page is an English summary.</p></div>
+
+<section class="section" aria-labelledby="beispiel">
+<h2 id="beispiel">What a booking looks like</h2>
+<div class="split">
+<div>
+<pre aria-label="Example booking in the journal"><code>2026-01-05 * "Software AG" "Cloud Office 01/2026"
+  beleg: "belege/bank/2026/Kontoauszug_2026-01_FYRST.pdf"
+  bank: "Software AG RE100001 Cloud Office Basis"
+  rechnung: "RE100001"
+  Expenses:Software                             10.00 EUR
+  Assets:Vorsteuer:Satz19                        1.90 EUR
+  Assets:Bank:Giro                             -11.90 EUR</code></pre>
+</div>
+<div>
+<p>A direct debit from a bank statement, recognised by a rule: €11.90 gross, split into €10.00 expense and €1.90 input VAT. The booking links to the bank statement as its source document and keeps the bank's original text and the invoice number.</p>
+<p>That is the whole format: date, flag (<code>*</code> checked, <code>!</code> open), payee, text, metadata, postings. It is a subset of <a href="https://github.com/beancount/beancount">Beancount</a>, so you can verify it independently.</p>
+</div>
+</div>
+</section>
+
+<section class="section" aria-labelledby="funktionen">
+<h2 id="funktionen">What Belegbar does</h2>
+<ul class="features"><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Plain-text journal</h3><p>Every booking is text in files you can read, grep and edit by hand – compatible with Beancount and Fava.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg>In your own git repository</h3><p>Every change Belegbar makes is exactly one commit containing exactly the affected files, optionally signed. <code>sync</code> reconciles with your remote.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h3"/></svg>Every booking has its source document</h3><p>Imported bookings point to the stored bank statement via <code>beleg:</code>; rules can record invoice numbers as metadata.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Bank statement import</h3><p>Read bank statements as PDF (currently FYRST only). Rules in <code>belegbar.toml</code> assign account, text and input VAT – no code needed.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v18M5 21h14M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></svg>Checks</h3><p>Debits = credits, opened accounts, balance reconciliation against every statement, existing documents and open items – with file and line.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 5L5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>VAT return figures</h3><p>Quarterly figures for the German VAT pre-return (UStVA: Kz 66, Kz 83) and the closing entry for input VAT.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h1M4 12h1M4 18h1"/></svg>SKR04 chart of accounts</h3><p>Accounts carry their SKR04 number as metadata, so balances at a cut-off date are the basis for the E-Bilanz.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Web UI</h3><p>Overview, journal with search and document view, PDF import, VAT and history – locally in your browser, plus a REST API.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2v6M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v5"/></svg>MCP for AI assistants</h3><p>Claude and other MCP clients can read and check your books and – after asking you – import or post. Via stdio or HTTP.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Local-first, no cloud</h3><p>Belegbar runs on your machine and listens on 127.0.0.1 only. Your data stays in your repository – there is no Belegbar server.</p></li></ul>
+</section>
+
+<section class="section" aria-labelledby="bilder">
+<h2 id="bilder">Screenshots</h2>
+<ul class="shots">
+<li><div class="shot-placeholder" role="img" aria-label="Placeholder: screenshot of the overview coming soon"><strong>Overview</strong><span>Screenshot coming soon</span></div></li>
+<li><div class="shot-placeholder" role="img" aria-label="Placeholder: screenshot of the journal coming soon"><strong>Journal</strong><span>Screenshot coming soon</span></div></li>
+<li><div class="shot-placeholder" role="img" aria-label="Placeholder: screenshot of the VAT page coming soon"><strong>UStVA</strong><span>Screenshot coming soon</span></div></li>
+</ul>
+</section>
+
+<section class="section" aria-labelledby="fuer-wen">
+<h2 id="fuer-wen">Who it is for – and who not</h2>
+<div class="split">
+<div>
+<h3>A good fit if you …</h3>
+<ul class="checklist yes">
+<li>run a small German UG or GmbH with modest payment traffic,</li>
+<li>want to prepare and understand your own books,</li>
+<li>are comfortable with a command line, text files and git,</li>
+<li>prefer your data in your own repository rather than a cloud,</li>
+<li>want to go through your books with an AI assistant such as Claude.</li>
+</ul>
+</div>
+<div>
+<h3>Not (yet) a fit if …</h3>
+<ul class="checklist no">
+<li>you want to replace your tax advisor – Belegbar prepares, but annual accounts and tax returns belong in expert hands,</li>
+<li>your account is not with FYRST – currently the only importer,</li>
+<li>you book in currencies other than euro or track inventory,</li>
+<li>you need output VAT on your own sales or 7 % input VAT – the VAT return currently only handles 19 % input VAT,</li>
+<li>you need certified software with a GoBD attestation.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="section" aria-labelledby="stand">
+<h2 id="stand">Status</h2>
+<div class="split">
+<div>
+<h3>Available</h3>
+<p>The <code>belegbar</code> command-line program with web UI, REST API and MCP server; FYRST statement import; rules; checks; balances; VAT figures; git versioning and sync. Currently built from source – packages will appear on the <a href="../download.html">download page</a> once there is a release.</p>
+</div>
+<div>
+<h3>Next</h3>
+<ul>
+<li>Desktop app for macOS, Windows and Linux (Tauri) <span class="badge">in progress</span></li>
+<li>Android app <span class="badge">in progress</span></li>
+<li>Scanning and photographing receipts <span class="badge">planned</span></li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="section" aria-labelledby="lizenz">
+<h2 id="lizenz">Open and free</h2>
+<p>Belegbar is free software, licensed at your option under <a href="https://github.com/FlorianWenzel/belegbar/blob/main/LICENSE-MIT">MIT</a> or <a href="https://github.com/FlorianWenzel/belegbar/blob/main/LICENSE-APACHE">Apache-2.0</a>. Source, issues and ideas: <a href="https://github.com/FlorianWenzel/belegbar">github.com/FlorianWenzel/belegbar</a>.</p>
+<p class="muted small">The journal format is compatible with Beancount; Belegbar contains no Beancount code and is independent of it. Belegbar is not tax advice.</p>
+</section>
+</div>
+
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – plain-text bookkeeping. License: MIT or Apache-2.0.</p>
+<nav aria-label="Footer"><ul>
+<li><a href="../impressum.html">Imprint (Impressum)</a></li>
+<li><a href="../datenschutz.html">Privacy (Datenschutz)</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

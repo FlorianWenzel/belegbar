@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP: Belegbar mit Claude &amp; Co. · Belegbar</title>
+<meta name="description" content="Belegbar als MCP-Server über stdio oder HTTP: Einrichtung in Claude Code und alle Werkzeuge.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
+<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/index.html">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import & Regeln</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git & Synchronisation</a></li><li><a href="../docs/mcp.html" aria-current="page">MCP</a></li><li><a href="../docs/befehle.html">Befehle & REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>MCP: Belegbar mit Claude &amp; Co.</h1>
+<p class="lead">Über das Model Context Protocol (MCP) können KI-Assistenten wie Claude Ihre Bücher lesen, prüfen und – nach Rückfrage – Kontoauszüge importieren, die UStVA verbuchen oder synchronisieren.</p>
+<p>Belegbar bietet dieselben Werkzeuge auf zwei Wegen an. Beide laufen lokal; was der Assistent liest, geht allerdings an den Anbieter des Sprachmodells, den Sie verwenden – entscheiden Sie bewusst, ob Sie das für Ihre Buchhaltung möchten.</p>
+
+<h2 id="stdio">stdio (empfohlen für Claude Code)</h2>
+<p>Der Client startet Belegbar selbst; es muss kein Server laufen.</p>
+<pre><code>claude mcp add belegbar -- belegbar --daten /pfad/zum/datenverzeichnis mcp</code></pre>
+<p><code>belegbar mcp</code> spricht JSON-RPC 2.0, eine Nachricht je Zeile auf stdin/stdout; Meldungen gehen nach stderr. Das Datenverzeichnis wird wie sonst bestimmt (<code>--daten</code>, <code>BELEGBAR_DATEN</code>, Suche). Andere Clients, die stdio-Server starten, rufen das Programm <code>belegbar</code> mit den Argumenten <code>--daten /pfad/zum/datenverzeichnis mcp</code> auf.</p>
+
+<h2 id="http">HTTP</h2>
+<p><code>belegbar serve</code> stellt neben der Oberfläche unter <code>http://127.0.0.1:7337/mcp</code> einen MCP-Server bereit (Streamable HTTP, zustandslos):</p>
+<pre><code>claude mcp add --transport http belegbar http://127.0.0.1:7337/mcp</code></pre>
+<p>Der Server lauscht nur auf <code>127.0.0.1</code> und nimmt nur Anfragen an, deren <code>Host</code>- und <code>Origin</code>-Header auf localhost zeigen (Schutz gegen DNS-Rebinding). Unterstützte Protokollversionen: <code>2025-06-18</code> und <code>2025-03-26</code>.</p>
+
+<h2 id="werkzeuge">Werkzeuge</h2>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Werkzeug</th><th scope="col">Art</th><th scope="col">Was es tut</th></tr></thead>
+<tbody><tr><td><code>status</code></td><td>lesend</td><td>Prüft das Journal (Soll = Haben, eröffnete Konten, Salden laut Kontoauszug, vorhandene Belege): Anzahl Buchungen und Saldenprüfungen, alle Fehler mit Datei und Zeile, offene Buchungen; dazu Firma und Kontenrollen.</td></tr><tr><td><code>buchungen</code></td><td>lesend</td><td>Buchungen nach Datum mit Flag, Payee, Text, Metadaten, Postings, Beleg-URL und Fundstelle; optional gefiltert nach <code>jahr</code>, <code>monat</code> und <code>suche</code>.</td></tr><tr><td><code>salden</code></td><td>lesend</td><td>Salden aller bebuchten Konten zu Beginn eines Tages (<code>datum</code>), mit SKR04-Nummer, Kontoname und Summe (muss 0 sein). Für den Stand zum 31.12. den 1.1. des Folgejahres angeben.</td></tr><tr><td><code>ustva</code></td><td>lesend</td><td>Kz 66 und Kz 83 eines Quartals (<code>jahr</code>, <code>quartal</code>) und ob die Abschlussbuchung schon im Journal steht.</td></tr><tr><td><code>git_status</code></td><td>lesend</td><td>Branch, Remote (ohne Zugangsdaten), ahead/behind (Stand des letzten fetch – es wird nicht gefetcht), nicht committete Dateien, letzter Commit mit Signaturstatus.</td></tr><tr><td><code>verlauf</code></td><td>lesend</td><td>Die letzten <code>n</code> Commits (1–500, Standard 20) mit Hash, Datum, Autor, Betreff, Signaturstatus und Dateien.</td></tr><tr><td><code>ustva_buchen</code></td><td>schreibt</td><td>Hängt die Abschlussbuchung des Quartals an <code>journal/&lt;jahr&gt;/ustva.beancount</code> an und committet sie. Nur bei fehlerfreiem Journal und noch nicht verbuchtem Quartal.</td></tr><tr><td><code>importieren</code></td><td>schreibt</td><td>Importiert FYRST-Kontoauszüge (<code>pfade</code>: absolute PDF-Pfade auf diesem Rechner; optional <code>force</code>) wie <code>belegbar import</code>, mit einem Commit.</td></tr><tr><td><code>sync</code></td><td>schreibt, pusht</td><td>Wie <code>belegbar sync</code>: fetch, dann fast-forward, push oder rebase + push; Konflikte werden gemeldet, nie gelöst. Danach Prüfung des Journals.</td></tr></tbody></table></div>
+<p>Schreibende Werkzeuge liefern im Ergebnis <code>commit</code> (Hash und Nachricht oder <code>null</code>) und bei fehlgeschlagenem Auto-Push <code>push_fehler</code>. Beträge sind Strings mit zwei Nachkommastellen, Vorzeichen nach Beancount (Soll positiv, Haben negativ).</p>
+
+<h2 id="anleitung">Was der Assistent erfährt</h2>
+<p>Beim Verbinden schickt Belegbar eine kurze Anleitung mit: Name der Firma und Bankkonto aus <code>belegbar.toml</code>, welches Konto offene Posten sammelt, welche Werkzeuge lesen und welche schreiben, dass Schreiben nur nach Rückfrage beim Nutzer erfolgen soll und ob jede Änderung ein Git-Commit wird.</p>
+
+<h2 id="sicherheit">Kontrolle behalten</h2>
+<ul>
+<li>Die Werkzeugbeschreibungen markieren schreibende Werkzeuge deutlich und verlangen eine Rückfrage. Ob Ihr Client vor jedem Aufruf um Erlaubnis fragt, stellen Sie im Client ein – erlauben Sie schreibende Werkzeuge nicht pauschal.</li>
+<li>Jede Änderung ist ein Commit; Sie sehen sie in <code>belegbar verlauf</code> und können sie mit Git rückgängig machen.</li>
+<li><code>--kein-commit</code> und <code>[git] aktiv = false</code> wirken auch für <code>mcp</code>.</li>
+</ul>
+
+<h2 id="beispiele">Beispielfragen</h2>
+<ul>
+<li>„Welche Buchungen im Februar sind noch offen, und welche Regel würde sie erkennen?"</li>
+<li>„Wie hoch ist die Vorsteuer im dritten Quartal, und ist es schon verbucht?"</li>
+<li>„Zeig mir die Salden zum 31.12.2026 mit SKR04-Nummern."</li>
+<li>„Importiere die Kontoauszüge in ~/Downloads und prüfe danach das Journal."</li>
+</ul>
+<nav class="pager" aria-label="Blättern"><a href="../docs/git.html" rel="prev">← Git & Synchronisation</a><a href="../docs/befehle.html" rel="next">Befehle & REST-API →</a></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – Buchhaltung im Klartext. Lizenz: MIT oder Apache-2.0.</p>
+<nav aria-label="Fußzeile"><ul>
+<li><a href="../impressum.html">Impressum</a></li>
+<li><a href="../datenschutz.html">Datenschutz</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

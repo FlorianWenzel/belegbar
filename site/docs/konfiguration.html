@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Konfiguration (belegbar.toml) · Belegbar</title>
+<meta name="description" content="Alle Schlüssel der belegbar.toml: firma, konten, git und Buchungsregeln mit Platzhaltern.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
+<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/index.html">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html" aria-current="page">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import & Regeln</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git & Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle & REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>Konfiguration: <code>belegbar.toml</code></h1>
+<p class="lead">Die Datei liegt im Datenverzeichnis neben <code>main.beancount</code>. Alle Abschnitte sind optional; fehlt die Datei, gelten die Standardwerte.</p>
+<p>Ein vollständig kommentiertes Beispiel liegt im Quellcode: <a href="https://github.com/FlorianWenzel/belegbar/blob/main/beispiel/belegbar.toml"><code>beispiel/belegbar.toml</code></a>. Unbekannte Schlüssel, ungültige reguläre Ausdrücke und unbekannte Platzhalter sind Fehler – <code>belegbar pruefen</code> bzw. <code>serve</code> melden sie beim Start.</p>
+
+<h2 id="firma"><code>[firma]</code></h2>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Schlüssel</th><th scope="col">Bedeutung</th><th scope="col">Standard</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>Vollständiger Firmenname (Oberfläche, MCP-Anleitung, Platzhalter <code>{firma}</code>)</td><td>Name des Datenverzeichnisses</td></tr>
+<tr><td><code>kurzname</code></td><td>Kurzer Name für die Seitenleiste</td><td><code>name</code></td></tr>
+<tr><td><code>rechtsform</code></td><td>z.&nbsp;B. <code>"GmbH"</code> oder <code>"UG (haftungsbeschränkt)"</code>; nur zur Information</td><td>–</td></tr>
+<tr><td><code>finanzamt</code></td><td>Payee der UStVA-Abschlussbuchung; in Regeln als <code>{finanzamt}</code></td><td><code>"Finanzamt"</code></td></tr>
+</tbody></table></div>
+
+<h2 id="konten"><code>[konten]</code></h2>
+<p>Konten, die Belegbar für bestimmte Aufgaben braucht. Alle müssen in <code>konten.beancount</code> eröffnet sein.</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Schlüssel</th><th scope="col">Bedeutung</th><th scope="col">Standard</th></tr></thead>
+<tbody>
+<tr><td><code>bank</code></td><td>Bankkonto, auf das importierte Kontoauszüge gebucht werden</td><td><code>Assets:Bank</code></td></tr>
+<tr><td><code>vorsteuer_19</code></td><td>Abziehbare Vorsteuer 19&nbsp;% – Grundlage für Kz 66</td><td><code>Assets:Vorsteuer:Satz19</code></td></tr>
+<tr><td><code>ust_forderung</code></td><td>Forderung gegen das Finanzamt (angemeldete Erstattungen)</td><td><code>Assets:Forderungen:Umsatzsteuer</code></td></tr>
+<tr><td><code>ungeklaert</code></td><td>Sammelkonto für Bankbewegungen, die keine Regel erkennt</td><td><code>Expenses:Ungeklaert</code></td></tr>
+</tbody></table></div>
+
+<h2 id="git"><code>[git]</code></h2>
+<p>Gilt, wenn das Datenverzeichnis in einem Git-Repository liegt. Details: <a href="git.html">Git &amp; Synchronisation</a>.</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Schlüssel</th><th scope="col">Bedeutung</th><th scope="col">Standard</th></tr></thead>
+<tbody>
+<tr><td><code>aktiv</code></td><td>Änderungen committen</td><td><code>true</code>, wenn das Datenverzeichnis in einem Git-Repository liegt</td></tr>
+<tr><td><code>remote</code></td><td>Remote für <code>sync</code> und Push</td><td><code>"origin"</code></td></tr>
+<tr><td><code>branch</code></td><td>Branch, auf dem gearbeitet wird; auf einem anderen verweigert Belegbar Schreiben und <code>sync</code></td><td>der ausgecheckte</td></tr>
+<tr><td><code>deploy_key</code></td><td>Privater SSH-Schlüssel für fetch/push (<code>~</code> erlaubt, relativ = ab Datenverzeichnis)</td><td>– (SSH-Standard)</td></tr>
+<tr><td><code>auto_push</code></td><td>Nach jedem Commit von Belegbar pushen</td><td><code>false</code></td></tr>
+<tr><td><code>autor_name</code></td><td>Autor (und Committer) der Commits</td><td><code>user.name</code> aus Git</td></tr>
+<tr><td><code>autor_email</code></td><td>E-Mail des Autors</td><td><code>user.email</code> aus Git</td></tr>
+</tbody></table></div>
+
+<h2 id="regel">Buchungsregeln <code>[[regel]]</code></h2>
+<p>Jede Bankbewegung wird gegen die Regeln in der Reihenfolge der Datei geprüft; die <strong>erste passende</strong> gewinnt. Eine Regel passt, wenn <em>alle</em> angegebenen Bedingungen zutreffen. Passt keine, wird die Bewegung mit Flag <code>!</code> auf <code>konten.ungeklaert</code> gebucht (Payee = Gegenpartei, Text = die ersten 80 Zeichen des Verwendungszwecks).</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Schlüssel</th><th scope="col">Art</th><th scope="col">Bedeutung</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>optional</td><td>Bezeichnung für Fehlermeldungen</td></tr>
+<tr><td><code>enthaelt</code></td><td>Bedingung</td><td>Liste; der Text enthält mindestens einen Begriff (Groß-/Kleinschreibung zählt)</td></tr>
+<tr><td><code>richtung</code></td><td>Bedingung</td><td><code>"eingang"</code> (Gutschrift) oder <code>"ausgang"</code> (Belastung)</td></tr>
+<tr><td><code>gegenpartei</code></td><td>Bedingung</td><td>Gegenpartei (erste Zeile des Verwendungszwecks) beginnt mit diesem Text</td></tr>
+<tr><td><code>regex</code></td><td>Bedingung</td><td>Regulärer Ausdruck (<a href="https://docs.rs/regex">Rust-Syntax</a>), muss passen; Gruppen als <code>{1}</code>, <code>{2}</code>, …</td></tr>
+<tr><td><code>payee</code></td><td>Pflicht</td><td>Vorlage für den Payee</td></tr>
+<tr><td><code>text</code></td><td>Pflicht</td><td>Vorlage für den Buchungstext</td></tr>
+<tr><td><code>konto</code></td><td>Pflicht</td><td>Gegenkonto (Vorlage); bei <code>vorsteuer</code> das Nettokonto</td></tr>
+<tr><td><code>vorsteuer</code></td><td>optional</td><td><code>19</code>: Brutto in netto + 19&nbsp;% Vorsteuer aufteilen (netto kaufmännisch auf Cent gerundet, Vorsteuer = Differenz). Derzeit nur 19.</td></tr>
+<tr><td><code>meta</code></td><td>optional</td><td>Tabelle <code>{ schluessel = "Vorlage" }</code> mit festen Metadaten</td></tr>
+<tr><td><code>meta_regex</code></td><td>optional</td><td>Tabelle <code>{ schluessel = 'regex' }</code>: Wert = erste Gruppe (sonst ganzer Treffer); passt der Ausdruck nicht, entfällt das Metadatum</td></tr>
+</tbody></table></div>
+
+<h3 id="platzhalter">Platzhalter in Vorlagen</h3>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Platzhalter</th><th scope="col">Wert</th></tr></thead>
+<tbody>
+<tr><td><code>{monat}</code></td><td>Monat des Buchungsdatums als <code>MM/JJJJ</code></td></tr>
+<tr><td><code>{1}</code> … <code>{9}</code></td><td>Gruppen aus <code>regex</code></td></tr>
+<tr><td><code>{finanzamt}</code></td><td><code>firma.finanzamt</code></td></tr>
+<tr><td><code>{firma}</code></td><td><code>firma.name</code></td></tr>
+<tr><td><code>{konten.bank}</code>, <code>{konten.vorsteuer_19}</code>, <code>{konten.ust_forderung}</code>, <code>{konten.ungeklaert}</code></td><td>die Konten aus <code>[konten]</code></td></tr>
+<tr><td><code>{{</code> und <code>}}</code></td><td>wörtliche geschweifte Klammern</td></tr>
+</tbody></table></div>
+<p>Metadaten erscheinen in der Buchung erst aus <code>meta</code>, dann aus <code>meta_regex</code>, jeweils alphabetisch.</p>
+
+<h3 id="beispiele">Beispiele</h3>
+<pre aria-label="Beispielregeln"><code>[[regel]]
+name = "Kontoführung"
+enthaelt = ["Saldo der Abschlussposten"]
+richtung = "ausgang"
+payee = "Bank"
+text = "Kontoführung {monat}"
+konto = "Expenses:Bankgebuehren"
+
+[[regel]]
+name = "USt-Erstattung"
+# z. B. „ERSTATT.12/345/67890 UMS.ST 4VJ.25" → Q4/2025
+regex = 'ERSTATT\.\S+ UMS\.ST (\d)VJ\.(\d{2})'
+payee = "{finanzamt}"
+text = "USt-Erstattung Q{1}/20{2}"
+konto = "{konten.ust_forderung}"
+meta = { ustva = "20{2}-Q{1}" }
+
+[[regel]]
+name = "Software-Abo"
+enthaelt = ["Cloud Office"]
+richtung = "ausgang"
+payee = "Software AG"
+text = "Cloud Office {monat}"
+konto = "Expenses:Software"
+vorsteuer = 19
+meta_regex = { rechnung = '\b(RE\d{6})\b' }</code></pre>
+<p class="muted small">Reguläre Ausdrücke am besten in einfachen Anführungszeichen (<code>'…'</code>) schreiben – das sind in TOML wörtliche Strings, Backslashes bleiben erhalten.</p>
+<nav class="pager" aria-label="Blättern"><a href="../docs/schnellstart.html" rel="prev">← Schnellstart</a><a href="../docs/journalformat.html" rel="next">Journalformat →</a></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – Buchhaltung im Klartext. Lizenz: MIT oder Apache-2.0.</p>
+<nav aria-label="Fußzeile"><ul>
+<li><a href="../impressum.html">Impressum</a></li>
+<li><a href="../datenschutz.html">Datenschutz</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>
