@@ -321,10 +321,9 @@ export const de = {
 
   /** Ansicht einer Datei vor dem Import, bei CSV mit Zuordnung der Spalten */
   umsatzdatei: {
-    unbekannt:
-      'Dieses CSV-Format kennt Belegbar noch nicht. Prüfe den Vorschlag; er wird in deinen Büchern gespeichert, und die nächste Datei dieser Bank wird erkannt.',
+    unbekannt: 'Ein neues CSV-Format. Prüfe bitte, ob Belegbar die Umsätze richtig liest; beim Import merkt es sich das Format für die nächste Datei dieser Bank.',
     bekannt: (name: string) => `Erkannt als „${name}“.`,
-    zuordnung: 'Spalten zuordnen',
+    zuordnung: 'Stimmt etwas nicht? Spalten anpassen',
     name: 'Bezeichnung, z. B. deine Bank',
     trennzeichen: 'Trennzeichen',
     tabulator: 'Tabulator',

@@ -28,6 +28,7 @@ const geaendert = ref(false)
 const schlusssaldo = ref('')
 const ohneSaldo = ref(false)
 const pdf = ref<File | null>(null)
+const pdfFeld = ref<HTMLInputElement | null>(null)
 const laedt = ref(false)
 const laeuft = ref(false)
 const fehler = ref<string | null>(null)
@@ -156,62 +157,6 @@ async function importieren() {
     <template v-if="v.csv">
       <p v-if="!v.csv.bekannt">{{ t.umsatzdatei.unbekannt }}</p>
       <p v-else>{{ t.umsatzdatei.bekannt(v.csv.format.name) }}</p>
-      <details :open="!erste.csv?.bekannt || !!erste.fehler">
-        <summary>{{ t.umsatzdatei.zuordnung }}</summary>
-        <h3>{{ t.umsatzdatei.inDerDatei }}</h3>
-        <div class="roh" tabindex="0">
-          <div v-for="(z, i) in v.csv.vorspann" :key="i" class="leise klein vorspann">{{ z }}</div>
-          <table>
-            <thead><tr><th v-for="s in v.csv.spalten" :key="s">{{ s }}</th></tr></thead>
-            <tbody><tr v-for="(z, i) in v.csv.beispiel" :key="i"><td v-for="(w, j) in z" :key="j">{{ w }}</td></tr></tbody>
-          </table>
-        </div>
-
-        <div class="beleg-formular felder">
-          <label>{{ t.umsatzdatei.trennzeichen }} <Select :model-value="f.trennzeichen" :options="trenner" option-label="label" option-value="wert" @update:model-value="(w) => neuLesen({ trennzeichen: w, kopfzeile: undefined })" /></label>
-          <label>{{ t.umsatzdatei.zeichensatz }} <Select :model-value="f.zeichensatz" :options="zeichensaetze" @update:model-value="(w) => neuLesen({ zeichensatz: w })" /></label>
-          <label>{{ t.umsatzdatei.kopfzeile }} <InputText :model-value="String(v.csv.kopfzeile)" type="number" min="1" inputmode="numeric" @change="(e: Event) => neuLesen({ kopfzeile: Number((e.target as HTMLInputElement).value) || undefined })" /></label>
-          <label>{{ t.umsatzdatei.name }} <InputText v-model="f.name" @change="geaendert = true" /></label>
-          <label>
-            {{ t.umsatzdatei.datum }}
-            <Select :model-value="f.datum" :options="spalten" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.waehlen" :invalid="!f.datum" @update:model-value="(w) => setzen('datum', w)" />
-          </label>
-          <label>
-            {{ t.umsatzdatei.datumsformat }}
-            <Select :model-value="datumOffen ? null : f.datumsformat" :options="datumsformate" option-label="label" option-value="wert" :invalid="datumOffen" @update:model-value="(w) => setzen('datumsformat', w)" />
-          </label>
-          <label>
-            {{ t.umsatzdatei.betragArt }}
-            <Select :model-value="zweispaltig" :options="[{ wert: false, label: t.umsatzdatei.eineSpalte }, { wert: true, label: t.umsatzdatei.zweiSpalten }]" option-label="label" option-value="wert" @update:model-value="betragArt" />
-          </label>
-          <label>{{ t.umsatzdatei.dezimal }} <Select :model-value="f.dezimal" :options="dezimale" option-label="label" option-value="wert" @update:model-value="(w) => setzen('dezimal', w)" /></label>
-          <template v-if="zweispaltig">
-            <label v-for="k in ['soll', 'haben'] as const" :key="k">
-              {{ t.umsatzdatei[k] }}
-              <Select :model-value="f[k]" :options="spalten" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.waehlen" :invalid="!f[k]" @update:model-value="(w) => setzen(k, w)" />
-            </label>
-          </template>
-          <template v-else>
-            <label>
-              {{ t.umsatzdatei.betrag }}
-              <Select :model-value="f.betrag" :options="spalten" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.waehlen" :invalid="!f.betrag" @update:model-value="(w) => setzen('betrag', w)" />
-            </label>
-            <label>{{ t.umsatzdatei.soll_haben }} <Select :model-value="f.soll_haben" :options="spaltenOderKeine" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.keine" @update:model-value="(w) => setzen('soll_haben', w)" /></label>
-          </template>
-          <label>{{ t.umsatzdatei.saldo }} <Select :model-value="f.saldo" :options="spaltenOderKeine" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.keine" @update:model-value="(w) => setzen('saldo', w)" /></label>
-          <label>{{ t.umsatzdatei.gegenpartei }} <Select :model-value="f.gegenpartei" :options="spaltenOderKeine" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.keine" @update:model-value="(w) => setzen('gegenpartei', w)" /></label>
-          <label class="breit">{{ t.umsatzdatei.zweck }} <MultiSelect :model-value="f.zweck ?? []" :options="spalten" option-label="label" option-value="wert" :show-toggle-all="false" :placeholder="t.umsatzdatei.keine" @update:model-value="(w) => setzen('zweck', w)" /></label>
-        </div>
-        <details>
-          <summary>{{ t.umsatzdatei.weitere }}</summary>
-          <div class="beleg-formular felder">
-            <label v-for="k in weitere" :key="k">
-              {{ t.umsatzdatei[k as 'valuta'] }}
-              <Select :model-value="f[k]" :options="spaltenOderKeine" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.keine" @update:model-value="(w) => setzen(k, w)" />
-            </label>
-          </div>
-        </details>
-      </details>
     </template>
 
     <div :class="{ blass: laedt }">
@@ -238,6 +183,64 @@ async function importieren() {
       <Message v-for="(h, i) in v.hinweise" :key="i" severity="warn" size="small" :closable="false">{{ h }}</Message>
     </div>
 
+    <!-- nach dem Ergebnis: meist stimmt der Vorschlag, und niemand muss hier hinein -->
+    <details v-if="v.csv" class="zuordnung" :open="!!erste.fehler || !!erste.csv?.datum_mehrdeutig || !erste.anzahl">
+      <summary>{{ t.umsatzdatei.zuordnung }}</summary>
+      <h3>{{ t.umsatzdatei.inDerDatei }}</h3>
+      <div class="roh" tabindex="0">
+        <div v-for="(z, i) in v.csv.vorspann" :key="i" class="leise klein vorspann">{{ z }}</div>
+        <table>
+          <thead><tr><th v-for="s in v.csv.spalten" :key="s">{{ s }}</th></tr></thead>
+          <tbody><tr v-for="(z, i) in v.csv.beispiel" :key="i"><td v-for="(w, j) in z" :key="j">{{ w }}</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="beleg-formular felder">
+        <label>{{ t.umsatzdatei.trennzeichen }} <Select :model-value="f.trennzeichen" :options="trenner" option-label="label" option-value="wert" @update:model-value="(w) => neuLesen({ trennzeichen: w, kopfzeile: undefined })" /></label>
+        <label>{{ t.umsatzdatei.zeichensatz }} <Select :model-value="f.zeichensatz" :options="zeichensaetze" @update:model-value="(w) => neuLesen({ zeichensatz: w })" /></label>
+        <label>{{ t.umsatzdatei.kopfzeile }} <InputText :model-value="String(v.csv.kopfzeile)" type="number" min="1" inputmode="numeric" @change="(e: Event) => neuLesen({ kopfzeile: Number((e.target as HTMLInputElement).value) || undefined })" /></label>
+        <label>{{ t.umsatzdatei.name }} <InputText v-model="f.name" @change="geaendert = true" /></label>
+        <label>
+          {{ t.umsatzdatei.datum }}
+          <Select :model-value="f.datum" :options="spalten" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.waehlen" :invalid="!f.datum" @update:model-value="(w) => setzen('datum', w)" />
+        </label>
+        <label>
+          {{ t.umsatzdatei.datumsformat }}
+          <Select :model-value="datumOffen ? null : f.datumsformat" :options="datumsformate" option-label="label" option-value="wert" :invalid="datumOffen" @update:model-value="(w) => setzen('datumsformat', w)" />
+        </label>
+        <label>
+          {{ t.umsatzdatei.betragArt }}
+          <Select :model-value="zweispaltig" :options="[{ wert: false, label: t.umsatzdatei.eineSpalte }, { wert: true, label: t.umsatzdatei.zweiSpalten }]" option-label="label" option-value="wert" @update:model-value="betragArt" />
+        </label>
+        <label>{{ t.umsatzdatei.dezimal }} <Select :model-value="f.dezimal" :options="dezimale" option-label="label" option-value="wert" @update:model-value="(w) => setzen('dezimal', w)" /></label>
+        <template v-if="zweispaltig">
+          <label v-for="k in ['soll', 'haben'] as const" :key="k">
+            {{ t.umsatzdatei[k] }}
+            <Select :model-value="f[k]" :options="spalten" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.waehlen" :invalid="!f[k]" @update:model-value="(w) => setzen(k, w)" />
+          </label>
+        </template>
+        <template v-else>
+          <label>
+            {{ t.umsatzdatei.betrag }}
+            <Select :model-value="f.betrag" :options="spalten" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.waehlen" :invalid="!f.betrag" @update:model-value="(w) => setzen('betrag', w)" />
+          </label>
+          <label>{{ t.umsatzdatei.soll_haben }} <Select :model-value="f.soll_haben" :options="spaltenOderKeine" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.keine" @update:model-value="(w) => setzen('soll_haben', w)" /></label>
+        </template>
+        <label>{{ t.umsatzdatei.saldo }} <Select :model-value="f.saldo" :options="spaltenOderKeine" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.keine" @update:model-value="(w) => setzen('saldo', w)" /></label>
+        <label>{{ t.umsatzdatei.gegenpartei }} <Select :model-value="f.gegenpartei" :options="spaltenOderKeine" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.keine" @update:model-value="(w) => setzen('gegenpartei', w)" /></label>
+        <label class="breit">{{ t.umsatzdatei.zweck }} <MultiSelect :model-value="f.zweck ?? []" :options="spalten" option-label="label" option-value="wert" :show-toggle-all="false" :placeholder="t.umsatzdatei.keine" @update:model-value="(w) => setzen('zweck', w)" /></label>
+      </div>
+      <details>
+        <summary>{{ t.umsatzdatei.weitere }}</summary>
+        <div class="beleg-formular felder">
+          <label v-for="k in weitere" :key="k">
+            {{ t.umsatzdatei[k as 'valuta'] }}
+            <Select :model-value="f[k]" :options="spaltenOderKeine" option-label="label" option-value="wert" :placeholder="t.umsatzdatei.keine" @update:model-value="(w) => setzen(k, w)" />
+          </label>
+        </div>
+      </details>
+    </details>
+
     <div v-if="v.saldo_fehlt" class="saldo">
       <p>{{ t.umsatzdatei.keinSaldo }}</p>
       <label class="feld">
@@ -251,10 +254,11 @@ async function importieren() {
       </div>
     </div>
 
-    <label class="feld leise klein">
-      {{ t.umsatzdatei.pdf }}
-      <input type="file" accept="application/pdf,.pdf" @change="(e) => (pdf = (e.target as HTMLInputElement).files?.[0] ?? null)" />
-    </label>
+    <div class="pdf">
+      <input ref="pdfFeld" type="file" accept="application/pdf,.pdf" hidden @change="(e) => (pdf = (e.target as HTMLInputElement).files?.[0] ?? null)" />
+      <Button :label="t.umsatzdatei.pdf" icon="pi pi-paperclip" size="small" text @click="pdfFeld?.click()" />
+      <span v-if="pdf" class="klein dateiname">{{ pdf.name }}</span>
+    </div>
 
     <Message v-if="meldung" severity="error" :closable="false" role="alert">{{ meldung }}</Message>
     <div class="knoepfe">
@@ -286,6 +290,9 @@ details details summary { font-weight: 400; color: var(--text-leise); }
 .umsatz .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .umsatz .tag { flex: none; font-variant-numeric: tabular-nums; }
 .blass { opacity: 0.55; }
+.zuordnung { margin-top: 0.75rem; }
+.zuordnung > summary { color: var(--p-primary-color); }
+.pdf { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .saldo { margin: 1rem 0; }
 .feld { display: flex; flex-direction: column; gap: 0.25rem; max-width: 24rem; margin: 0.75rem 0; }
 .wahl { display: flex; align-items: flex-start; gap: 0.6rem; }

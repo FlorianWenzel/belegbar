@@ -324,10 +324,9 @@ export const en: Texte = {
   },
 
   umsatzdatei: {
-    unbekannt:
-      'Belegbar doesn’t know this CSV format yet. Check the suggestion; it is saved in your books, and the next file from this bank will be recognised.',
+    unbekannt: 'A new CSV format. Please check that Belegbar reads the transactions correctly; when you import, it remembers the format for the next file from this bank.',
     bekannt: (name) => `Recognised as “${name}”.`,
-    zuordnung: 'Match the columns',
+    zuordnung: 'Something wrong? Adjust the columns',
     name: 'Name, e.g. your bank',
     trennzeichen: 'Separator',
     tabulator: 'Tab',
