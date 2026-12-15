@@ -3,22 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Belegbar – Buchhaltung im Klartext für die GmbH</title>
-<meta name="description" content="Belegbar: Buchhaltung im Klartext für kleine Kapitalgesellschaften. Kontoauszüge importieren, Regeln, Saldenabgleich, UStVA – lokal, im eigenen Git-Repository, mit MCP für KI-Assistenten.">
+<title>Belegbar – Buchhaltung für die GmbH, ohne Abo</title>
+<meta name="description" content="Buchhaltung für kleine GmbHs, ohne Abo. Kontoauszüge importieren, Regeln, Saldenabgleich, UStVA – lokal, im eigenen Git-Repository, mit MCP für KI-Assistenten.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="canonical" href="https://belegbar.dev/de/">
 <link rel="alternate" hreflang="en" href="https://belegbar.dev/">
 <link rel="alternate" hreflang="de" href="https://belegbar.dev/de/">
 <link rel="alternate" hreflang="x-default" href="https://belegbar.dev/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Belegbar – Buchhaltung ohne Abo">
+<meta property="og:description" content="Buchhaltung für die GmbH. Lokal, quelloffen, im eigenen Git-Repository.">
+<meta property="og:url" content="https://belegbar.dev/de/">
+<meta property="og:image" content="https://belegbar.dev/assets/logo/teilen-de.png">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
 <a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
 <header class="site-header">
 <div class="wrap">
-<a class="brand" href="./"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
+<a class="brand" href="./"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bm)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
 <nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="docs/">Doku</a></li><li><a href="download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../" hreflang="en" lang="en">English</a></li></ul></nav>
 </div>
 </header>
@@ -26,14 +34,16 @@
 
 <div class="wrap">
 <section class="hero" aria-labelledby="titel">
-<p class="eyebrow">Buchhaltung im Klartext</p>
-<h1 id="titel">Die Buchhaltung Ihrer GmbH – als Text, im eigenen Git-Repository.</h1>
-<p class="lead">Belegbar liest Ihre Kontoauszüge ein, ordnet die Umsätze mit Regeln zu, prüft das Journal gegen die Salden der Bank und berechnet die Zahlen für die Umsatzsteuer-Voranmeldung. Lokal, quelloffen, ohne Abo.</p>
+<div class="hero-text">
+<h1 id="titel">Buchhaltung für Ihre GmbH. <span class="hell">Ohne Abo.</span></h1>
+<p class="lead">Belegbar liest Ihre Kontoauszüge ein, ordnet die Umsätze mit Regeln zu, prüft das Journal gegen die Salden der Bank und berechnet die Zahlen für die Umsatzsteuer-Voranmeldung. Belegbar läuft auf Ihren eigenen Geräten und ist quelloffen; Ihre Bücher sind Textdateien in Ihrem eigenen Git-Repository.</p>
 <div class="buttons">
 <a class="button" href="download.html"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Download</a>
 <a class="button secondary" href="docs/schnellstart.html"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Schnellstart</a>
 <a class="button secondary" href="https://github.com/FlorianWenzel/belegbar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg>Quellcode auf GitHub</a>
 </div>
+</div>
+<div class="hero-marke" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bg)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg></div>
 </section>
 
 <section class="section" aria-labelledby="bilder">
@@ -142,7 +152,7 @@
 </main>
 <footer class="site-footer">
 <div class="wrap">
-<p>Belegbar – Buchhaltung im Klartext. Lizenz: MIT.</p>
+<p>Belegbar – Buchhaltung ohne Abo. Lizenz: MIT.</p>
 <nav aria-label="Fußzeile"><ul>
 <li><a href="impressum.html">Impressum</a></li>
 <li><a href="datenschutz.html">Datenschutz</a></li>
