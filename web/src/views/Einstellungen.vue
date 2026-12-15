@@ -7,7 +7,7 @@ import { useToast } from 'primevue/usetoast'
 import { useConfirm } from 'primevue/useconfirm'
 import SchluesselAnzeige from '../components/Schluessel.vue'
 import { appApi, fehlerText, token } from '../api'
-import { appLaden, appStore, gitLaden, gitStore, statusStore } from '../store'
+import { appLaden, appStore, gitLaden, gitStore, mitNativ, statusStore } from '../store'
 import { kopieren } from '../format'
 
 const router = useRouter()
@@ -55,6 +55,12 @@ function gitSetzen(e: { signieren?: boolean; auto_push?: boolean }) {
   ausfuehren(async () => {
     appStore.app = await appApi.git(e)
     await gitLaden()
+  }, 'Gespeichert')
+}
+
+function geraetSetzen(e: { sperre?: boolean; erinnerungen?: boolean }) {
+  ausfuehren(async () => {
+    appStore.app = await mitNativ(() => appApi.geraet(e))
   }, 'Gespeichert')
 }
 
@@ -150,6 +156,24 @@ function neuerSchluessel() {
       </div>
     </section>
 
+    <section v-if="app?.plattform === 'android'" class="panel">
+      <h2>Dieses Gerät</h2>
+      <div class="schalter">
+        <label for="sperre">
+          App-Sperre
+          <span class="leise klein block">Öffnen nur mit Fingerabdruck, Gesicht oder Gerätesperre; sperrt nach einer Minute im Hintergrund</span>
+        </label>
+        <ToggleSwitch input-id="sperre" :model-value="app.sperre" :disabled="laeuft" @update:model-value="(v: boolean) => geraetSetzen({ sperre: v })" />
+      </div>
+      <div class="schalter">
+        <label for="erinnerungen">
+          Erinnerungen an Fristen
+          <span class="leise klein block">UStVA und eigene Termine aus <code>[fristen]</code> in belegbar.toml, um 9 Uhr am Erinnerungstag und am Tag der Frist</span>
+        </label>
+        <ToggleSwitch input-id="erinnerungen" :model-value="app.erinnerungen" :disabled="laeuft" @update:model-value="(v: boolean) => geraetSetzen({ erinnerungen: v })" />
+      </div>
+    </section>
+
     <section v-if="!app || app.desktop" class="panel">
       <h2>MCP für KI-Assistenten</h2>
       <p class="leise klein">
@@ -180,6 +204,8 @@ function neuerSchluessel() {
 .umbruch { word-break: break-all; }
 .knoepfe { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
 .schalter { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 0.9rem; }
+.block { display: block; }
+.schalter .p-toggleswitch { flex: none; }
 .kopierzeile { display: flex; align-items: center; gap: 0.25rem; margin: 0.35rem 0 0.75rem; }
 .kopierzeile code { flex: 1; padding: 0.4rem 0.6rem; }
 </style>

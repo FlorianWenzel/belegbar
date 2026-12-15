@@ -25,6 +25,18 @@ fn fehler(befehl: &str) -> impl Fn(git2::Error) -> GitFehler + '_ {
     move |e| GitFehler::befehl(befehl, e.message())
 }
 
+/// Zeitlimits für libgit2: 10 s bis zur Verbindung, 30 s ohne Daten. Ohne sie wartet ein Abgleich bei
+/// schlechtem Empfang minutenlang. Beim Programmstart aufrufen, bevor git benutzt wird.
+pub fn zeitlimits_setzen() {
+    static EINMAL: std::sync::Once = std::sync::Once::new();
+    // SAFETY: libgit2 schreibt hier nur zwei globale Ganzzahlen; `Once` schließt gleichzeitiges Schreiben
+    // aus, und vor dem ersten git-Aufruf liest sie niemand.
+    EINMAL.call_once(|| unsafe {
+        let _ = git2::opts::set_server_connect_timeout_in_milliseconds(10_000);
+        let _ = git2::opts::set_server_timeout_in_milliseconds(30_000);
+    });
+}
+
 /// Callbacks für Netzwerkzugriffe: Anmeldung und Host-Schlüssel.
 fn callbacks<'a>(k: &GitKonfig, basis: &Path) -> RemoteCallbacks<'a> {
     let mut cb = RemoteCallbacks::new();

@@ -39,6 +39,8 @@ pub struct Ustva {
     /// Kz 83: verbleibende Vorauszahlung = Umsatzsteuer − Vorsteuer (negativ = Erstattung)
     #[serde(serialize_with = "geld")]
     pub kz83: Decimal,
+    /// Abgabefrist (siehe [`crate::fristen::ustva_frist`])
+    pub frist: Option<NaiveDate>,
     /// Abschlussbuchung (`ustva_abschluss: "<jahr>-Q<n>"`) existiert schon
     pub gebucht: bool,
     /// Nach der Abschlussbuchung hinzugekommene, noch nicht abgeschlossene Änderung von Kz 83
@@ -206,7 +208,8 @@ pub fn berechnen(l: &Ledger, k: &Konfig, jahr: i32, quartal: u32) -> Result<Ustv
     let ausgleich: Vec<(String, Decimal)> =
         steuerkonten.iter().zip(if gebucht { &rest } else { &bewegung }).map(|(k, b)| (k.to_string(), *b)).collect();
     let nachtrag = if gebucht { -ausgleich.iter().map(|(_, b)| *b).sum::<Decimal>() } else { Decimal::ZERO };
-    Ok(Ustva { jahr, quartal, von, bis, kz81, ust81, kz86, ust86, kz66, kz83, gebucht, nachtrag, korrekturen, hinweise, ausgleich })
+    let frist = crate::fristen::ustva_frist(jahr, quartal, k.fristen.dauerfristverlaengerung);
+    Ok(Ustva { frist, jahr, quartal, von, bis, kz81, ust81, kz86, ust86, kz66, kz83, gebucht, nachtrag, korrekturen, hinweise, ausgleich })
 }
 
 /// Abgeschlossene Quartale, deren Steuerkonten nach der Abschlussbuchung wieder einen Rest

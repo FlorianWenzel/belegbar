@@ -19,7 +19,7 @@
 </div>
 </header>
 <main id="inhalt" tabindex="-1">
-<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/index.html">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html" aria-current="page">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import & Regeln</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git & Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle & REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/index.html">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html" aria-current="page">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import & Regeln</a></li><li><a href="../docs/belege.html">Belege</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git & Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle & REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
 <h1>Konfiguration: <code>belegbar.toml</code></h1>
 <p class="lead">Die Datei liegt im Datenverzeichnis neben <code>main.beancount</code>. Alle Abschnitte sind optional; fehlt die Datei, gelten die Standardwerte.</p>
 <p>Ein vollständig kommentiertes Beispiel liegt im Quellcode: <a href="https://github.com/FlorianWenzel/belegbar/blob/main/beispiel/belegbar.toml"><code>beispiel/belegbar.toml</code></a>. Unbekannte Schlüssel, ungültige reguläre Ausdrücke und unbekannte Platzhalter sind Fehler – <code>belegbar pruefen</code> bzw. <code>serve</code> melden sie beim Start.</p>
@@ -47,7 +47,34 @@
 <tr><td><code>ust_forderung</code></td><td>Forderung gegen das Finanzamt (angemeldete Erstattungen)</td><td><code>Assets:Forderungen:Umsatzsteuer</code></td></tr>
 <tr><td><code>ust_verbindlichkeit</code></td><td>Verbindlichkeit gegenüber dem Finanzamt (angemeldete Zahllast)</td><td><code>Liabilities:Verbindlichkeiten:Umsatzsteuer</code></td></tr>
 <tr><td><code>ungeklaert</code></td><td>Sammelkonto für Bankbewegungen, die keine Regel erkennt</td><td><code>Expenses:Ungeklaert</code></td></tr>
+<tr><td><code>gesellschafter_verrechnung</code></td><td>Verrechnungskonto mit dem Gesellschafter, Gegenkonto für <a href="belege.html#auslagen">private Auslagen</a></td><td><code>Liabilities:Gesellschafter:Verrechnung</code></td></tr>
 </tbody></table></div>
+
+<h2 id="belege"><code>[belege]</code></h2>
+<p>Zeitfenster für <a href="belege.html#zuordnen">Zuordnungsvorschläge</a>, in Tagen.</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Schlüssel</th><th scope="col">Bedeutung</th><th scope="col">Standard</th></tr></thead>
+<tbody>
+<tr><td><code>tage_vorher</code></td><td>Buchung höchstens so lange vor dem Belegdatum (Vorkasse)</td><td><code>10</code></td></tr>
+<tr><td><code>tage_nachher</code></td><td>Buchung höchstens so lange nach dem Belegdatum (Zahlungsziel)</td><td><code>30</code></td></tr>
+</tbody></table></div>
+
+<h2 id="fristen"><code>[fristen]</code></h2>
+<p>Termine für die Übersicht; die Android-App erinnert auf Wunsch daran. Die UStVA ist am 10.&nbsp;Tag nach Quartalsende fällig, an Wochenenden und bundesweiten Feiertagen am nächsten Werktag. Landesfeiertage berücksichtigt Belegbar nicht.</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Schlüssel</th><th scope="col">Bedeutung</th><th scope="col">Standard</th></tr></thead>
+<tbody>
+<tr><td><code>ustva</code></td><td>UStVA-Termine anzeigen</td><td><code>true</code></td></tr>
+<tr><td><code>dauerfristverlaengerung</code></td><td>UStVA einen Monat später fällig</td><td><code>false</code></td></tr>
+<tr><td><code>vorlauf_tage</code></td><td>Erinnerung so viele Tage vorher</td><td><code>3</code></td></tr>
+<tr><td><code>termine</code></td><td>Eigene Termine: Liste aus <code>datum</code>, <code>titel</code> und optional <code>vorlauf_tage</code></td><td>leer</td></tr>
+</tbody></table></div>
+<pre><code>[fristen]
+vorlauf_tage = 5
+termine = [
+  { datum = 2027-05-31, titel = "Unterlagen für den Jahresabschluss" },
+]
+</code></pre>
 
 <h2 id="git"><code>[git]</code></h2>
 <p>Gilt, wenn das Datenverzeichnis in einem Git-Repository liegt. Details: <a href="git.html">Git &amp; Synchronisation</a>.</p>
@@ -80,6 +107,8 @@
 <tr><td><code>meta</code></td><td>optional</td><td>Tabelle <code>{ schluessel = "Vorlage" }</code> mit festen Metadaten</td></tr>
 <tr><td><code>meta_regex</code></td><td>optional</td><td>Tabelle <code>{ schluessel = 'regex' }</code>: Wert = erste Gruppe (sonst ganzer Treffer); passt der Ausdruck nicht, entfällt das Metadatum</td></tr>
 </tbody></table></div>
+
+<p>Mit <code>beleg_noetig = false</code> erscheinen Buchungen einer Regel nicht unter <a href="belege.html#ohne-beleg">„Buchungen ohne Beleg"</a>.</p>
 
 <h3 id="platzhalter">Platzhalter in Vorlagen</h3>
 <div class="table-scroll"><table>

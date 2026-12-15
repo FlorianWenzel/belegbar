@@ -35,6 +35,7 @@ export interface Konten {
   ust_forderung: string
   ust_verbindlichkeit: string
   ungeklaert: string
+  gesellschafter_verrechnung: string
 }
 
 export interface Status {
@@ -46,6 +47,20 @@ export interface Status {
   offen: OffenerPosten[]
   /** warnings that are not journal errors, e.g. VAT booked after the quarter was closed */
   warnungen: string[]
+  /** expense bookings without a linked receipt */
+  ohne_beleg: number
+  /** open receipts in the inbox */
+  belege_offen: number
+  fristen: Frist[]
+}
+
+export interface Frist {
+  datum: Datum
+  titel: string
+  art: 'ustva' | 'eigene'
+  erinnerung: Datum
+  /** days until the deadline (negative: overdue) */
+  tage: number
 }
 
 export interface Posting {
@@ -62,7 +77,12 @@ export interface Buchung {
   text: string
   meta: Record<string, string>
   postings: Posting[]
+  /** bank statement */
   beleg_url: string | null
+  /** stable key of the booking */
+  schluessel: string
+  /** linked invoices/receipts */
+  belege: { datei: string; url: string | null }[]
   datei: string
   zeile: number
 }
@@ -97,6 +117,8 @@ export interface UStVA {
   kz66: Dezimal
   /** Verbleibende Vorauszahlung (negativ = Erstattung) */
   kz83: Dezimal
+  /** due date (moved to the next working day) */
+  frist: Datum | null
   gebucht: boolean
   /** change of Kz 83 booked after the closing entry, not yet closed (0 if none) */
   nachtrag: Dezimal
@@ -210,6 +232,12 @@ export interface AppZustand {
   auto_push: boolean
   /** MCP endpoint while the app runs */
   mcp_url: string
+  /** app lock enabled (Android) */
+  sperre: boolean
+  /** currently locked: the server refuses everything but the app state */
+  gesperrt: boolean
+  /** deadline notifications enabled (Android) */
+  erinnerungen: boolean
 }
 
 export interface KlonAnfrage {
@@ -217,6 +245,79 @@ export interface KlonAnfrage {
   autor_name?: string
   autor_email?: string
   signieren: boolean
+}
+
+export type BelegQuelle = 'scan' | 'upload' | 'zugferd' | 'xrechnung' | 'email-share'
+
+/** Editable data of a receipt (sidecar file) */
+export interface BelegAngaben {
+  datum?: Datum
+  betrag?: Dezimal
+  waehrung?: string
+  lieferant?: string
+  rechnungsnummer?: string
+  ust_satz?: Dezimal
+  ust_betrag?: Dezimal
+  notiz?: string
+}
+
+export interface Beleg extends BelegAngaben {
+  /** e.g. "belege/eingang/2026/2026-03-02_haufe-1a2b3c.pdf" */
+  datei: string
+  url: string | null
+  quelle: BelegQuelle
+  erfasst: string
+  status: 'offen' | 'zugeordnet' | 'ignoriert'
+  original?: string
+  /** sidecar exists but cannot be read */
+  fehler?: string
+}
+
+export interface Vorschlag {
+  buchung: string
+  datum: Datum
+  payee: string
+  text: string
+  betrag: Dezimal
+  /** 0–100 */
+  punkte: number
+  gruende: string[]
+}
+
+export interface BelegImEingang extends Beleg {
+  vorschlaege: Vorschlag[]
+}
+
+export interface BuchungOhneBeleg {
+  buchung: string
+  datum: Datum
+  payee: string
+  text: string
+  betrag: Dezimal
+  konto: string
+}
+
+export interface BelegeUebersicht {
+  eingang: BelegImEingang[]
+  ignoriert: Beleg[]
+  ohne_beleg: BuchungOhneBeleg[]
+  verwaist: { datei: string; buchung: string }[]
+}
+
+export interface BelegeHinzugefuegt extends Versioniert {
+  belege: Beleg[]
+  doppelt: { name: string; datei: string }[]
+  hinweise: string[]
+}
+
+export interface Auslage {
+  datum: Datum
+  betrag: Dezimal
+  lieferant: string
+  text: string
+  konto: string
+  ust_satz: string
+  rechnungsnummer?: string
 }
 
 /** Error thrown for every failed API call. `offline` = server not reachable. */
@@ -302,6 +403,34 @@ export const api = {
     return request<ImportAntwort>('/api/import', { method: 'POST', body: fd })
   },
 
+  belege: () => request<BelegeUebersicht>('/api/belege'),
+
+  belegeHinzufuegen: (dateien: File[]) => {
+    const fd = new FormData()
+    for (const f of dateien) fd.append('datei', f, f.name)
+    return request<BelegeHinzugefuegt>('/api/belege', { method: 'POST', body: fd })
+  },
+
+  belegZuordnen: (datei: string, buchung: string) =>
+    request<{ beleg: Beleg; hinweis?: string } & Versioniert>('/api/belege/zuordnen', json({ datei, buchung })),
+
+  belegLoesen: (datei: string) => request<{ beleg: Beleg } & Versioniert>('/api/belege/loesen', json({ datei })),
+
+  /** replaces all editable data; missing fields are cleared */
+  belegAendern: (datei: string, angaben: BelegAngaben, ignorieren = false) =>
+    request<{ beleg: Beleg } & Versioniert>('/api/belege/aendern', json({ datei, angaben, ignorieren })),
+
+  /** receipt: a new file or the path of a receipt in the inbox */
+  auslageBuchen: (a: Auslage, beleg: File | string) => {
+    const fd = new FormData()
+    for (const [k, v] of Object.entries(a)) if (v) fd.append(k, v)
+    if (typeof beleg === 'string') fd.append('eingang', beleg)
+    else fd.append('datei', beleg, beleg.name)
+    return request<{ beleg: Beleg; hinweise: string[] } & Versioniert>('/api/auslagen', { method: 'POST', body: fd })
+  },
+
+  aufwandskonten: () => request<{ konto: string; name: string | null; skr04: string | null }[]>('/api/aufwandskonten'),
+
   git: () => request<GitStatus>('/api/git'),
 
   sync: () => request<SyncErgebnis>('/api/git/sync', { method: 'POST' }),
@@ -331,6 +460,18 @@ export const appApi = {
   /** without path: native folder dialog (desktop) */
   ordner: (pfad?: string) => request<AppZustand>('/api/app/ordner', json({ pfad })),
   git: (e: { signieren?: boolean; auto_push?: boolean }) => request<AppZustand>('/api/app/git', json(e)),
+  /** Android: document scanner (PDF + recognised text) → inbox */
+  scannen: () => request<BelegeHinzugefuegt>('/api/app/scannen', { method: 'POST' }),
+  /** Android: pick photos from the gallery → inbox */
+  bilder: () => request<BelegeHinzugefuegt>('/api/app/bilder', { method: 'POST' }),
+  /** Android: files shared to the app → inbox */
+  geteilt: () => request<BelegeHinzugefuegt>('/api/app/geteilt', { method: 'POST' }),
+  entsperren: () => request<AppZustand>('/api/app/entsperren', { method: 'POST' }),
+  sperren: () => request<AppZustand>('/api/app/sperren', { method: 'POST' }),
+  /** settings of this device (Android): app lock, deadline notifications */
+  geraet: (e: { sperre?: boolean; erinnerungen?: boolean }) => request<AppZustand>('/api/app/geraet', json(e)),
+  /** Android: pages of a PDF as data: URLs */
+  pdfSeiten: (datei: string) => request<{ seiten: string[] }>('/api/app/pdf', json({ datei })),
   zuruecksetzen: (loeschen = false) => request<AppZustand>('/api/app/zuruecksetzen', json({ loeschen })),
 }
 

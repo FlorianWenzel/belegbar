@@ -12,9 +12,10 @@ import Button from 'primevue/button'
 import ToggleButton from 'primevue/togglebutton'
 import Geld from '../components/Geld.vue'
 import Fehlermeldung from '../components/Fehlermeldung.vue'
-import { api, fehlerText, istOffline, type Buchung, type Posting } from '../api'
+import { useToast } from 'primevue/usetoast'
+import { api, commitText, fehlerText, istOffline, type Buchung, type Posting } from '../api'
 import { aktuellesJahr, betragOhneWaehrung, datum, num } from '../format'
-import { statusStore } from '../store'
+import { allesLaden, statusStore } from '../store'
 
 interface Zeile extends Buchung {
   key: string
@@ -119,6 +120,23 @@ function zeilenKlasse(z: Zeile) {
   return z.flag === 'pruefen' ? 'zeile-pruefen' : undefined
 }
 
+const toast = useToast()
+const loest = ref<string | null>(null)
+/** Undo the link between receipt and booking; the receipt goes back to the inbox. */
+async function loesen(datei: string) {
+  loest.value = datei
+  try {
+    const r = await api.belegLoesen(datei)
+    toast.add({ severity: 'success', summary: 'Zuordnung gelöst', detail: ['Der Beleg liegt wieder im Eingang', commitText(r.commit)].filter(Boolean).join(' · '), life: 5000 })
+    allesLaden()
+    await laden()
+  } catch (e) {
+    toast.add({ severity: 'error', summary: 'Nicht gelöst', detail: fehlerText(e), life: 8000 })
+  } finally {
+    loest.value = null
+  }
+}
+
 const metaAusblenden = new Set(['filename', 'lineno'])
 function metaEintraege(m: Record<string, string>) {
   return Object.entries(m).filter(([k]) => !metaAusblenden.has(k))
@@ -200,16 +218,28 @@ function metaEintraege(m: Record<string, string>) {
         <template #header><span class="zahl-kopf">Betrag</span></template>
         <template #body="{ data }"><Geld :wert="data.betrag" /></template>
       </Column>
-      <Column style="width: 3rem" body-class="zahl">
+      <Column style="width: 4.5rem" body-class="zahl symbole">
         <template #body="{ data }">
+          <a
+            v-for="b in data.belege"
+            :key="b.datei"
+            :href="b.url ?? undefined"
+            target="_blank"
+            rel="noopener"
+            class="beleg-link"
+            :aria-label="`Beleg öffnen: ${data.payee}`"
+            v-tooltip.left="'Beleg öffnen'"
+          >
+            <i class="pi pi-receipt" />
+          </a>
           <a
             v-if="data.beleg_url"
             :href="data.beleg_url"
             target="_blank"
             rel="noopener"
             class="beleg-link"
-            :aria-label="`Beleg öffnen: ${data.payee}`"
-            v-tooltip.left="'Beleg öffnen'"
+            :aria-label="`Kontoauszug öffnen: ${data.payee}`"
+            v-tooltip.left="'Kontoauszug öffnen'"
           >
             <i class="pi pi-file-pdf" />
           </a>
@@ -239,6 +269,21 @@ function metaEintraege(m: Record<string, string>) {
               <dd>{{ v }}</dd>
             </template>
           </dl>
+          <ul v-if="data.belege.length" class="liste quelle">
+            <li v-for="b in data.belege" :key="b.datei">
+              <a :href="b.url ?? undefined" target="_blank" rel="noopener" class="mono umbruch">{{ b.datei }}</a>
+              <Button
+                v-if="!data.meta.auslage"
+                label="Zuordnung lösen"
+                icon="pi pi-link"
+                severity="secondary"
+                text
+                size="small"
+                :loading="loest === b.datei"
+                @click="loesen(b.datei)"
+              />
+            </li>
+          </ul>
           <p class="leise klein mono quelle">{{ data.datei }}:{{ data.zeile }}</p>
         </div>
       </template>
@@ -258,6 +303,8 @@ function metaEintraege(m: Record<string, string>) {
 .payee { font-weight: 500; }
 .beleg-link { color: var(--text-leise); display: inline-flex; padding: 0.25rem; border-radius: 6px; }
 .beleg-link:hover { color: var(--p-primary-color); background: color-mix(in srgb, var(--text) 6%, transparent); }
+:deep(.symbole) { white-space: nowrap; }
+.umbruch { word-break: break-all; }
 .details { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem 2rem; padding: 0.5rem 0.75rem 0.75rem 2.5rem; }
 .postings { width: 100%; border-collapse: collapse; }
 .postings th { text-align: left; font-weight: 500; color: var(--text-leise); font-size: 0.8rem; padding: 0.25rem 0; border-bottom: 1px solid var(--rand); }

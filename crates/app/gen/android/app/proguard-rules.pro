@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# ML Kit (Texterkennung, Dokumentscanner) sucht Klassen per Reflection: ohne diese Regeln scheitert die
+# Texterkennung nur im Release-Build mit einer NullPointerException.
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_** { *; }

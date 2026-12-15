@@ -78,6 +78,20 @@ export async function appLaden(): Promise<AppZustand | null> {
   return appStore.app
 }
 
+/** true while a system screen of the app (scanner, picker, unlock prompt) covers it – not "in the background" */
+export const nativ = reactive({ aktiv: false })
+
+export async function mitNativ<T>(f: () => Promise<T>): Promise<T> {
+  nativ.aktiv = true
+  try {
+    return await f()
+  } finally {
+    nativ.aktiv = false
+  }
+}
+
+export const gesperrt = (): boolean => !!appStore.app?.gesperrt
+
 /** Inside the app without a data directory: only the setup screen makes sense. */
 export function einrichtungNoetig(): boolean {
   return !!appStore.app && !appStore.app.eingerichtet

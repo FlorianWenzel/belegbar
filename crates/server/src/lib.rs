@@ -8,6 +8,7 @@
 //! `<meta name="belegbar-token">` in der ausgelieferten `index.html` – eine fremde Seite im Browser
 //! kann diese wegen der Same-Origin-Policy nicht lesen.
 
+pub mod belege;
 pub mod dienste;
 pub mod mcp;
 pub mod stdio;
@@ -35,7 +36,7 @@ pub struct Zustand {
     /// Datenverzeichnis (mit `main.beancount` und `belegbar.toml`)
     pub root: PathBuf,
     /// Serialisiert schreibende Vorgänge (Import, UStVA-Buchung, sync)
-    pub schreiben: Mutex<()>,
+    pub schreiben: Arc<Mutex<()>>,
     /// Schreibvorgänge committen, wenn git aktiv ist (`false` bei `--kein-commit`)
     pub commit: bool,
     /// Zugriffstoken für `/api` und `/mcp` (`None`: keins verlangt)
@@ -44,12 +45,18 @@ pub struct Zustand {
 
 impl Zustand {
     pub fn neu(root: PathBuf, commit: bool) -> Self {
-        Zustand { root, schreiben: Mutex::new(()), commit, token: None }
+        Zustand { root, schreiben: Arc::default(), commit, token: None }
     }
 
     /// Verlangt dieses Zugriffstoken für `/api` und `/mcp`.
     pub fn mit_token(mut self, token: Option<String>) -> Self {
         self.token = token;
+        self
+    }
+
+    /// Teilt die Schreibsperre mit einem anderen Teil des Programms (App: native Belegerfassung).
+    pub fn mit_sperre(mut self, schreiben: Arc<Mutex<()>>) -> Self {
+        self.schreiben = schreiben;
         self
     }
 
@@ -226,12 +233,20 @@ pub fn router_mit_web(zustand: Zustand, web: Web) -> Router {
         .route("/api/git/sync", post(git_sync))
         .route("/api/verlauf", get(verlauf))
         .route("/api/import", post(import).layer(DefaultBodyLimit::max(64 * 1024 * 1024)))
+        .route("/api/belege", get(belege_liste).post(beleg_hinzufuegen).layer(DefaultBodyLimit::max(128 * 1024 * 1024)))
+        .route("/api/belege/zuordnen", post(beleg_zuordnen))
+        .route("/api/belege/loesen", post(beleg_loesen))
+        .route("/api/belege/aendern", post(beleg_aendern))
+        .route("/api/auslagen", post(auslage_buchen).layer(DefaultBodyLimit::max(64 * 1024 * 1024)))
+        .route("/api/aufwandskonten", get(aufwandskonten))
         .route("/api/{*rest}", any(|| async { fehler(StatusCode::NOT_FOUND, "unbekannter API-Pfad") }))
         .route("/mcp", post(mcp_post).get(mcp_get).delete(mcp_get))
         .route_layer(middleware::from_fn_with_state(token.clone(), token_verlangen))
         .with_state(zustand);
 
-    let r = api.nest_service("/belege", ServeDir::new(root.join("belege")));
+    let belege = Router::new().fallback_service(ServeDir::new(root.join("belege"))).layer(middleware::from_fn(beleg_ausliefern));
+    // `/belege` ohne Pfad ist die Seite der Oberfläche, `/belege/…` sind die Dateien
+    let r = api.nest_service("/belege/", belege);
     let r = match web {
         Web::Verzeichnis(dist) => r.fallback(move |req: Request| verzeichnis_ausliefern(dist.clone(), token.clone(), req)),
         Web::Eingebettet(quelle) => r.fallback(move |req: Request| eingebettet_ausliefern(quelle.clone(), token.clone(), req)),
@@ -293,6 +308,19 @@ pub async fn herkunft_pruefen(req: Request, next: Next) -> Response {
         return fehler(StatusCode::FORBIDDEN, "Zugriff nur von localhost erlaubt");
     }
     next.run(req).await
+}
+
+/// Middleware für Belegdateien: Typ nie erraten lassen und XML nur als Text. Belege kommen von Dritten;
+/// ein XML mit eingebettetem XHTML-Skript liefe sonst im Ursprung der Oberfläche.
+async fn beleg_ausliefern(req: Request, next: Next) -> Response {
+    let xml = req.uri().path().to_ascii_lowercase().ends_with(".xml");
+    let mut r = next.run(req).await;
+    let h = r.headers_mut();
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, header::HeaderValue::from_static("nosniff"));
+    if xml {
+        h.insert(header::CONTENT_TYPE, header::HeaderValue::from_static("text/plain; charset=utf-8"));
+    }
+    r
 }
 
 /// Vergleich in konstanter Zeit (bezogen auf den Inhalt)
@@ -452,6 +480,161 @@ async fn import(State(z): Z, mut mp: Multipart) -> Response {
         Ok(Err(e)) => e.into_response(),
         Err(r) => r,
     }
+}
+
+// ---------------------------------------------------------------- Belege
+
+/// Ergebnis eines Dienstes als JSON-Antwort
+fn json_antwort<T: serde::Serialize>(r: Result<Result<T, DienstFehler>, Response>) -> Response {
+    match r {
+        Ok(Ok(v)) => Json(v).into_response(),
+        Ok(Err(e)) => e.into_response(),
+        Err(r) => r,
+    }
+}
+
+async fn belege_liste(State(z): Z) -> Response {
+    json_antwort(blockierend(move || belege::uebersicht(&z.root)).await)
+}
+
+async fn aufwandskonten(State(z): Z) -> Response {
+    json_antwort(blockierend(move || belege::aufwandskonten(&z.root)).await)
+}
+
+/// Liest ein Formular: Dateien (`datei`) und Textfelder (leere entfallen).
+async fn formular(mut mp: Multipart) -> Result<(Vec<belege::Datei>, serde_json::Map<String, Value>), Response> {
+    let schlecht = |m: String| fehler(StatusCode::BAD_REQUEST, m);
+    let (mut dateien, mut felder) = (Vec::new(), serde_json::Map::new());
+    while let Some(feld) = mp.next_field().await.map_err(|e| schlecht(format!("Upload fehlerhaft: {e}")))? {
+        let Some(name) = feld.name().map(str::to_string) else { continue };
+        if name == "datei" {
+            let dateiname = feld.file_name().unwrap_or("beleg").to_string();
+            let daten = feld.bytes().await.map_err(|e| schlecht(format!("{dateiname}: Upload fehlerhaft: {e}")))?;
+            dateien.push(belege::Datei { name: dateiname, daten: daten.to_vec(), text: None });
+        } else {
+            let wert = feld.text().await.map_err(|e| schlecht(format!("{name}: {e}")))?;
+            if !wert.trim().is_empty() {
+                felder.insert(name, Value::String(wert.trim().to_string()));
+            }
+        }
+    }
+    Ok((dateien, felder))
+}
+
+fn aus_feldern<T: serde::de::DeserializeOwned>(felder: serde_json::Map<String, Value>) -> Result<T, Response> {
+    serde_json::from_value(Value::Object(felder)).map_err(|e| fehler(StatusCode::BAD_REQUEST, format!("ungültige Angaben: {e}")))
+}
+
+/// `multipart/form-data`: ein oder mehrere Felder `datei`, optional die Angaben zum Beleg
+/// (`datum`, `betrag`, …; nur bei einer Datei).
+async fn beleg_hinzufuegen(State(z): Z, mp: Multipart) -> Response {
+    let (dateien, felder) = match formular(mp).await {
+        Ok(f) => f,
+        Err(r) => return r,
+    };
+    let angaben = match aus_feldern(felder) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    json_antwort(
+        blockierend(move || {
+            let _sperre = z.sperre();
+            belege::hinzufuegen(&z.root, &dateien, angaben, None, z.commit)
+        })
+        .await,
+    )
+}
+
+/// JSON-Body lesen; Fehler in der üblichen Form `{fehler}`
+fn koerper<T: serde::de::DeserializeOwned>(body: &Bytes) -> Result<T, Response> {
+    serde_json::from_slice(body).map_err(|e| fehler(StatusCode::BAD_REQUEST, format!("ungültige Anfrage: {e}")))
+}
+
+#[derive(Deserialize)]
+struct ZuordnenAnfrage {
+    datei: String,
+    buchung: String,
+}
+
+async fn beleg_zuordnen(State(z): Z, body: Bytes) -> Response {
+    let a: ZuordnenAnfrage = match koerper(&body) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    json_antwort(
+        blockierend(move || {
+            let _sperre = z.sperre();
+            belege::zuordnen(&z.root, &a.datei, &a.buchung, z.commit)
+        })
+        .await,
+    )
+}
+
+#[derive(Deserialize)]
+struct LoesenAnfrage {
+    datei: String,
+}
+
+async fn beleg_loesen(State(z): Z, body: Bytes) -> Response {
+    let a: LoesenAnfrage = match koerper(&body) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    json_antwort(
+        blockierend(move || {
+            let _sperre = z.sperre();
+            belege::loesen(&z.root, &a.datei, z.commit)
+        })
+        .await,
+    )
+}
+
+#[derive(Deserialize)]
+struct AendernAnfrage {
+    datei: String,
+    /// ersetzt alle Angaben; fehlende werden geleert
+    angaben: belege::Angaben,
+    #[serde(default)]
+    ignorieren: bool,
+}
+
+async fn beleg_aendern(State(z): Z, body: Bytes) -> Response {
+    let a: AendernAnfrage = match koerper(&body) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    json_antwort(
+        blockierend(move || {
+            let _sperre = z.sperre();
+            belege::aendern(&z.root, &a.datei, a.angaben, a.ignorieren, z.commit)
+        })
+        .await,
+    )
+}
+
+/// `multipart/form-data`: Beleg als Feld `datei` oder `eingang` (Pfad eines Belegs im Eingang), dazu
+/// `datum`, `betrag`, `lieferant`, `text`, `konto`, optional `ust_satz`, `rechnungsnummer`.
+async fn auslage_buchen(State(z): Z, mp: Multipart) -> Response {
+    let (mut dateien, mut felder) = match formular(mp).await {
+        Ok(f) => f,
+        Err(r) => return r,
+    };
+    let beleg = match (dateien.pop(), dateien.is_empty(), felder.remove("eingang")) {
+        (Some(d), true, None) => belege::AuslageBeleg::Neu(d),
+        (None, _, Some(Value::String(e))) => belege::AuslageBeleg::Eingang(e),
+        _ => return fehler(StatusCode::BAD_REQUEST, "genau ein Beleg nötig: `datei` oder `eingang`"),
+    };
+    let auslage = match aus_feldern(felder) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    json_antwort(
+        blockierend(move || {
+            let _sperre = z.sperre();
+            belege::auslage_buchen(&z.root, auslage, beleg, z.commit)
+        })
+        .await,
+    )
 }
 
 // ---------------------------------------------------------------- git

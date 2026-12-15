@@ -20,6 +20,7 @@ pub struct Ledger {
     pub fehler: Vec<Fehler>,
     /// Kontoname → (Eröffnungsdatum, Metadaten wie `skr04`)
     pub konten: BTreeMap<String, (NaiveDate, Meta)>,
+    includes: Vec<String>,
 }
 
 impl Ledger {
@@ -34,6 +35,7 @@ impl Ledger {
                 .map(|f| Fehler { quelle: f.quelle, meldung: f.meldung })
                 .collect(),
             konten: BTreeMap::new(),
+            includes: erg.includes,
         };
         // Stabil nach Datum; innerhalb eines Tages bleibt die Dateireihenfolge
         l.direktiven.sort_by_key(|d| d.datum());
@@ -132,6 +134,12 @@ impl Ledger {
             Some((ab, _)) if *ab > datum => fehler.push((quelle.clone(), format!("Konto {konto} erst ab {ab} eröffnet"))),
             _ => {}
         }
+    }
+
+    /// Erfasst schon ein `include`-Muster diese Journaldatei (auch wenn es sie noch nicht gibt)?
+    pub fn eingebunden(&self, datei: &Path) -> bool {
+        let wie = glob::MatchOptions { require_literal_separator: true, ..Default::default() };
+        self.includes.iter().filter_map(|m| glob::Pattern::new(m).ok()).any(|m| m.matches_path_with(datei, wie))
     }
 
     pub fn buchungen(&self) -> impl Iterator<Item = &Buchung> {

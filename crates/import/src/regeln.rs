@@ -11,6 +11,7 @@
 //! `{konten.<rolle>}`; `{{` und `}}` stehen für geschweifte Klammern.
 
 use crate::fyrst::Bewegung;
+use belegbar_core::Buchung;
 use belegbar_core::konfig::{Konfig, RegelDef, Richtung};
 use regex::{Captures, Regex};
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -151,6 +152,8 @@ struct Regel {
     vorsteuer: bool,
     meta: Vec<(String, Vorlage)>,
     meta_regex: Vec<(String, Regex)>,
+    /// `beleg_noetig = false`
+    ohne_beleg: bool,
 }
 
 fn kompilieren(muster: &str, wo: &str) -> Result<Regex, String> {
@@ -170,6 +173,7 @@ impl Regel {
             text: vorlage(&d.text, "text")?,
             konto: vorlage(&d.konto, "konto")?,
             vorsteuer: d.vorsteuer.is_some(),
+            ohne_beleg: d.beleg_noetig == Some(false),
             meta: d.meta.iter().map(|(n, v)| Ok((n.clone(), vorlage(v, &format!("meta.{n}"))?))).collect::<Result<_, String>>()?,
             meta_regex: d
                 .meta_regex
@@ -238,6 +242,21 @@ impl Regelwerk {
 
     pub fn anzahl(&self) -> usize {
         self.regeln.len()
+    }
+
+    /// Stammt die importierte Buchung aus einer Regel mit `beleg_noetig = false`? Die Regel wird aus
+    /// Datum, Bankbetrag und Banktext (Metadatum `bank`, höchstens 160 Zeichen) neu bestimmt – so gilt
+    /// eine geänderte Regel sofort, ohne die Auszüge erneut zu importieren.
+    pub fn ohne_beleg(&self, b: &Buchung, bank: &str) -> bool {
+        let Some(text) = b.meta.get("bank") else { return false };
+        let bewegung = Bewegung {
+            datum: b.datum,
+            valuta: b.datum,
+            betrag: b.betrag(bank),
+            vorgang: String::new(),
+            zeilen: vec![text.clone()],
+        };
+        self.regeln.iter().find(|r| r.anwenden(&bewegung, &self.vorsteuer_konto).is_some()).is_some_and(|r| r.ohne_beleg)
     }
 
     /// Erste passende Regel; sonst Flag `!` und Konto `konten.ungeklaert`.

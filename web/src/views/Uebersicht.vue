@@ -10,7 +10,7 @@ import Geld from '../components/Geld.vue'
 import Fehlermeldung from '../components/Fehlermeldung.vue'
 import { api, fehlerText, istOffline, type KontoSaldo, type Salden, type UStVA } from '../api'
 import { gitStore, statusStore, statusLaden } from '../store'
-import { aktuellesJahr, aktuellesQuartal, datum, datumDE, num, ustvaFrist } from '../format'
+import { aktuellesJahr, aktuellesQuartal, datum, num } from '../format'
 
 const jahr = aktuellesJahr()
 const quartal = aktuellesQuartal()
@@ -74,7 +74,12 @@ const kennzahlen = computed(() => {
 })
 
 const status = computed(() => statusStore.status)
-const frist = computed(() => datumDE(ustvaFrist(jahr, quartal)))
+/** next deadlines, soonest first */
+const fristen = computed(() => (status.value?.fristen ?? []).slice(0, 5))
+function inTagen(tage: number): string {
+  if (tage < 0) return tage === -1 ? 'seit gestern überfällig' : `seit ${-tage} Tagen überfällig`
+  return tage === 0 ? 'heute' : tage === 1 ? 'morgen' : `in ${tage} Tagen`
+}
 </script>
 
 <template>
@@ -187,7 +192,28 @@ const frist = computed(() => datumDE(ustvaFrist(jahr, quartal)))
             </li>
           </ul>
           <RouterLink v-if="status.offen.length" to="/journal" class="klein">Im Journal ansehen →</RouterLink>
+          <h3 class="klein" style="margin: 1.25rem 0 0.25rem; font-weight: 600">Belege</h3>
+          <p class="leise klein" style="margin: 0">
+            <template v-if="status.ohne_beleg || status.belege_offen">
+              {{ status.ohne_beleg }} Buchung(en) ohne Beleg · {{ status.belege_offen }} Beleg(e) ohne Buchung
+            </template>
+            <template v-else>Alle Aufwandsbuchungen haben einen Beleg.</template>
+          </p>
+          <RouterLink to="/belege" class="klein">Zu den Belegen →</RouterLink>
         </template>
+      </section>
+
+      <!-- Deadlines -->
+      <section v-if="fristen.length" class="panel">
+        <div class="panel-kopf"><h2>Fristen</h2></div>
+        <ul class="liste">
+          <li v-for="f in fristen" :key="f.titel + f.datum">
+            <span class="leise" style="font-variant-numeric: tabular-nums">{{ datum(f.datum) }}</span>
+            <RouterLink v-if="f.art === 'ustva'" to="/ustva">{{ f.titel }}</RouterLink>
+            <span v-else>{{ f.titel }}</span>
+            <span class="klein" :class="f.tage < 0 ? 'ueberfaellig' : f.tage <= 14 ? 'bald' : 'leise'">{{ inTagen(f.tage) }}</span>
+          </li>
+        </ul>
       </section>
 
       <!-- Current quarter UStVA -->
@@ -198,7 +224,7 @@ const frist = computed(() => datumDE(ustvaFrist(jahr, quartal)))
         </div>
         <Skeleton v-if="!ustva && laedt" height="4rem" />
         <template v-else-if="ustva">
-          <p class="leise klein" style="margin: 0 0 0.75rem">{{ datum(ustva.von) }} – {{ datum(ustva.bis) }} · Abgabe bis {{ frist }}</p>
+          <p class="leise klein" style="margin: 0 0 0.75rem">{{ datum(ustva.von) }} – {{ datum(ustva.bis) }} · Abgabe bis {{ datum(ustva.frist) }}</p>
           <dl class="ustva-mini">
             <dt>Kz. 66 Vorsteuer</dt>
             <dd><Geld :wert="ustva.kz66" /></dd>
@@ -214,6 +240,8 @@ const frist = computed(() => datumDE(ustvaFrist(jahr, quartal)))
 
 <style scoped>
 .warnungen { color: var(--p-amber-600, #b45309); }
+.ueberfaellig { color: var(--negativ); font-weight: 600; }
+.bald { color: var(--p-amber-600, #b45309); font-weight: 600; }
 .ustva-mini { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem 1rem; margin: 0 0 1rem; }
 .ustva-mini dt { color: var(--text-leise); }
 .ustva-mini dd { margin: 0; text-align: right; }

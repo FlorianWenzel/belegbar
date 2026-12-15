@@ -14,6 +14,8 @@ pub struct ParseFehler {
 
 #[derive(Debug, Default)]
 pub struct Ergebnis {
+    /// alle `include`-Muster mit vollem Pfad
+    pub includes: Vec<String>,
     pub direktiven: Vec<Direktive>,
     pub fehler: Vec<ParseFehler>,
 }
@@ -159,7 +161,7 @@ pub fn datei(pfad: &Path, erg: &mut Ergebnis) {
                     };
                     match d {
                         Direktive::Buchung(b) => { b.meta.insert(key, wert); }
-                        Direktive::Eroeffnung { meta, .. } => { meta.insert(key, wert); }
+                        Direktive::Eroeffnung { meta, .. } | Direktive::Dokument { meta, .. } => { meta.insert(key, wert); }
                         _ => {}
                     }
                 }
@@ -193,6 +195,7 @@ pub fn datei(pfad: &Path, erg: &mut Ergebnis) {
             [Tok::Wort(w), ..] if w == "option" || w == "plugin" => {}
             [Tok::Wort(w), Tok::Str(muster)] if w == "include" => {
                 let voll = basis.join(muster);
+                erg.includes.push(voll.to_string_lossy().into_owned());
                 match glob::glob(&voll.to_string_lossy()) {
                     Ok(treffer) => {
                         let mut pfade: Vec<PathBuf> = treffer.filter_map(Result::ok).collect();
@@ -218,7 +221,7 @@ pub fn datei(pfad: &Path, erg: &mut Ergebnis) {
                         Err(m) => fehler(erg, m),
                     },
                     ("document", [Tok::Wort(konto), Tok::Str(p)]) if ist_konto(konto) => {
-                        offen = Some(Direktive::Dokument { datum, konto: konto.clone(), pfad: basis.join(p), quelle });
+                        offen = Some(Direktive::Dokument { datum, konto: konto.clone(), pfad: basis.join(p), meta: Meta::new(), quelle });
                     }
                     ("*" | "!" | "txn", strings) => {
                         let s: Vec<&String> = strings

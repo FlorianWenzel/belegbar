@@ -3,6 +3,7 @@
 //! `POST /mcp` mit einfacher `application/json`-Antwort) und von stdio (`belegbar mcp`, siehe
 //! [`crate::stdio`]). Die Werkzeuge nutzen dieselben Funktionen wie die REST-API (`dienste`).
 
+use crate::belege;
 use crate::dienste::{self, DienstFehler, Filter};
 use crate::Zustand;
 use chrono::NaiveDate;
@@ -22,7 +23,7 @@ pub fn anleitung(z: &Zustand) -> String {
         Err(_) => ("einer Firma".to_string(), Default::default()),
     };
     let git = if dienste::git_aktiv(&z.root) && z.commit {
-        "Das Datenverzeichnis ist ein git-Repository: jede Änderung durch ustva_buchen oder importieren wird \
+        "Das Datenverzeichnis ist ein git-Repository: jede Änderung (Import, UStVA, Belege, Auslagen) wird \
 genau ein (ggf. signierter) git-Commit mit nur den betroffenen Dateien; das Ergebnis nennt ihn im Feld `commit`. \
 Dateien mit nicht committeten Änderungen werden nicht überschrieben. git_status und verlauf zeigen den Stand, \
 sync gleicht mit dem Remote ab (fetch, fast-forward, push bzw. rebase; Konflikte werden nicht automatisch gelöst)."
@@ -37,8 +38,9 @@ nicht committet. git_status, verlauf und sync stehen trotzdem zur Verfügung."
 Metadatum `skr04`); die Buchungen stammen überwiegend aus Kontoauszügen (PDF), die importiert, per Regeln \
 aus belegbar.toml zugeordnet und gegen die Auszugssalden geprüft werden. Bankkonto: {bank}. Mit `!` \
 markierte Buchungen und Buchungen auf {ungeklaert} sind noch offen. Beträge sind Strings mit zwei \
-Nachkommastellen; Vorzeichen nach Beancount (Soll positiv, Haben negativ). Lesen: status, buchungen, salden, \
-ustva, git_status, verlauf. Schreiben (nur nach Rückfrage beim Nutzer): ustva_buchen, importieren, sync. {git}",
+Nachkommastellen; Vorzeichen nach Beancount (Soll positiv, Haben negativ). Rechnungen und Quittungen liegen im Eingang, bis sie einer Buchung zugeordnet sind \
+(belege_offen). Lesen: status, buchungen, salden, ustva, belege_offen, git_status, verlauf. Schreiben (nur nach \
+Rückfrage beim Nutzer): ustva_buchen, importieren, beleg_hinzufuegen, beleg_zuordnen, auslage_buchen, sync. {git}",
         bank = konten.bank,
         ungeklaert = konten.ungeklaert,
     )
@@ -68,7 +70,8 @@ fn werkzeuge() -> Value {
             "title": "Prüfergebnis",
             "description": "Prüft das Journal (Soll = Haben, eröffnete Konten, Salden laut Kontoauszug, vorhandene Belege) \
 und liefert Anzahl Buchungen und Saldenprüfungen, alle Fehler mit Datei und Zeile sowie die noch offenen \
-Buchungen (Flag `!` oder Sammelkonto für Ungeklärtes). Enthält auch Firma und Kontenrollen aus belegbar.toml. Nur lesend.",
+Buchungen (Flag `!` oder Sammelkonto für Ungeklärtes). Enthält auch Firma und Kontenrollen aus belegbar.toml, die Anzahl der Buchungen ohne Beleg (`ohne_beleg`) und offenen \
+Belege (`belege_offen`) sowie die nächsten Fristen (`fristen`). Nur lesend.",
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
             "annotations": { "readOnlyHint": true }
         },
@@ -154,6 +157,82 @@ ggf. `push_fehler`.",
             "annotations": { "readOnlyHint": false, "destructiveHint": true }
         },
         {
+            "name": "belege_offen",
+            "title": "Offene Belege",
+            "description": "Belege ohne Buchung (`eingang`, je mit Zuordnungsvorschlägen: Buchung, punkte 0–100, gruende) und \
+Aufwandsbuchungen ohne Beleg (`ohne_beleg`, mit Schlüssel `buchung`). Buchungen aus Regeln mit beleg_noetig = false \
+fehlen dort. Dazu ignorierte Belege und `verwaist`: Verknüpfungen, deren Buchung nicht gefunden wird. Nur lesend.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "beleg_hinzufuegen",
+            "title": "Beleg ablegen",
+            "description": "SCHREIBT INS DATENVERZEICHNIS: legt eine Rechnung oder Quittung (PDF, JPG, PNG oder XRechnung-XML) \
+in belege/eingang/<jahr>/ ab, mit einer Begleitdatei (.toml). E-Rechnungen (ZUGFeRD/Factur-X, XRechnung) füllen die Daten \
+selbst; sonst bitte angeben, was auf dem Beleg steht. Derselbe Inhalt (SHA-256) wird nicht zweimal abgelegt (`doppelt`). \
+Ein git-Commit. Danach mit belege_offen die Vorschläge ansehen.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "pfad": { "type": "string", "description": "absoluter Pfad der Datei auf diesem Rechner" },
+                    "datum": { "type": "string", "format": "date", "description": "Belegdatum JJJJ-MM-TT" },
+                    "betrag": { "type": "string", "description": "Bruttobetrag, z. B. \"29.75\"" },
+                    "lieferant": { "type": "string" },
+                    "rechnungsnummer": { "type": "string" },
+                    "ust_satz": { "type": "string", "description": "Umsatzsteuersatz in Prozent, z. B. \"19\"" },
+                    "ust_betrag": { "type": "string" },
+                    "waehrung": { "type": "string", "default": "EUR" },
+                    "notiz": { "type": "string" }
+                },
+                "required": ["pfad"],
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true }
+        },
+        {
+            "name": "beleg_zuordnen",
+            "title": "Beleg zuordnen",
+            "description": "SCHREIBT INS DATENVERZEICHNIS: ordnet einen Beleg aus dem Eingang einer Buchung zu (Schlüssel aus \
+belege_offen), verschiebt ihn nach belege/rechnungen/<jahr>/ und schreibt die Verknüpfung nach journal/<jahr>/belege.beancount \
+(übersteht einen erneuten Import). Ein git-Commit. Weichen die Beträge ab, steht das in `hinweis`. Vorher den Nutzer fragen.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "datei": { "type": "string", "description": "Beleg im Eingang, z. B. belege/eingang/2026/2026-03-02_haufe-1a2b3c.pdf" },
+                    "buchung": { "type": "string", "description": "Schlüssel der Buchung, z. B. 2026-03-05/-29.75/9f86d081" }
+                },
+                "required": ["datei", "buchung"],
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false }
+        },
+        {
+            "name": "auslage_buchen",
+            "title": "Private Auslage buchen",
+            "description": "SCHREIBT INS JOURNAL: bucht eine Ausgabe, die ein Gesellschafter privat für die Firma bezahlt hat – \
+Aufwand (bei ust_satz 19 oder 7 mit Vorsteuer) gegen das Verrechnungskonto (konten.gesellschafter_verrechnung) – nach \
+journal/<jahr>/auslagen.beancount und legt den Beleg nach belege/rechnungen/<jahr>/. Beleg entweder als `pfad` oder als \
+`eingang` (schon abgelegter Beleg). Ein git-Commit. Vorher den Nutzer fragen.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "pfad": { "type": "string", "description": "absoluter Pfad des Belegs auf diesem Rechner" },
+                    "eingang": { "type": "string", "description": "statt pfad: Beleg im Eingang (belege/eingang/…)" },
+                    "datum": { "type": "string", "format": "date", "description": "Belegdatum JJJJ-MM-TT" },
+                    "betrag": { "type": "string", "description": "Bruttobetrag, z. B. \"29.75\"" },
+                    "lieferant": { "type": "string" },
+                    "rechnungsnummer": { "type": "string" },
+                    "ust_satz": { "type": "string", "description": "Umsatzsteuersatz in Prozent, z. B. \"19\"" },
+                    "text": { "type": "string", "description": "Buchungstext" },
+                    "konto": { "type": "string", "description": "Aufwandskonto, z. B. Expenses:Buerobedarf" }
+                },
+                "required": ["datum", "betrag", "lieferant", "text", "konto"],
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false }
+        },
+        {
             "name": "git_status",
             "title": "git-Status",
             "description": "Stand der Versionierung des Datenverzeichnisses: Branch, Remote-URL (ohne Zugangsdaten), \
@@ -211,6 +290,29 @@ fn pflicht<T: serde::de::DeserializeOwned>(args: &Value, name: &str) -> Result<T
     arg(args, name)?.ok_or_else(|| format!("Argument `{name}` fehlt"))
 }
 
+/// Nimmt ein String-Argument heraus (der Rest wird als Ganzes gelesen).
+fn entnehmen(args: &mut Value, name: &str) -> Result<Option<String>, String> {
+    let wert = arg(args, name)?;
+    if let Some(o) = args.as_object_mut() {
+        o.remove(name);
+    }
+    Ok(wert)
+}
+
+/// Belegdatei von der Platte; nur absolute Pfade, und nichts Übergroßes in den Speicher laden.
+fn datei_lesen(p: &str) -> Result<belege::Datei, String> {
+    let pfad = PathBuf::from(p);
+    if !pfad.is_absolute() {
+        return Err(format!("Pfad muss absolut sein: {p}"));
+    }
+    let m = std::fs::metadata(&pfad).ok().filter(|m| m.is_file()).ok_or_else(|| format!("Datei nicht gefunden: {p}"))?;
+    if m.len() > belege::MAX_BYTES as u64 {
+        return Err(format!("{p}: größer als {} MB", belege::MAX_BYTES / 1024 / 1024));
+    }
+    let name = pfad.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(belege::Datei { name, daten: std::fs::read(&pfad).map_err(|e| format!("{p}: {e}"))?, text: None })
+}
+
 fn werkzeug_aufrufen(z: &Zustand, name: &str, args: &Value) -> Result<Value, String> {
     let root = &z.root;
     let dienst = |r: Result<Value, DienstFehler>| r.map_err(|e| e.meldung);
@@ -253,6 +355,30 @@ fn werkzeug_aufrufen(z: &Zustand, name: &str, args: &Value) -> Result<Value, Str
             }
             let _sperre = z.sperre();
             dienst(dienste::importieren(root, &pdfs, force, z.commit).map(|i| ok_ergebnis(&i)))
+        }
+        "belege_offen" => dienst(belege::uebersicht(root).map(|u| ok_ergebnis(&u))),
+        "beleg_hinzufuegen" => {
+            let mut args = args.clone();
+            let datei = datei_lesen(&entnehmen(&mut args, "pfad")?.ok_or("Argument `pfad` fehlt")?)?;
+            let angaben = serde_json::from_value(args).map_err(|e| format!("ungültige Angaben: {e}"))?;
+            let _sperre = z.sperre();
+            dienst(belege::hinzufuegen(root, &[datei], angaben, None, z.commit).map(|h| ok_ergebnis(&h)))
+        }
+        "beleg_zuordnen" => {
+            let (datei, buchung): (String, String) = (pflicht(args, "datei")?, pflicht(args, "buchung")?);
+            let _sperre = z.sperre();
+            dienst(belege::zuordnen(root, &datei, &buchung, z.commit).map(|r| ok_ergebnis(&r)))
+        }
+        "auslage_buchen" => {
+            let mut args = args.clone();
+            let beleg = match (entnehmen(&mut args, "pfad")?, entnehmen(&mut args, "eingang")?) {
+                (Some(p), None) => belege::AuslageBeleg::Neu(datei_lesen(&p)?),
+                (None, Some(e)) => belege::AuslageBeleg::Eingang(e),
+                _ => return Err("genau eines angeben: `pfad` oder `eingang`".into()),
+            };
+            let auslage = serde_json::from_value(args).map_err(|e| format!("ungültige Angaben: {e}"))?;
+            let _sperre = z.sperre();
+            dienst(belege::auslage_buchen(root, auslage, beleg, z.commit).map(|r| ok_ergebnis(&r)))
         }
         "git_status" => dienst(dienste::git_status(root).map(|s| ok_ergebnis(&s))),
         "verlauf" => {

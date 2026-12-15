@@ -23,6 +23,8 @@
 mod cli;
 #[cfg(feature = "libgit2")]
 mod lg2;
+#[cfg(feature = "libgit2")]
+pub use lg2::zeitlimits_setzen;
 pub mod ssh;
 
 use chrono::{DateTime, Local};

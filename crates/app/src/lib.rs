@@ -13,6 +13,9 @@
 //! Datenverzeichnis eingerichtet ist, antwortet die übrige API mit 409 und die Oberfläche zeigt
 //! die Einrichtung.
 
+#[cfg(target_os = "android")]
+mod nativ;
+
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
@@ -24,6 +27,7 @@ use belegbar_server::{Web, WebDatei, Zustand, dienste};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use tower::ServiceExt;
@@ -44,6 +48,12 @@ struct Einstellungen {
     /// eingerichtete MCP-Clients weiter funktionieren)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     token: Option<String>,
+    /// App-Sperre: Öffnen nur mit Biometrie/Gerätesperre (Android)
+    #[serde(default)]
+    sperre: bool,
+    /// Benachrichtigungen zu Fristen (Android)
+    #[serde(default)]
+    erinnerungen: bool,
 }
 
 struct Pfade {
@@ -68,6 +78,10 @@ struct App {
     fehler: Mutex<Option<String>>,
     /// serialisiert Einrichtungsvorgänge (Klonen, Wechseln)
     einrichten: Mutex<()>,
+    /// Schreibsperre des Datenverzeichnisses, gemeinsam mit dem eingebetteten Server
+    schreiben: Arc<Mutex<()>>,
+    /// App-Sperre aktiv: bis zum Entsperren beantwortet der Server nichts aus der Buchhaltung
+    gesperrt: AtomicBool,
 }
 
 type S = State<Arc<App>>;
@@ -100,7 +114,7 @@ impl App {
             Some(d) => belegbar_core::konfig::daten_finden(Some(d), None, d)
                 .and_then(|(root, _)| dienste::konfig(&root).map(|_| root).map_err(|e| e.meldung))
                 .map(|root| {
-                    let z = Zustand::neu(root, true).mit_token(Some(self.token.clone()));
+                    let z = Zustand::neu(root, true).mit_token(Some(self.token.clone())).mit_sperre(self.schreiben.clone());
                     Some(belegbar_server::router_mit_web(z, self.web.clone()))
                 }),
         };
@@ -120,16 +134,29 @@ impl App {
         }
     }
 
+    fn einstellungen(&self) -> Einstellungen {
+        self.einstellungen.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn einstellungen_aendern(&self, f: impl FnOnce(&mut Einstellungen)) -> Result<(), String> {
+        let mut e = self.einstellungen.lock().unwrap_or_else(|e| e.into_inner());
+        f(&mut e);
+        self.einstellungen_speichern(&e)
+    }
+
     fn daten(&self) -> Option<PathBuf> {
-        self.einstellungen.lock().unwrap_or_else(|e| e.into_inner()).daten.clone()
+        self.einstellungen().daten
+    }
+
+    #[cfg(target_os = "android")]
+    fn sperre(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.schreiben.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Datenverzeichnis setzen und speichern
     fn daten_setzen(&self, daten: Option<PathBuf>) -> Result<(), String> {
         self.daten_oeffnen(daten.as_deref())?;
-        let mut e = self.einstellungen.lock().unwrap_or_else(|e| e.into_inner());
-        e.daten = daten;
-        self.einstellungen_speichern(&e)
+        self.einstellungen_aendern(|e| e.daten = daten)
     }
 
     /// Liegt das Datenverzeichnis im App-Verzeichnis (von der App geklont)?
@@ -171,10 +198,16 @@ struct AppZustand {
     signieren: bool,
     auto_push: bool,
     mcp_url: String,
+    /// App-Sperre eingeschaltet
+    sperre: bool,
+    /// gerade gesperrt
+    gesperrt: bool,
+    erinnerungen: bool,
 }
 
 fn zustand_berechnen(app: &App) -> AppZustand {
-    let daten = app.daten();
+    let e = app.einstellungen();
+    let daten = e.daten.clone();
     let eingerichtet = app.daten_router.read().map(|r| r.is_some()).unwrap_or(false);
     let konfig = daten.as_deref().filter(|_| eingerichtet).and_then(|d| belegbar_core::Konfig::laden(d).ok());
     let status = daten.as_deref().filter(|_| eingerichtet).and_then(|d| dienste::git_status(d).ok());
@@ -192,6 +225,9 @@ fn zustand_berechnen(app: &App) -> AppZustand {
         signieren: konfig.as_ref().is_some_and(|k| k.git.signieren == Some(true)),
         auto_push: konfig.as_ref().is_some_and(|k| k.git.auto_push),
         mcp_url: app.mcp_url(),
+        sperre: e.sperre,
+        gesperrt: app.gesperrt.load(Ordering::SeqCst),
+        erinnerungen: e.erinnerungen,
     }
 }
 
@@ -402,13 +438,22 @@ async fn zuruecksetzen(State(app): S, a: Option<Json<ZuruecksetzenAnfrage>>) -> 
 }
 
 /// Alles andere: an das eingerichtete Datenverzeichnis, sonst Oberfläche bzw. 409.
-async fn weiter(State(app): S, req: Request) -> Response {
+async fn weiter(State(app): S, #[allow(unused_variables)] handle: axum::Extension<tauri::AppHandle>, req: Request) -> Response {
     let router = app.daten_router.read().ok().and_then(|r| r.clone());
     if let Some(r) = router {
-        return match r.oneshot(req).await {
+        // danach können sich Fristen geändert haben (verbuchte UStVA, neue belegbar.toml)
+        #[cfg(target_os = "android")]
+        let planen = req.method() == axum::http::Method::POST
+            && (req.uri().path() == "/api/git/sync" || req.uri().path().starts_with("/api/ustva/"));
+        let antwort = match r.oneshot(req).await {
             Ok(antwort) => antwort,
             Err(e) => match e {},
         };
+        #[cfg(target_os = "android")]
+        if planen && antwort.status().is_success() {
+            nativ::erinnerungen_auffrischen(app.clone(), handle.0.clone());
+        }
+        return antwort;
     }
     let pfad = req.uri().path();
     if pfad.starts_with("/api/") || pfad == "/mcp" || pfad.starts_with("/belege/") {
@@ -430,17 +475,40 @@ async fn pruefen(State(app): S, req: Request, next: Next) -> Response {
     if geschuetzt && !belegbar_server::token_erlaubt(req.headers(), Some(&app.token)) {
         return fehler(StatusCode::UNAUTHORIZED, "Zugriffstoken fehlt oder ist falsch (Authorization: Bearer …)");
     }
+    // App-Sperre: auch die Vorschau der Belege und MCP; frei sind nur Zustand und Entsperren
+    let frei = matches!(pfad, "/api/app/zustand" | "/api/app/entsperren");
+    if app.gesperrt.load(Ordering::SeqCst) && !frei && (geschuetzt || pfad.starts_with("/belege/")) {
+        return fehler(StatusCode::LOCKED, "Belegbar ist gesperrt");
+    }
     next.run(req).await
 }
 
+/// Endpunkte für native Funktionen (nur Android)
+#[cfg(target_os = "android")]
+fn native_routen(r: Router<Arc<App>>) -> Router<Arc<App>> {
+    r.route("/api/app/scannen", post(nativ::scannen))
+        .route("/api/app/bilder", post(nativ::bilder))
+        .route("/api/app/geteilt", post(nativ::geteilt))
+        .route("/api/app/pdf", post(nativ::pdf))
+        .route("/api/app/entsperren", post(nativ::entsperren))
+        .route("/api/app/sperren", post(nativ::sperren))
+        .route("/api/app/geraet", post(nativ::geraet))
+}
+
+#[cfg(not(target_os = "android"))]
+fn native_routen(r: Router<Arc<App>>) -> Router<Arc<App>> {
+    r
+}
+
 fn router(app: Arc<App>, handle: tauri::AppHandle) -> Router {
-    Router::new()
+    let r = Router::new()
         .route("/api/app/zustand", get(zustand))
         .route("/api/app/schluessel", post(schluessel))
         .route("/api/app/klonen", post(klonen))
         .route("/api/app/ordner", post(ordner))
         .route("/api/app/git", post(git_einstellungen))
-        .route("/api/app/zuruecksetzen", post(zuruecksetzen))
+        .route("/api/app/zuruecksetzen", post(zuruecksetzen));
+    native_routen(r)
         .fallback(weiter)
         .layer(axum::Extension(handle))
         .layer(middleware::from_fn_with_state(app.clone(), pruefen))
@@ -497,11 +565,21 @@ fn starten(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         token,
         fehler: Mutex::new(None),
         einrichten: Mutex::new(()),
+        schreiben: Arc::default(),
+        // gesperrt starten; auf dem Desktop gibt es keine Sperre
+        gesperrt: AtomicBool::new(einstellungen.sperre && cfg!(target_os = "android")),
         einstellungen: Mutex::new(einstellungen.clone()),
     });
     let _ = zustand.einstellungen_speichern(&einstellungen);
     let _ = zustand.daten_oeffnen(einstellungen.daten.as_deref());
 
+    #[cfg(target_os = "android")]
+    {
+        if einstellungen.sperre {
+            nativ::sichtschutz_starten(&handle);
+        }
+        nativ::erinnerungen_auffrischen(zustand.clone(), handle.clone());
+    }
     let r = router(zustand, handle.clone());
     tauri::async_runtime::spawn(async move {
         match tokio::net::TcpListener::from_std(listener) {
@@ -517,16 +595,21 @@ fn starten(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let url: tauri::Url = format!("http://127.0.0.1:{port}/").parse()?;
     let fenster = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url));
     #[cfg(desktop)]
-    let fenster = fenster.title("Belegbar").inner_size(1200.0, 820.0).min_inner_size(360.0, 560.0);
+    let fenster = fenster.title("Belegbar").inner_size(1200.0, 820.0).min_inner_size(360.0, 560.0)
+        // sonst fängt Tauri abgelegte Dateien ab, und Belege lassen sich nicht ins Fenster ziehen
+        .disable_drag_drop_handler();
     fenster.build()?;
     Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    git::zeitlimits_setzen();
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_dialog::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_biometric::init()).plugin(tauri_plugin_notification::init()).plugin(nativ::plugin());
     builder
         .setup(|app| starten(app))
         .run(tauri::generate_context!())

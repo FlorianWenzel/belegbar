@@ -149,7 +149,7 @@ async fn api_buchungen_und_ustva() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(
         v,
-        json!({ "jahr": 2026, "quartal": 1, "von": "2026-01-01", "bis": "2026-03-31",
+        json!({ "jahr": 2026, "quartal": 1, "von": "2026-01-01", "bis": "2026-03-31", "frist": "2026-04-10",
                 "kz81": "0.00", "ust81": "0.00", "kz86": "0.00", "ust86": "0.00",
                 "kz66": "3.80", "kz83": "-3.80", "gebucht": false, "nachtrag": "0.00", "korrekturen": 0, "hinweise": [] })
     );
@@ -215,7 +215,10 @@ async fn mcp_tools_list() {
     assert_eq!(s, StatusCode::OK);
     let tools = v["result"]["tools"].as_array().unwrap();
     let namen: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(namen, ["status", "buchungen", "salden", "ustva", "ustva_buchen", "importieren", "git_status", "verlauf", "sync"]);
+    assert_eq!(namen, [
+        "status", "buchungen", "salden", "ustva", "ustva_buchen", "importieren", "belege_offen", "beleg_hinzufuegen", "beleg_zuordnen",
+        "auslage_buchen", "git_status", "verlauf", "sync"
+    ]);
     for t in tools {
         assert_eq!(t["inputSchema"]["type"], "object");
         assert!(!t["description"].as_str().unwrap().is_empty());

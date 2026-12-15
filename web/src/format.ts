@@ -51,14 +51,12 @@ export function aktuellesQuartal(): number {
   return Math.floor(new Date().getMonth() / 3) + 1
 }
 
-/** Deadline for the UStVA of a quarter: 10th of the month after quarter end. */
-export function ustvaFrist(jahr: number, quartal: number): Date {
-  // month index of quarter end + 1 (JS Date handles overflow into next year)
-  return new Date(jahr, quartal * 3, 10)
-}
-
-export function datumDE(d: Date): string {
-  return datum(isoDatum(d))
+/** German amount as typed ("1.190,00", "11,9", "11.90") → "1190.00"; null if it is not an amount */
+export function betragLesen(s: string): Dezimal | null {
+  let t = s.replace(/[\s€]/g, '')
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.')
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '')
+  return /^-?\d+(\.\d{1,2})?$/.test(t) ? t : null
 }
 
 export function negativ(d: Dezimal | number): boolean {

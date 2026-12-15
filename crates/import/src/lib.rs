@@ -1,5 +1,7 @@
 //! Import von Bankdaten: FYRST-Kontoauszüge (PDF) → Buchungen im Beancount-Format.
 
+pub mod belegtext;
+pub mod erechnung;
 pub mod fyrst;
 pub mod pdftext;
 pub mod regeln;
@@ -78,7 +80,12 @@ impl Vorhaben {
         if self.beleg_kopieren {
             let ziel_pdf = root.join(&self.beleg_rel);
             std::fs::create_dir_all(ziel_pdf.parent().unwrap())?;
-            std::fs::copy(&self.quelle, &ziel_pdf).with_context(|| format!("kopieren nach {}", self.beleg_rel))?;
+            // Erst vollständig lesen, dann schreiben: Ist die Quelle das bereits abgelegte PDF
+            // (Neuimport mit --force), würde fs::copy die Datei auf 0 Bytes kürzen.
+            let inhalt = std::fs::read(&self.quelle).with_context(|| format!("lesen: {}", self.quelle.display()))?;
+            if std::fs::read(&ziel_pdf).ok().as_ref() != Some(&inhalt) {
+                std::fs::write(&ziel_pdf, &inhalt).with_context(|| format!("kopieren nach {}", self.beleg_rel))?;
+            }
         }
         if self.schreiben {
             let datei = root.join(&self.datei_rel);

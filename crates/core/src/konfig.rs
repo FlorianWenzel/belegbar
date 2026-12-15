@@ -25,6 +25,80 @@ pub struct Konfig {
     /// Versionierung mit git (`[git]`)
     #[serde(default)]
     pub git: crate::git::GitKonfig,
+    /// Belege: Zuordnung zu Buchungen (`[belege]`)
+    #[serde(default)]
+    pub belege: BelegeKonfig,
+    /// Fristen und Erinnerungen (`[fristen]`)
+    #[serde(default)]
+    pub fristen: FristenKonfig,
+}
+
+/// `[belege]`: Zeitfenster für Zuordnungsvorschläge (Buchungsdatum relativ zum Belegdatum).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct BelegeKonfig {
+    /// Buchung höchstens so viele Tage **vor** dem Belegdatum (Vorkasse)
+    pub tage_vorher: u32,
+    /// Buchung höchstens so viele Tage **nach** dem Belegdatum (Zahlungsziel)
+    pub tage_nachher: u32,
+}
+
+impl Default for BelegeKonfig {
+    fn default() -> Self {
+        BelegeKonfig { tage_vorher: 10, tage_nachher: 30 }
+    }
+}
+
+/// `[fristen]`: UStVA-Termine und eigene Fristen für Übersicht und Erinnerungen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct FristenKonfig {
+    /// Termine der vierteljährlichen UStVA anzeigen/erinnern (10. des Monats nach Quartalsende)
+    pub ustva: bool,
+    /// Dauerfristverlängerung: UStVA einen Monat später fällig
+    pub dauerfristverlaengerung: bool,
+    /// Erinnerung so viele Tage vor der Frist
+    pub vorlauf_tage: u32,
+    /// eigene Fristen, z. B. `{ datum = 2027-05-31, titel = "Jahresabschluss" }`
+    pub termine: Vec<Termin>,
+}
+
+impl Default for FristenKonfig {
+    fn default() -> Self {
+        FristenKonfig { ustva: true, dauerfristverlaengerung: false, vorlauf_tage: 3, termine: Vec::new() }
+    }
+}
+
+/// Eine eigene Frist aus `[fristen] termine`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Termin {
+    /// Datum als TOML-Datum (`2027-05-31`) oder String (`"2027-05-31"`)
+    #[serde(deserialize_with = "datum_lesen")]
+    pub datum: chrono::NaiveDate,
+    pub titel: String,
+    /// abweichender Vorlauf für diese Frist
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vorlauf_tage: Option<u32>,
+}
+
+/// Wie [`datum_lesen`], für optionale Felder (nur aufgerufen, wenn der Schlüssel vorhanden ist).
+pub(crate) fn datum_lesen_opt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<chrono::NaiveDate>, D::Error> {
+    datum_lesen(d).map(Some)
+}
+
+/// Datum aus TOML: Datumsliteral oder String `JJJJ-MM-TT`.
+fn datum_lesen<'de, D: serde::Deserializer<'de>>(d: D) -> Result<chrono::NaiveDate, D::Error> {
+    use serde::de::Error;
+    let text = match toml::Value::deserialize(d)? {
+        toml::Value::String(s) => s,
+        toml::Value::Datetime(dt) => match (dt.date, dt.time) {
+            (Some(datum), None) => datum.to_string(),
+            _ => return Err(D::Error::custom("nur ein Datum ohne Uhrzeit erwartet (JJJJ-MM-TT)")),
+        },
+        v => return Err(D::Error::custom(format!("Datum erwartet (JJJJ-MM-TT), nicht {}", v.type_str()))),
+    };
+    chrono::NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d").map_err(|_| D::Error::custom(format!("ungültiges Datum: {text}")))
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -76,6 +150,8 @@ pub struct Konten {
     pub ust_verbindlichkeit: String,
     /// Sammelkonto für Bankbewegungen, die keine Regel erkennt
     pub ungeklaert: String,
+    /// Verrechnungskonto mit dem Gesellschafter (private Auslagen für die Firma)
+    pub gesellschafter_verrechnung: String,
 }
 
 impl Konten {
@@ -100,6 +176,7 @@ impl Default for Konten {
             ust_forderung: "Assets:Forderungen:Umsatzsteuer".into(),
             ust_verbindlichkeit: "Liabilities:Verbindlichkeiten:Umsatzsteuer".into(),
             ungeklaert: "Expenses:Ungeklaert".into(),
+            gesellschafter_verrechnung: "Liabilities:Gesellschafter:Verrechnung".into(),
         }
     }
 }
@@ -150,6 +227,10 @@ pub struct RegelDef {
     /// passt er nicht, entfällt das Metadatum.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub meta_regex: BTreeMap<String, String>,
+    /// `false`: Buchungen dieser Regel brauchen keinen Beleg (z. B. Bankentgelte, die der Kontoauszug
+    /// belegt, USt-Erstattungen, Beiträge per Bescheid) – sie fehlen in „Buchungen ohne Beleg"
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beleg_noetig: Option<bool>,
 }
 
 impl Konfig {
@@ -275,6 +356,42 @@ konto = "Expenses:Bankgebuehren"
         assert!(Konfig::aus_text("[firma]\nnamen = \"x\"").is_err());
         let e = Konfig::aus_text("[[regel]]\npayee = \"a\"\ntext = \"b\"\nkonto = \"c\"\nvorsteuer = 7").unwrap_err();
         assert!(e.contains("nur 19"), "{e}");
+        assert_eq!(k.belege, BelegeKonfig { tage_vorher: 10, tage_nachher: 30 });
+        assert_eq!(k.konten.gesellschafter_verrechnung, "Liabilities:Gesellschafter:Verrechnung");
+        assert!(k.fristen.ustva);
+    }
+
+    #[test]
+    fn fristen_und_belege() {
+        let k = Konfig::aus_text(
+            r#"
+[belege]
+tage_vorher = 5
+
+[fristen]
+vorlauf_tage = 7
+termine = [
+  { datum = 2027-05-31, titel = "Jahresabschluss" },
+  { datum = "2027-07-31", titel = "Steuererklärungen", vorlauf_tage = 14 },
+]
+
+[[regel]]
+payee = "Bank"
+text = "Kontoführung"
+konto = "Expenses:Bankgebuehren"
+beleg_noetig = false
+"#,
+        )
+        .unwrap();
+        assert_eq!(k.belege.tage_vorher, 5);
+        assert_eq!(k.belege.tage_nachher, 30);
+        assert_eq!(k.fristen.vorlauf_tage, 7);
+        assert_eq!(k.fristen.termine[0].datum, chrono::NaiveDate::from_ymd_opt(2027, 5, 31).unwrap());
+        assert_eq!(k.fristen.termine[1].vorlauf_tage, Some(14));
+        assert_eq!(k.regeln[0].beleg_noetig, Some(false));
+        assert!(Konfig::aus_text("[fristen]\ntermine = [{ datum = 2027-13-01, titel = \"x\" }]").is_err());
+        assert!(Konfig::aus_text("[fristen]\ntermine = [{ datum = \"31.05.2027\", titel = \"x\" }]").is_err());
+        assert!(Konfig::aus_text("[belege]\nfenster = 3").is_err());
     }
 
     #[test]

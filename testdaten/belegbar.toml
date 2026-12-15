@@ -24,6 +24,7 @@ enthaelt = ["Saldo der Abschlussposten"]
 payee = "Beispielbank"
 text = "Kontoführung {monat}"
 konto = "Expenses:Bankgebuehren"
+beleg_noetig = false
 
 [[regel]]
 name = "USt-Erstattung"

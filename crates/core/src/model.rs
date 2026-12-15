@@ -62,7 +62,8 @@ pub enum Direktive {
     Eroeffnung { datum: NaiveDate, konto: String, meta: Meta, quelle: Quelle },
     Buchung(Buchung),
     Saldo { datum: NaiveDate, konto: String, betrag: Decimal, quelle: Quelle },
-    Dokument { datum: NaiveDate, konto: String, pfad: PathBuf, quelle: Quelle },
+    /// `document`-Direktive; `meta` z. B. `buchung:` (Verknüpfung eines Belegs mit einer Buchung)
+    Dokument { datum: NaiveDate, konto: String, pfad: PathBuf, meta: Meta, quelle: Quelle },
 }
 
 impl Direktive {

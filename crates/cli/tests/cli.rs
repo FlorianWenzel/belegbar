@@ -74,7 +74,10 @@ fn mcp_ueber_stdio() {
 
     let namen: Vec<&str> =
         antworten[1]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(namen, ["status", "buchungen", "salden", "ustva", "ustva_buchen", "importieren", "git_status", "verlauf", "sync"]);
+    assert_eq!(namen, [
+        "status", "buchungen", "salden", "ustva", "ustva_buchen", "importieren", "belege_offen", "beleg_hinzufuegen", "beleg_zuordnen",
+        "auslage_buchen", "git_status", "verlauf", "sync"
+    ]);
 
     assert_eq!(antworten[2]["id"], 3);
     let status: Value = serde_json::from_str(antworten[2]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();

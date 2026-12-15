@@ -37,6 +37,29 @@ ust_forderung = "Assets:Forderungen:Umsatzsteuer"
 ust_verbindlichkeit = "Liabilities:Verbindlichkeiten:Umsatzsteuer"
 # Sammelkonto für Bankbewegungen, die keine Regel erkennt (Flag "!")
 ungeklaert = "Expenses:Ungeklaert"
+# Verrechnungskonto mit dem Gesellschafter: Gegenkonto für private Auslagen
+gesellschafter_verrechnung = "Liabilities:Gesellschafter:Verrechnung"
+
+# ── Belege ─────────────────────────────────────────────────────────────────
+# Zeitfenster für Zuordnungsvorschläge: Buchung höchstens so viele Tage vor bzw. nach dem Belegdatum
+[belege]
+tage_vorher = 10
+tage_nachher = 30
+
+# ── Fristen ────────────────────────────────────────────────────────────────
+# Erscheinen in der Übersicht; die Android-App erinnert auf Wunsch per Benachrichtigung.
+[fristen]
+# UStVA: 10. Tag nach Quartalsende (Wochenende/bundesweiter Feiertag → nächster Werktag)
+ustva = true
+# mit Dauerfristverlängerung einen Monat später
+dauerfristverlaengerung = false
+# Erinnerung so viele Tage vorher
+vorlauf_tage = 3
+# eigene Fristen
+termine = [
+#  { datum = 2027-05-31, titel = "Unterlagen für den Jahresabschluss" },
+#  { datum = 2027-07-31, titel = "Steuererklärungen", vorlauf_tage = 14 },
+]
 
 # ── Versionierung (git) ────────────────────────────────────────────────────
 # Liegt das Datenverzeichnis in einem git-Repository, wird jeder Schreibvorgang (Import,
@@ -77,6 +100,8 @@ auto_push = false
 #   meta          = { schluessel = "Vorlage" }   feste Metadaten
 #   meta_regex    = { schluessel = '…' }         Metadaten aus dem Text (erste Gruppe);
 #                                                 passt der Ausdruck nicht, entfällt der Eintrag
+#   beleg_noetig  = false → Buchungen dieser Regel brauchen keine Rechnung (Bankentgelte,
+#                 USt-Erstattungen, Beiträge); sie fehlen in „Buchungen ohne Beleg"
 
 [[regel]]
 name = "Kontoführung"
@@ -87,6 +112,8 @@ payee = "Bank"
 text = "Kontoführung {monat}"
 # Bankentgelte sind umsatzsteuerfrei
 konto = "Expenses:Bankgebuehren"
+# Der Kontoauszug genügt als Beleg
+beleg_noetig = false
 
 [[regel]]
 name = "USt-Erstattung"

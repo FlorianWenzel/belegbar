@@ -13,7 +13,7 @@ import Geld from '../components/Geld.vue'
 import Fehlermeldung from '../components/Fehlermeldung.vue'
 import { api, ApiError, commitText, fehlerText, istOffline, type UStVA } from '../api'
 import { allesLaden } from '../store'
-import { aktuellesJahr, aktuellesQuartal, datum, datumDE, elster, num, ustvaFrist } from '../format'
+import { aktuellesJahr, aktuellesQuartal, datum, elster, isoHeute, num } from '../format'
 
 const route = useRoute()
 const router = useRouter()
@@ -54,9 +54,9 @@ watch([jahr, quartal], ([j, q]) => {
 })
 onMounted(laden)
 
-const frist = computed(() => ustvaFrist(jahr.value, quartal.value))
+const frist = computed(() => daten.value?.frist ?? null)
 const quartalVorbei = computed(() => new Date() > new Date(jahr.value, quartal.value * 3, 0, 23, 59, 59))
-const fristUeberschritten = computed(() => !daten.value?.gebucht && new Date() > new Date(frist.value.getTime() + 86_399_000))
+const fristUeberschritten = computed(() => !daten.value?.gebucht && !!frist.value && isoHeute() > frist.value)
 const erstattung = computed(() => daten.value != null && num(daten.value.kz83) < 0)
 /** booked, but VAT bookings of the quarter were added afterwards → correction entry */
 const nachtragOffen = computed(() => daten.value != null && daten.value.gebucht && num(daten.value.nachtrag) !== 0)
@@ -204,7 +204,7 @@ function verbuchen() {
   <div class="aktionen" v-if="daten">
     <Message severity="secondary" :closable="false" class="hinweis">
       <i class="pi pi-calendar" /> Abgabe bis zum 10. des Folgemonats nach Quartalsende –
-      für dieses Quartal bis <strong>{{ datumDE(frist) }}</strong>.
+      für dieses Quartal bis <strong>{{ datum(frist) }}</strong>.
       <span v-if="fristUeberschritten" style="color: var(--negativ)"> Frist überschritten.</span>
       <span v-else-if="!quartalVorbei" class="leise"> Das Quartal läuft noch; Werte können sich ändern.</span>
     </Message>

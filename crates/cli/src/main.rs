@@ -4,6 +4,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use belegbar_core::konfig::{self, Konfig};
 use belegbar_core::git::CommitInfo;
 use belegbar_core::{Direktive, Flag, Ledger, ustva};
+use belegbar_server::belege;
 use belegbar_server::dienste::{self, DienstFehler, Versioniert};
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
@@ -235,6 +236,14 @@ fn pruefen(d: &Daten) -> Result<bool> {
     }
     for w in dienste::warnungen(&l, &d.konfig) {
         println!("WARNUNG {w}");
+    }
+    let ohne = dienst(belege::ohne_beleg(root, &l, &d.konfig))?;
+    if !ohne.is_empty() {
+        println!("WARNUNG {} Buchung(en) ohne Beleg (Liste in der Oberfläche unter „Belege\")", ohne.len());
+    }
+    let eingang = dienste::belege_offen(root);
+    if eingang > 0 {
+        println!("WARNUNG {eingang} Beleg(e) ohne Buchung im Eingang");
     }
     if let Ok(s) = dienste::git_status(root)
         && let Some(w) = s.warnung

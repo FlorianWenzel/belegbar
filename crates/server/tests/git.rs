@@ -579,6 +579,23 @@ fn fehlgeschlagener_commit_wird_zurueckgenommen() {
     assert!(dienste::ustva_buchen(&u.daten, 2026, 1, true).unwrap().versioniert.commit.is_some());
 }
 
+/// Regression (v0.1.0): Mit `force` und dem bereits abgelegten PDF als Quelle wurde die Datei auf
+/// sich selbst kopiert und dabei auf 0 Bytes gekürzt.
+fn force_mit_abgelegtem_pdf_leert_es_nicht() {
+    let u = Umgebung::neu("");
+    let quelle = pdfs(&u, &[3]);
+    let e = dienste::importieren(&u.daten, &quelle, false, true).unwrap();
+    let abgelegt = u.daten.join(&e.importiert[0].beleg);
+    let inhalt = std::fs::read(&abgelegt).unwrap();
+    assert!(!inhalt.is_empty());
+
+    let vorher = u.anzahl_commits();
+    let e = dienste::importieren(&u.daten, &[(abgelegt.clone(), "x.pdf".into())], true, true).unwrap();
+    assert_eq!(std::fs::read(&abgelegt).unwrap(), inhalt);
+    assert!(e.versioniert.commit.is_none(), "nichts geändert, also kein Commit");
+    assert_eq!(u.anzahl_commits(), vorher);
+}
+
 /// Detached HEAD: Status warnt, Schreiben wird verweigert (auch ohne `[git] branch`).
 fn detached_head_verweigert_schreiben() {
     let u = Umgebung::neu("");
@@ -636,6 +653,11 @@ macro_rules! fuer_beide {
             fn fehlgeschlagener_commit_wird_zurueckgenommen() {
                 super::gemeinsam::backend_setzen(Some($backend));
                 super::fehlgeschlagener_commit_wird_zurueckgenommen()
+            }
+            #[test]
+            fn force_mit_abgelegtem_pdf_leert_es_nicht() {
+                super::gemeinsam::backend_setzen(Some($backend));
+                super::force_mit_abgelegtem_pdf_leert_es_nicht()
             }
             #[test]
             fn detached_head_verweigert_schreiben() {

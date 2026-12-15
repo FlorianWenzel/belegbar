@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">"Belegbar"</string>
     <string name="main_activity_title">"Belegbar"</string>
+    <string name="teilen">Belegbar: Beleg ablegen</string>
 </resources>

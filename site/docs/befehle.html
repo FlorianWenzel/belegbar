@@ -19,7 +19,7 @@
 </div>
 </header>
 <main id="inhalt" tabindex="-1">
-<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/index.html">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import & Regeln</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git & Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html" aria-current="page">Befehle & REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/index.html">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import & Regeln</a></li><li><a href="../docs/belege.html">Belege</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git & Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html" aria-current="page">Befehle & REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
 <h1>Befehle &amp; REST-API</h1>
 
 <h2 id="global">Globale Optionen</h2>
@@ -56,6 +56,13 @@
 <tr><td><code>GET /api/ustva/&lt;jahr&gt;/&lt;quartal&gt;</code></td><td>UStVA-Kennzahlen</td></tr>
 <tr><td><code>POST /api/ustva/&lt;jahr&gt;/&lt;quartal&gt;/buchen</code></td><td>Abschlussbuchung bzw. Korrektur schreiben</td></tr>
 <tr><td><code>POST /api/import</code></td><td>Multipart, Felder <code>pdf</code>, optional <code>force=true</code>; Antwort <code>{importiert: […], commit, push_fehler?}</code></td></tr>
+<tr><td><code>GET /api/belege</code></td><td>Eingang mit Vorschlägen, Buchungen ohne Beleg</td></tr>
+<tr><td><code>POST /api/belege</code></td><td>Multipart, Felder <code>datei</code>, bei einer Datei auch die Angaben (<code>datum</code>, <code>betrag</code>, …)</td></tr>
+<tr><td><code>POST /api/belege/zuordnen</code></td><td><code>{datei, buchung}</code></td></tr>
+<tr><td><code>POST /api/belege/loesen</code></td><td><code>{datei}</code>: zurück in den Eingang</td></tr>
+<tr><td><code>POST /api/belege/aendern</code></td><td><code>{datei, angaben, ignorieren}</code></td></tr>
+<tr><td><code>POST /api/auslagen</code></td><td>Multipart, <code>datei</code> oder <code>eingang</code>, dazu <code>datum</code>, <code>betrag</code>, <code>lieferant</code>, <code>text</code>, <code>konto</code>, <code>ust_satz</code></td></tr>
+<tr><td><code>GET /api/aufwandskonten</code></td><td>Aufwandskonten des Kontenplans</td></tr>
 <tr><td><code>GET /api/git</code></td><td>Git-Status oder <code>{aktiv: false, grund}</code></td></tr>
 <tr><td><code>POST /api/git/sync</code></td><td>Synchronisieren</td></tr>
 <tr><td><code>GET /api/verlauf?n=20</code></td><td>Letzte Commits</td></tr>

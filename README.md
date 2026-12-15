@@ -5,7 +5,8 @@ statements (PDF), assigns bookings with configurable rules, checks the journal a
 balances, computes the quarterly VAT return (UStVA) and offers a web UI, a REST API and an MCP server
 (stdio and HTTP) for AI assistants. The journal is plain text in a Beancount-compatible format; code and
 company data live in separate directories. If the data directory is a git repository, every change is
-recorded as exactly one (optionally signed) commit.* — [belegbar.dev](https://belegbar.dev)
+recorded as exactly one (optionally signed) commit. Receipts (scans, PDFs, ZUGFeRD/XRechnung e-invoices) are
+filed next to the journal and linked to their bookings.* — [belegbar.dev](https://belegbar.dev)
 
 ## Funktionen
 
@@ -21,13 +22,18 @@ recorded as exactly one (optionally signed) commit.* — [belegbar.dev](https://
 - **UStVA** (vierteljährlich): Kz 81/86 (Umsätze 19 %/7 %), Kz 66 (Vorsteuer), Kz 83 und die
   Abschlussbuchung aller Steuerkonten gegen Forderung bzw. Verbindlichkeit beim Finanzamt; Korrektur bei
   Nachträgen (siehe [UStVA](#ustva)).
+- **Belege**: Eingang für Rechnungen und Quittungen, E-Rechnungen (ZUGFeRD/Factur-X, XRechnung) werden exakt
+  ausgelesen, Zuordnung zu Buchungen mit Vorschlägen, Listen „Buchungen ohne Beleg" und „Belege ohne Buchung",
+  private Auslagen (siehe [Belege](#belege)).
+- **Fristen**: UStVA-Termine und eigene Termine in der Übersicht, auf Android mit Erinnerung.
 - **git-Versionierung**: jede Änderung durch Belegbar (Import, UStVA-Buchung) ist genau ein Commit mit
   genau den betroffenen Dateien – über das `git` des Systems, also auch SSH-signiert, wenn git so
   eingerichtet ist (Nachvollziehbarkeit nach GoBD). Dazu `sync`, Status und Verlauf.
 - **Web-Oberfläche** (Vue 3 + PrimeVue), **REST-API** und **MCP-Server** (stdio über `belegbar mcp` oder
   HTTP unter `/mcp`), nur lokal, optional mit Zugriffstoken.
 - **App für Desktop und Android** (Tauri 2): dieselbe Oberfläche, Einrichtung per SSH-Deploy-Key, git
-  auch ohne installiertes git (libgit2) und mit SSH-signierten Commits.
+  auch ohne installiertes git (libgit2) und mit SSH-signierten Commits. Auf Android zusätzlich Belege scannen
+  (mit Texterkennung auf dem Gerät), „Teilen an Belegbar", App-Sperre und Erinnerungen.
 - **Beancount-kompatibel**: die Journale sind eine Teilmenge des Beancount-Formats und lassen sich mit
   Beancount/Fava unabhängig gegenprüfen.
 
@@ -88,8 +94,12 @@ journal/<jahr>/
   eroeffnung.beancount        Eröffnungsbilanz
   <jahr>-<monat>.beancount    importierte Kontoauszüge (vom Import erzeugt; weitere im selben Monat: …-b.beancount)
   ustva.beancount             UStVA-Abschlussbuchungen (von `ustva --buchen` angehängt)
+  belege.beancount            Verknüpfungen Beleg ↔ Buchung (von Belegbar)
+  auslagen.beancount          private Auslagen (von Belegbar)
   manuell.beancount           alles andere, von Hand
 belege/bank/<jahr>/           Kontoauszüge als PDF (vom Import abgelegt)
+belege/eingang/<jahr>/        Belege, die noch keiner Buchung zugeordnet sind
+belege/rechnungen/<jahr>/     zugeordnete Belege
 ```
 
 `main.beancount` bindet die Dateien per Glob ein, z. B.:
@@ -103,6 +113,9 @@ include "journal/*/[0-9]*.beancount"
 include "journal/*/ustva.beancount"
 include "journal/*/manuell.beancount"
 ```
+
+Fehlt ein `include` für `belege.beancount` oder `auslagen.beancount`, ergänzt Belegbar es, wenn es die Datei zum
+ersten Mal schreibt.
 
 Unterstützt wird die Teilmenge, die eine Euro-Buchhaltung ohne Bestände und Fremdwährungen braucht:
 `option`, `include` (mit Glob), `open`, Buchungen (`*`/`!`) mit Metadaten, `balance` und `document`.
@@ -126,6 +139,100 @@ erkennt Belegbar am Zeitraum in ihrer Kopfzeile (`; FYRST-Kontoauszug 01.03.2026
 Das Jahr einer Buchung steht in der Zeile unter der Buchung; fehlt sie, leitet Belegbar es aus dem
 Auszugszeitraum ab (auch über den Jahreswechsel). Buchungen außerhalb von [Beginn − 7 Tage, Ende] des
 Zeitraums sind ein Fehler.
+
+## Belege
+
+### Eingang
+
+Über die Oberfläche (Seite „Belege", auch per Ziehen und Ablegen), die REST-API, das MCP-Werkzeug
+`beleg_hinzufuegen` oder die Android-App kommen Belege (PDF, JPG, PNG, XRechnung-XML; höchstens 32 MB) nach
+`belege/eingang/<jahr>/<JJJJ-MM-TT>_<name>-<sha6>.<endung>`, daneben eine Begleitdatei `….toml`:
+
+```toml
+datum = "2026-02-03"
+betrag = "11.90"                 # brutto; Gutschriften negativ
+waehrung = "EUR"
+lieferant = "Software AG"
+rechnungsnummer = "RE100002"
+ust_satz = "19"                  # fehlt bei mehreren Sätzen
+ust_betrag = "1.90"
+quelle = "zugferd"               # scan, upload, zugferd, xrechnung, email-share
+erfasst = "2026-02-04T09:12:00+01:00"
+status = "offen"                 # offen, zugeordnet, ignoriert
+sha256 = "ab588d…"
+original = "Rechnung Feb.pdf"
+```
+
+Jedes Hinzufügen ist ein Commit. Derselbe Inhalt (SHA-256) wird nicht zweimal abgelegt. Eigene Einträge in der
+Begleitdatei bleiben erhalten; eine nicht lesbare Begleitdatei meldet Belegbar, statt sie zu überschreiben.
+
+**E-Rechnungen:** aus ZUGFeRD-/Factur-X-PDFs (eingebettetes XML, auch ZUGFeRD 1) und XRechnung-Dateien (UBL und
+CII) übernimmt Belegbar Datum, Bruttobetrag, Lieferant, Rechnungsnummer und Umsatzsteuer exakt. Es validiert die
+Rechnung nicht gegen die EN 16931.
+
+### Zuordnung
+
+Vorgeschlagen werden Buchungen ohne Beleg mit demselben Bruttobetrag (Betrag auf dem Bankkonto, Vorzeichen egal),
+deren Datum höchstens 10 Tage vor und 30 Tage nach dem Belegdatum liegt (`[belege]`). Die Punktzahl (0–100)
+berücksichtigt außerdem Datumsnähe, Ähnlichkeit des Lieferanten und die Rechnungsnummer. Belege in Fremdwährung
+bekommen keine Vorschläge, lassen sich aber von Hand zuordnen.
+
+Mit „Zuordnen" wandert der Beleg nach `belege/rechnungen/<jahr>/` (Name nach den erfassten Daten), und in
+`journal/<jahr>/belege.beancount` entsteht eine `document`-Direktive am Aufwandskonto:
+
+```
+2026-02-05 document Expenses:Software "../../belege/rechnungen/2026/2026-02-03_software-ag-ab588d.pdf"
+  buchung: "2026-02-05/-11.90/5c1f0e9a"
+```
+
+**Die Verknüpfung übersteht `import --force`**, weil sie nicht in der Monatsdatei steht, die der Import neu
+schreibt. `buchung` ist ein aus der Buchung berechneter Schlüssel: Datum, Bankbetrag und Prüfsumme des Banktextes
+(Metadatum `bank`, ohne Leerraum und Groß-/Kleinschreibung). Er hängt nicht von den Buchungsregeln ab und
+funktioniert auch für früher importierte Auszüge. Mehrere gleiche Umsätze am selben Tag bekommen `#2`, `#3`, ….
+Passt ein Schlüssel nicht mehr, gilt die einzige Buchung mit gleichem Datum und Betrag; sonst erscheint die
+Verknüpfung unter „Verknüpfungen ohne Buchung". API und MCP zeigen den Beleg an der Buchung als Metadatum
+`beleg_datei`. Wer eine Buchung von Hand schreibt, kann `beleg_datei: "belege/rechnungen/…"` auch direkt angeben.
+
+Im Journal lässt sich eine Zuordnung wieder lösen; der Beleg kommt zurück in den Eingang.
+
+**Buchungen ohne Beleg** sind Buchungen auf `Expenses:…` ohne verknüpften Beleg. `belegbar pruefen` nennt ihre
+Anzahl als Warnung (kein Fehler, der Rückgabewert bleibt gleich). Ausnahmen: `beleg_noetig = false` in einer
+Buchungsregel – gilt sofort auch für schon importierte Buchungen – oder `beleg_noetig: "nein"` an der Buchung.
+
+### Private Auslagen
+
+„Private Auslage" (MCP: `auslage_buchen`) bucht eine Ausgabe, die ein Gesellschafter privat bezahlt hat, nach
+`journal/<jahr>/auslagen.beancount`: Aufwand, bei 19 % oder 7 % zusätzlich Vorsteuer, gegen
+`konten.gesellschafter_verrechnung`. Der Beleg – neu oder aus dem Eingang – kommt direkt nach
+`belege/rechnungen/`. Das Verrechnungskonto (und für 7 % `konten.vorsteuer_7`) muss eröffnet sein:
+
+```
+2020-01-01 open Liabilities:Gesellschafter:Verrechnung EUR
+```
+
+### Mehrere Geräte
+
+Mit `[git] auto_push = true` (Standard in der App) holt Belegbar vor jedem Schreiben von Belegen den Stand des
+Remotes und pusht danach; ist ein anderes Gerät schneller, wird abgeglichen und noch einmal gepusht. Ohne Netz
+bleibt der Commit lokal und folgt beim nächsten Mal. Im Eingang gibt es keine Konflikte: Jeder Beleg hat eigene
+Dateien, und die Prüfsumme im Namen verhindert gleiche Namen. Nur wer **ohne Netz auf zwei Geräten** Belege
+desselben Jahres *zuordnet* (oder Auslagen bucht), kann in `belege.beancount` bzw. `auslagen.beancount` einen
+Konflikt bekommen; `sync` meldet ihn und ändert nichts.
+
+## Fristen
+
+Die Übersicht zeigt die nächsten UStVA-Termine (10. Tag nach Quartalsende, mit Dauerfristverlängerung einen Monat
+später; fällt er auf ein Wochenende oder einen bundesweiten Feiertag, der nächste Werktag) und eigene Termine.
+Verbuchte Quartale verschwinden. Landesfeiertage berücksichtigt Belegbar nicht.
+
+```toml
+[fristen]
+vorlauf_tage = 5
+termine = [
+  { datum = 2027-05-31, titel = "Unterlagen für den Jahresabschluss" },
+  { datum = 2027-07-31, titel = "Steuererklärungen", vorlauf_tage = 14 },
+]
+```
 
 ## UStVA
 
@@ -177,7 +284,12 @@ Vollständig kommentiertes Beispiel: [`beispiel/belegbar.toml`](beispiel/belegba
 | `[konten] ust_forderung` | Forderung gegen das Finanzamt (Erstattung) | `Assets:Forderungen:Umsatzsteuer` |
 | `[konten] ust_verbindlichkeit` | Verbindlichkeit gegenüber dem Finanzamt (Zahllast) | `Liabilities:Verbindlichkeiten:Umsatzsteuer` |
 | `[konten] ungeklaert` | Sammelkonto für nicht erkannte Umsätze | `Expenses:Ungeklaert` |
-
+| `[konten] gesellschafter_verrechnung` | Gegenkonto für private Auslagen | `Liabilities:Gesellschafter:Verrechnung` |
+| `[belege] tage_vorher`, `tage_nachher` | Zeitfenster für Vorschläge: Buchung vor bzw. nach dem Belegdatum | `10`, `30` |
+| `[fristen] ustva` | UStVA-Termine anzeigen und erinnern | `true` |
+| `[fristen] dauerfristverlaengerung` | UStVA einen Monat später fällig | `false` |
+| `[fristen] vorlauf_tage` | Erinnerung so viele Tage vorher | `3` |
+| `[fristen] termine` | eigene Termine: Liste aus `datum`, `titel`, optional `vorlauf_tage` | leer |
 | `[git] aktiv` | Änderungen committen | `true`, wenn das Datenverzeichnis in einem git-Repository liegt |
 | `[git] backend` | `"cli"` (git-Programm des Systems) oder `"libgit2"` (eingebaut) | Android `libgit2`, sonst `cli` |
 | `[git] remote` | Remote für `sync` und Push | `"origin"` |
@@ -223,6 +335,7 @@ wird die Bewegung mit Flag `!` auf `konten.ungeklaert` gebucht (Payee = Gegenpar
 | `vorsteuer` | optional | `19`: Brutto in netto + 19 % Vorsteuer aufteilen (netto kaufmännisch auf Cent gerundet, Vorsteuer = Differenz) |
 | `meta` | optional | Tabelle `{ schluessel = "Vorlage" }` mit festen Metadaten |
 | `meta_regex` | optional | Tabelle `{ schluessel = 'regex' }`: Wert = erste Gruppe (sonst ganzer Treffer); passt der Ausdruck nicht, entfällt das Metadatum |
+| `beleg_noetig` | optional | `false`: Buchungen dieser Regel brauchen keinen Beleg (Bankentgelte, USt-Erstattungen, Beiträge) |
 
 Platzhalter in Vorlagen: `{monat}` (MM/JJJJ des Buchungsdatums), `{1}` … `{9}` (Gruppen aus `regex`),
 `{finanzamt}`, `{firma}`, `{konten.bank}`, `{konten.vorsteuer_19}`, `{konten.ust_19}`, `{konten.ust_forderung}`,
@@ -328,8 +441,8 @@ Same-Origin-Policy nicht lesen. Die **App** erzeugt beim ersten Start immer ein 
 Einstellungen); „Einstellungen" zeigt den MCP-Befehl samt Header. `belegbar mcp` (stdio) braucht kein Token.
 Ein Token in `belegbar.toml` gibt es bewusst nicht – die Datei ist versioniert.
 
-Werkzeuge: `status`, `buchungen`, `salden`, `ustva`, `git_status`, `verlauf` (lesend) sowie `ustva_buchen`,
-`importieren` (schreiben ins Journal und committen; Ergebnis mit `commit` und ggf. `push_fehler`) und
+Werkzeuge: `status`, `buchungen`, `salden`, `ustva`, `belege_offen`, `git_status`, `verlauf` (lesend) sowie
+`ustva_buchen`, `importieren`, `beleg_hinzufuegen`, `beleg_zuordnen`, `auslage_buchen` (schreiben ins Journal und committen; Ergebnis mit `commit` und ggf. `push_fehler`) und
 `sync` (git: holt, rebased und pusht). Die Anleitung des Servers nennt die Firma und die Konten aus
 `belegbar.toml` und dass jede Änderung ein git-Commit wird.
 
@@ -366,7 +479,8 @@ Beim ersten Start fragt die App nach dem Datenverzeichnis:
 
 Unter „Einstellungen": Datenverzeichnis, Remote, git-Umsetzung, Fingerabdruck und öffentlicher Schlüssel,
 Signieren/Auto-Push, Wechseln bzw. Löschen der lokalen Kopie, MCP-Adresse. Die zusätzlichen Endpunkte der
-App liegen unter `/api/app/*` (`zustand`, `schluessel`, `klonen`, `ordner`, `git`, `zuruecksetzen`).
+App liegen unter `/api/app/*` (`zustand`, `schluessel`, `klonen`, `ordner`, `git`, `zuruecksetzen`; auf Android
+auch `scannen`, `bilder`, `geteilt`, `pdf`, `entsperren`, `sperren`, `geraet`).
 Ein leeres Repository kann die App (noch) nicht anlegen – das Datenverzeichnis zuerst am Rechner einrichten.
 
 Desktop (macOS) bauen:
@@ -380,6 +494,25 @@ cargo tauri build --bundles app,dmg          # Release (dmg braucht eine grafisc
 ```
 
 ## Android
+
+Zusätzliche Funktionen der Android-App:
+
+- **Scannen**: Dokumentscanner von ML Kit (mehrere Seiten, PDF) direkt in den Eingang. Er ist Teil der
+  Google-Play-Dienste und wird beim ersten Mal geladen; gelingt das nicht, macht die Kamera-App ein Foto.
+- **Texterkennung** auf gescannten, gewählten und geteilten Belegen: schlägt Datum, Betrag, Lieferant,
+  Rechnungsnummer und Umsatzsteuer vor – bitte prüfen. Daten aus E-Rechnungen haben Vorrang.
+- **Teilen an Belegbar**: PDF, Bilder und XML aus E-Mail, Dateien oder Fotos in den Eingang.
+- **App-Sperre** (Einstellungen, Standard aus): Öffnen nur mit Fingerabdruck, Gesicht oder Gerätesperre; sperrt
+  nach einer Minute im Hintergrund. Gesperrt beantwortet auch der eingebettete Server keine Anfragen. Die Dateien
+  sind dadurch nicht zusätzlich verschlüsselt.
+- **Erinnerungen an Fristen** (Einstellungen, Standard aus): Benachrichtigung am Erinnerungstag und am Tag der
+  Frist, ab 9 Uhr (Android kann sie um bis zu eine Stunde verschieben).
+
+**Datenschutz:** Bilder und erkannter Text bleiben auf dem Gerät. ML Kit selbst übermittelt aber laut Google
+[Nutzungs- und Leistungsdaten](https://developers.google.com/ml-kit/terms) (keine Bilder, kein Text) an Google,
+sobald Scanner oder Texterkennung benutzt werden.
+
+### Bauen
 
 Voraussetzungen: Android-SDK mit NDK (getestet mit NDK 29, Plattform 36), JDK 17, die Rust-Ziele und
 tauri-cli:
@@ -423,8 +556,9 @@ adb exec-out screencap -p > belegbar.png
 ```
 
 Hinweise: Das Android-Projekt liegt in `crates/app/gen/android` (von `cargo tauri android init` erzeugt,
-angepasst: `compileSdk`/`targetSdk` 36 und `res/xml/network_security_config.xml`, die Klartext-HTTP nur für
-`127.0.0.1` erlaubt). Auf Android gibt es weder `git` noch `pdftotext`: git läuft über libgit2, PDFs über
+angepasst: `compileSdk`/`targetSdk` 36, `res/xml/network_security_config.xml`, die Klartext-HTTP nur für
+`127.0.0.1` erlaubt, `NativPlugin.kt` mit Scanner, Texterkennung und Teilen, und die Keep-Regeln für ML Kit in
+`proguard-rules.pro` – ohne sie fällt die Texterkennung nur im Release-Build aus). Auf Android gibt es weder `git` noch `pdftotext`: git läuft über libgit2, PDFs über
 die eingebaute Extraktion. Kontoauszüge wählt man im Import über die Dateiauswahl von Android.
 
 ## REST-API
@@ -434,11 +568,15 @@ die eingebaute Extraktion. Kontoauszüge wählt man im Import über die Dateiaus
 `POST /api/ustva/<jahr>/<quartal>/buchen` (Abschluss bzw. Korrektur), `POST /api/import` (multipart, Felder
 `pdf`, optional `force=true`; Antwort `{importiert: [{datei, beleg, monat, buchungen, offen, uebersprungen}],
 commit, push_fehler?}`), `GET /api/git` (Status oder
-`{aktiv: false, grund}`), `POST /api/git/sync`, `GET /api/verlauf?n=20`. Die Antworten von Import und
+`{aktiv: false, grund}`), `POST /api/git/sync`, `GET /api/verlauf?n=20`, `GET /api/belege` (Eingang mit
+Vorschlägen, Buchungen ohne Beleg), `POST /api/belege` (multipart: `datei`, bei einer Datei auch `datum`, `betrag`,
+…), `POST /api/belege/zuordnen` (`{datei, buchung}`), `POST /api/belege/loesen` (`{datei}`),
+`POST /api/belege/aendern` (`{datei, angaben, ignorieren}`), `POST /api/auslagen` (multipart: `datei` oder
+`eingang`, dazu `datum`, `betrag`, `lieferant`, `text`, `konto`, `ust_satz`), `GET /api/aufwandskonten`. Die Antworten von Import und
 UStVA-Buchung enthalten `commit` (`{hash, nachricht}` oder `null`) und bei fehlgeschlagenem Auto-Push
 `push_fehler`. Belege unter `/belege/…`. Zugriff nur von localhost (Origin-/Host-Prüfung für alle Pfade);
-mit Token zusätzlich `Authorization: Bearer` für `/api` und `/mcp`. `GET /api/status` enthält `warnungen`
-(z. B. UStVA-Nachträge), `GET /api/git` bei detached HEAD `warnung`.
+mit Token zusätzlich `Authorization: Bearer` für `/api` und `/mcp`. XML-Belege werden nur als Text ausgeliefert. `GET /api/status` enthält `warnungen`
+(z. B. UStVA-Nachträge), `ohne_beleg`, `belege_offen` und `fristen`, `GET /api/git` bei detached HEAD `warnung`.
 
 ## Entwicklung
 
@@ -448,7 +586,8 @@ cd web && npm run dev             # Vite-Dev-Server, Proxy auf BELEGBAR_BACKEND 
 ```
 
 Aufbau: `crates/core` (Parser, Prüfungen, UStVA, Konfiguration, git mit den Umsetzungen cli und libgit2,
-SSH-Schlüssel und -Signaturen), `crates/import` (Kontoauszug-Parser, PDF-Text, Regeln, Ausgabe),
+SSH-Schlüssel und -Signaturen), `crates/import` (Kontoauszug-Parser, PDF-Text, Regeln, Ausgabe,
+E-Rechnungen, Auswertung von Belegtext),
 `crates/server` (axum, REST, MCP über HTTP und stdio), `crates/cli` (Programm `belegbar`), `crates/app`
 (Tauri-App für Desktop und Android), `web/` (Oberfläche).
 

@@ -3,7 +3,10 @@
 
 use chrono::{Datelike, NaiveDate};
 use belegbar_core::git::{Commit, CommitInfo, Git, GitFehler, GitStatus, SyncErgebnis};
+use belegbar_core::belege as ablage;
+use belegbar_core::fristen::{self, Frist};
 use belegbar_core::{Flag, Konfig, Konten, Ledger, Meta, geld, ustva};
+use crate::belege;
 use belegbar_import::{Importiert, Vorhaben};
 use rust_decimal::Decimal;
 use serde::Serialize;
@@ -101,6 +104,12 @@ pub struct Status {
     pub offen: Vec<OffenDto>,
     /// Warnungen, die kein Fehler im Journal sind (z. B. UStVA-Nachtrag nach dem Abschluss)
     pub warnungen: Vec<String>,
+    /// Aufwandsbuchungen ohne verknüpften Beleg (Hinweis, kein Fehler)
+    pub ohne_beleg: usize,
+    /// offene Belege im Eingang
+    pub belege_offen: usize,
+    /// kommende und gerade verstrichene Fristen
+    pub fristen: Vec<Frist>,
 }
 
 /// Warnungen zum Journal: abgeschlossene Quartale, deren Steuerkonten wieder einen Rest haben.
@@ -131,6 +140,11 @@ pub struct OffenDto {
     pub text: String,
 }
 
+/// Anzahl offener Belege im Eingang
+pub fn belege_offen(root: &Path) -> usize {
+    ablage::alle(root).iter().filter(|b| b.datei.starts_with(ablage::EINGANG) && b.daten.status != ablage::BelegStatus::Ignoriert).count()
+}
+
 pub fn status(root: &Path) -> Ergebnis<Status> {
     let k = konfig(root)?;
     let l = laden(root);
@@ -151,6 +165,9 @@ pub fn status(root: &Path) -> Ergebnis<Status> {
             .map(|b| OffenDto { datum: b.datum, payee: b.payee.clone(), text: b.text.clone() })
             .collect(),
         warnungen: warnungen(&l, &k),
+        ohne_beleg: belege::ohne_beleg(root, &l, &k)?.len(),
+        belege_offen: belege_offen(root),
+        fristen: fristen::fristen(&k, &l, chrono::Local::now().date_naive()),
     })
 }
 
@@ -172,9 +189,20 @@ pub struct BuchungDto {
     pub text: String,
     pub meta: Meta,
     pub postings: Vec<PostingDto>,
+    /// Kontoauszug
     pub beleg_url: Option<String>,
+    /// stabiler Schlüssel der Buchung (für die Zuordnung von Belegen)
+    pub schluessel: String,
+    /// verknüpfte Rechnungen/Quittungen
+    pub belege: Vec<BelegLink>,
     pub datei: String,
     pub zeile: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BelegLink {
+    pub datei: String,
+    pub url: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -185,7 +213,7 @@ pub struct PostingDto {
 }
 
 /// `belege/bank/2026/x.pdf` → `/belege/bank/2026/x.pdf` (URL-kodiert); andere Pfade → `None`.
-fn beleg_url(beleg: &str) -> Option<String> {
+pub(crate) fn beleg_url(beleg: &str) -> Option<String> {
     let rel = beleg.trim_start_matches("./").trim_start_matches('/');
     if !rel.starts_with("belege/") || rel.split('/').any(|t| t == "..") {
         return None;
@@ -204,26 +232,38 @@ fn beleg_url(beleg: &str) -> Option<String> {
     Some(url)
 }
 
+/// Buchungen nach Datum. Verknüpfte Belege erscheinen in `belege` und – wie bei Buchungen, die den Beleg
+/// selbst nennen – als Metadatum `beleg_datei`, auch wenn die Verknüpfung in `belege.beancount` steht.
 pub fn buchungen(root: &Path, f: &Filter) -> Vec<BuchungDto> {
     let l = laden(root);
+    let bank = konfig(root).map(|k| k.konten.bank).unwrap_or_else(|_| Konten::default().bank);
+    let links = ablage::zuordnung(root, &l, &bank).belege;
     let suche = f.suche.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_lowercase);
-    let mut out: Vec<BuchungDto> = l
-        .buchungen()
-        .filter(|b| f.jahr.is_none_or(|j| b.datum.year() == j))
-        .filter(|b| f.monat.is_none_or(|m| b.datum.month() == m))
-        .filter(|b| {
+    let mut out: Vec<BuchungDto> = ablage::schluessel_alle(&l, &bank)
+        .into_iter()
+        .filter(|(_, b)| f.jahr.is_none_or(|j| b.datum.year() == j))
+        .filter(|(_, b)| f.monat.is_none_or(|m| b.datum.month() == m))
+        .filter(|(_, b)| {
             suche.as_ref().is_none_or(|s| {
                 b.payee.to_lowercase().contains(s)
                     || b.text.to_lowercase().contains(s)
                     || b.meta.values().any(|v| v.to_lowercase().contains(s))
             })
         })
-        .map(|b| BuchungDto {
+        .map(|(schluessel, b)| BuchungDto {
             datum: b.datum,
             flag: b.flag,
             payee: b.payee.clone(),
             text: b.text.clone(),
-            meta: b.meta.clone(),
+            meta: {
+                let mut m = b.meta.clone();
+                if let Some(d) = links.get(&schluessel).and_then(|d| d.first()) {
+                    m.entry("beleg_datei".into()).or_insert_with(|| d.clone());
+                }
+                m
+            },
+            belege: links.get(&schluessel).into_iter().flatten().map(|d| BelegLink { datei: d.clone(), url: beleg_url(d) }).collect(),
+            schluessel,
             postings: b
                 .postings
                 .iter()
@@ -358,7 +398,7 @@ pub fn ustva_buchen(root: &Path, jahr: i32, quartal: u32, commit: bool) -> Ergeb
 }
 
 /// `12.48` → `12,48`
-fn komma(b: Decimal) -> String {
+pub(crate) fn komma(b: Decimal) -> String {
     format!("{b:.2}").replace('.', ",")
 }
 
@@ -461,7 +501,7 @@ pub struct Versioniert {
 }
 
 /// git für einen Schreibvorgang: `None`, wenn nicht aktiv oder `commit == false` (`--kein-commit`).
-fn git_zum_schreiben(root: &Path, k: &Konfig, commit: bool) -> Ergebnis<Option<Git>> {
+pub(crate) fn git_zum_schreiben(root: &Path, k: &Konfig, commit: bool) -> Ergebnis<Option<Git>> {
     if !commit {
         return Ok(None);
     }
@@ -470,12 +510,12 @@ fn git_zum_schreiben(root: &Path, k: &Konfig, commit: bool) -> Ergebnis<Option<G
 
 /// Inhalt der Dateien vor einem Schreibvorgang, um ihn bei einem Fehler (z. B. fehlgeschlagener
 /// Commit) vollständig zurückzunehmen.
-struct Sicherung {
+pub(crate) struct Sicherung {
     dateien: Vec<(PathBuf, Option<Vec<u8>>)>,
 }
 
 impl Sicherung {
-    fn anlegen(root: &Path, dateien: &[String]) -> Ergebnis<Sicherung> {
+    pub(crate) fn anlegen(root: &Path, dateien: &[String]) -> Ergebnis<Sicherung> {
         let mut v = Vec::new();
         for d in dateien {
             let pfad = root.join(d);
@@ -490,7 +530,7 @@ impl Sicherung {
     }
 
     /// Stellt den vorherigen Inhalt her (bzw. löscht neu angelegte Dateien); liefert Fehler als Text.
-    fn wiederherstellen(&self) -> Vec<String> {
+    pub(crate) fn wiederherstellen(&self) -> Vec<String> {
         let mut fehler = Vec::new();
         for (pfad, inhalt) in &self.dateien {
             let r = match inhalt {
@@ -510,7 +550,7 @@ impl Sicherung {
 
 /// Committet die geschriebenen Dateien und pusht bei `auto_push`. Schlägt der Commit fehl, werden
 /// die Dateien auf den Stand vor dem Schreiben zurückgesetzt und aus dem Index genommen.
-fn festhalten(git: Option<&Git>, dateien: &[String], betreff: &str, text: &str, sicherung: &Sicherung) -> Ergebnis<Versioniert> {
+pub(crate) fn festhalten(git: Option<&Git>, dateien: &[String], betreff: &str, text: &str, sicherung: &Sicherung) -> Ergebnis<Versioniert> {
     let Some(g) = git else {
         return Ok(Versioniert { commit: None, push_fehler: None });
     };

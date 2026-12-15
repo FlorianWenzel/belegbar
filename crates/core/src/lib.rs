@@ -6,6 +6,8 @@
 //! Die Dateien bleiben dadurch mit Beancount/Fava kompatibel und können dort
 //! unabhängig gegengeprüft werden.
 
+pub mod belege;
+pub mod fristen;
 pub mod git;
 pub mod konfig;
 pub mod ledger;
