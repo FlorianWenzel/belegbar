@@ -137,6 +137,8 @@ watch(
 )
 
 const haupt = computed(() => vorschau.value?.buchungen[0] ?? null)
+// Auf Touch-Geräten klappte sonst sofort die Tastatur über die Liste
+const tastaturVerdeckt = window.matchMedia('(pointer: coarse)').matches
 const steuer = computed(() => haupt.value?.posten.filter((p) => p.steuer) ?? [])
 const speicherbar = computed(() => !!vorschau.value && !prueft.value && !vorschau.value.immer_fehler)
 const alleGleichen = computed({
@@ -244,7 +246,7 @@ async function zuruecksetzen() {
           option-label="name"
           option-value="konto"
           filter
-          auto-filter-focus
+          :auto-filter-focus="!tastaturVerdeckt"
           :filter-fields="['name', 'skr04']"
           :filter-placeholder="t.klaeren.suchen"
           :placeholder="t.klaeren.bitteWaehlen"

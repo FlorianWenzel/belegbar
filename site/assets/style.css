@@ -2,6 +2,7 @@
    Ein Stylesheet für alle Seiten. Schrift und Logo liegen auf der eigenen Domain, nichts wird extern geladen.
    Farben und Formen folgen dem Logo: Blau mit Verlauf, Anthrazit, runde Enden. */
 
+/* Atkinson Hyperlegible Next mit offener Null; Lizenz: fonts/OFL.txt */
 @font-face {
   font-family: "Atkinson Next";
   src: url("fonts/atkinson-next.woff2") format("woff2");

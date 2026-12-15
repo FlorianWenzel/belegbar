@@ -17,7 +17,7 @@
     "active": true,
     "targets": "all",
     "category": "Finance",
-    "shortDescription": "Buchhaltung im Klartext",
+    "shortDescription": "Buchhaltung ohne Abo",
     "publisher": "Novyra UG (haftungsbeschränkt)",
     "macOS": { "signingIdentity": "-" },
     "windows": {

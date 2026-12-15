@@ -236,7 +236,7 @@ function metaEintraege(m: Record<string, string>) {
         <template #header><span class="zahl-kopf">{{ t.allgemein.betrag }}</span></template>
         <template #body="{ data }"><Geld :wert="data.betrag" /></template>
       </Column>
-      <Column style="width: 4.5rem" body-class="zahl symbole">
+      <Column style="width: 4.5rem" header-class="nur-breit" body-class="zahl symbole nur-breit">
         <template #body="{ data }">
           <a
             v-for="b in data.belege"
@@ -311,6 +311,8 @@ function metaEintraege(m: Record<string, string>) {
               />
             </li>
           </ul>
+          <!-- auf Handys fehlt die Spalte mit den Symbolen -->
+          <a v-if="data.beleg_url" :href="data.beleg_url" target="_blank" rel="noopener" class="nur-schmal quelle">{{ t.journal.auszugOeffnen }}</a>
           <p class="leise klein mono quelle">{{ data.datei }}:{{ data.zeile }}</p>
         </div>
       </template>

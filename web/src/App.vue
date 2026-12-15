@@ -6,6 +6,7 @@ import ConfirmDialog from 'primevue/confirmdialog'
 import Button from 'primevue/button'
 import { usePrimeVue } from 'primevue/config'
 import { useToast } from 'primevue/usetoast'
+import Marke from './components/Marke.vue'
 import SprachWahl from './components/SprachWahl.vue'
 import { appApi, fehlerText } from './api'
 import { allesLaden, statusStore, statusLaden, gitStore, gitLaden, appLaden, appStore, einrichtungNoetig, gesperrt, mitNativ, nativ } from './store'
@@ -168,7 +169,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="gesperrt()" class="sperre">
-    <span class="marke-logo" aria-hidden="true">B</span>
+    <Marke />
     <h1>{{ t.sperre.titel }}</h1>
     <p v-if="sperrFehler" class="leise">{{ sperrFehler }}</p>
     <Button :label="t.sperre.entsperren" icon="pi pi-lock-open" :loading="entsperrt" @click="entsperren" />
@@ -177,7 +178,7 @@ onBeforeUnmount(() => {
   <div v-else class="layout" :class="{ 'ohne-nav': ohneNavigation }">
     <aside v-if="!ohneNavigation" class="seitenleiste">
       <div class="marke">
-        <span class="marke-logo" aria-hidden="true">B</span>
+        <Marke />
         <div class="marke-text">
           <strong>Belegbar</strong>
           <small v-if="firma" :title="firma.name">{{ firma.kurzname }}</small>

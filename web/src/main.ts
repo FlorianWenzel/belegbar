@@ -13,13 +13,30 @@ import { router } from './router'
 import { t } from './sprache/index.ts'
 import { appLaden } from './store'
 
-// Calm teal primary instead of Aura's default emerald.
+// Farben und Formen nach dem Logo: Blau statt Auras Grün, kühles Anthrazit im Dunkeln, runde Knöpfe.
 const Belegbar = definePreset(Aura, {
+  primitive: {
+    borderRadius: { none: '0', xs: '4px', sm: '6px', md: '10px', lg: '12px', xl: '16px' },
+  },
   semantic: {
     primary: {
-      50: '{teal.50}', 100: '{teal.100}', 200: '{teal.200}', 300: '{teal.300}', 400: '{teal.400}',
-      500: '{teal.500}', 600: '{teal.600}', 700: '{teal.700}', 800: '{teal.800}', 900: '{teal.900}', 950: '{teal.950}',
+      50: '#eff8ff', 100: '#dbeefe', 200: '#b9dffe', 300: '#86caff', 400: '#4ab1ff',
+      500: '#128ff5', 600: '#0576d6', 700: '#0567bd', 800: '#0a5496', 900: '#0e467b', 950: '#0a2c50',
     },
+    colorScheme: {
+      light: {
+        primary: { color: '{primary.600}', contrastColor: '#ffffff', hoverColor: '{primary.700}', activeColor: '{primary.800}' },
+      },
+      dark: {
+        surface: {
+          0: '#ffffff', 50: '#f3f5f7', 100: '#e4e8ec', 200: '#cdd3da', 300: '#b0b8c1', 400: '#98a1ab',
+          500: '#727b86', 600: '#515963', 700: '#3a4149', 800: '#2a2f36', 900: '#1a1d21', 950: '#121417',
+        },
+      },
+    },
+  },
+  components: {
+    button: { root: { borderRadius: '999px' } },
   },
 })
 

@@ -1,16 +1,24 @@
+/* Schrift des Logos; Atkinson Hyperlegible Next, Null ohne Strich; liegt bei, wird nie von außen geladen (Lizenz: fonts/OFL.txt) */
+@font-face {
+  font-family: 'Atkinson Next';
+  src: url('./fonts/atkinson-next.woff2') format('woff2');
+  font-weight: 200 800;
+  font-display: block;
+}
+
 :root {
-  --bg: var(--p-surface-50);
+  --bg: #f5f7f9;
   --panel: #fff;
   --rand: var(--p-surface-200);
-  --text: var(--p-surface-900);
+  --text: #2b2f33;
   --text-leise: var(--p-surface-500);
   --negativ: var(--p-red-600);
   --positiv: var(--p-emerald-700);
   --pruefen-bg: color-mix(in srgb, var(--p-amber-200) 30%, transparent);
-  --radius: 10px;
+  --radius: 16px;
   color-scheme: light dark;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-size: 14px;
+  font-family: 'Atkinson Next', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14.5px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -50,15 +58,15 @@ code {
 }
 .marke { display: flex; align-items: center; gap: 0.65rem; padding: 0 0.5rem; }
 .marke-logo {
-  display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 8px;
-  background: var(--p-primary-color); color: var(--p-primary-contrast-color); font-weight: 700;
+  flex: none; width: auto; height: 2.3rem;
 }
+.marke-text strong { font-size: 1.3rem; font-weight: 700; }
 .marke-text { display: flex; flex-direction: column; line-height: 1.15; }
 .marke-text small { color: var(--text-leise); }
 .hauptnav { display: flex; flex-direction: column; gap: 2px; }
 .nav-link {
   display: flex; align-items: center; gap: 0.7rem;
-  padding: 0.55rem 0.75rem; border-radius: 8px;
+  padding: 0.55rem 0.9rem; border-radius: 999px;
   color: var(--text); text-decoration: none;
 }
 .nav-link:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
@@ -72,7 +80,7 @@ code {
 .nav-badge.offen { background: var(--p-amber-400); color: var(--p-surface-900); }
 .git-status { margin-top: auto; display: flex; flex-direction: column; gap: 0.25rem; padding: 0 0.25rem; }
 .git-zeile {
-  display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.5rem; border-radius: 8px;
+  display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.75rem; border-radius: 999px;
   font-size: 0.8rem; color: var(--text-leise); text-decoration: none; font-variant-numeric: tabular-nums;
 }
 .git-zeile:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
@@ -106,7 +114,7 @@ code {
   .marke, .server-status, .git-status { display: none; }
   .hauptnav { flex-direction: row; flex: 1; gap: 0; justify-content: space-around; }
   .nav-link {
-    flex: 1 1 0; min-width: 0; flex-direction: column; align-items: center; gap: 0.15rem;
+    flex: 1 1 auto; min-width: 0; flex-direction: column; align-items: center; gap: 0.15rem;
     padding: 0.4rem 0.1rem; font-size: 0.66rem; position: relative; border-radius: 10px;
   }
   .nav-link i { width: auto; font-size: 1.15rem; }
@@ -119,11 +127,19 @@ code {
   .layout.ohne-nav .inhalt { padding-bottom: calc(2rem + env(safe-area-inset-bottom)); }
   .seitenkopf h1 { font-size: 1.3rem; }
   .p-toast { max-width: calc(100vw - 1.5rem); }
+  .p-datatable .p-datatable-thead > tr > th, .p-datatable .p-datatable-tbody > tr > td, .p-datatable .p-datatable-tfoot > tr > td { padding-inline: 0.45rem; }
+  /* Platz für die Beträge: Pfeile nur an der sortierten Spalte */
+  .p-datatable-sortable-column:not(.p-datatable-column-sorted) .p-datatable-sort-icon { display: none; }
+  .p-datatable-row-toggle-button { width: 1.6rem; }
+  .klaeren-zeile { flex-wrap: wrap; }
+  /* feste Spaltenbreiten gelten nur auf breiten Bildschirmen */
+  .p-datatable th[style*='width'], .p-datatable td[style*='width'] { width: auto !important; }
+  .p-datatable td .mono { overflow-wrap: anywhere; }
 }
 
 /* ---------- Page elements ---------- */
 .seitenkopf { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
-.seitenkopf h1 { margin: 0; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; }
+.seitenkopf h1 { margin: 0; font-size: 1.75rem; font-weight: 700; }
 .seitenkopf p { margin: 0.25rem 0 0; color: var(--text-leise); }
 .werkzeuge { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 
@@ -142,7 +158,7 @@ code {
 @media (max-width: 420px) { .kennzahl .wert { font-size: 1.2rem; } .kennzahlen { gap: 0.75rem; } .kennzahl.panel { padding: 0.9rem; } }
 .kennzahl { display: flex; flex-direction: column; gap: 0.35rem; }
 .kennzahl .label { color: var(--text-leise); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
-.kennzahl .wert { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kennzahl .wert { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .kennzahl .hinweis { color: var(--text-leise); font-size: 0.8rem; }
 .zwei-spalten { display: grid; gap: 1rem; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
 @media (max-width: 960px) { .zwei-spalten { grid-template-columns: 1fr; } }
@@ -181,9 +197,13 @@ code {
 /* App lock */
 .sperre { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 2rem; text-align: center; }
 .sperre h1 { margin: 0; font-size: 1.25rem; }
-.sperre .marke-logo { width: 3.5rem; height: 3.5rem; font-size: 1.5rem; border-radius: 14px; }
+.sperre .marke-logo { height: 5rem; }
 
 /* Forms (labels above fields, two columns) */
 .beleg-formular { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
 .beleg-formular label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--text-leise); min-width: 0; }
 .beleg-formular .breit { grid-column: 1 / -1; }
+
+@media (max-width: 370px) {
+  .p-datatable .p-datatable-thead > tr > th, .p-datatable .p-datatable-tbody > tr > td { padding-inline: 0.28rem; }
+}

@@ -1,3 +1,7 @@
+<a href="https://belegbar.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="site/assets/logo/logo-de-dunkel.svg"><img src="site/assets/logo/logo-de-hell.svg" alt="Belegbar – Buchhaltung ohne Abo" height="90"></picture></a>
+
+[English website](https://belegbar.dev) · [Deutsche Website](https://belegbar.dev/de/)
+
 # Belegbar
 
 *Belegbar is a small, local bookkeeping tool for a single German company (GmbH, also UG). It imports bank
