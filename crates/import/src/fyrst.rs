@@ -10,7 +10,6 @@ use chrono::NaiveDate;
 use regex::Regex;
 use rust_decimal::Decimal;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::str::FromStr;
 use std::sync::LazyLock;
 
@@ -101,7 +100,7 @@ pub fn pdftotext(pfad: &Path) -> Result<Option<String>> {
     if cfg!(target_os = "android") {
         return Ok(None); // gibt es dort nicht
     }
-    let out = match Command::new("pdftotext").args(["-layout"]).arg(pfad).arg("-").output() {
+    let out = match belegbar_core::system::befehl("pdftotext").args(["-layout"]).arg(pfad).arg("-").output() {
         Ok(o) => o,
         // nicht installiert (oder ein PATH-Eintrag ist nicht lesbar, z. B. auf Android)
         Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied) => return Ok(None),

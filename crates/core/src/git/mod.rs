@@ -172,7 +172,11 @@ impl GitKonfig {
 
     /// Gewählte Umsetzung (Standard der Plattform, wenn nicht gesetzt)
     pub fn backend(&self) -> Backend {
-        self.backend.unwrap_or_else(Backend::standard)
+        self.backend.unwrap_or_else(|| {
+            let standard = Backend::standard();
+            // ohne installiertes git (unter Windows üblich) die eingebaute Umsetzung
+            if standard == Backend::Cli && cfg!(feature = "libgit2") && !cli::installiert() { Backend::Libgit2 } else { standard }
+        })
     }
 
     /// Überschreibt mit den gesetzten lokalen Einstellungen.
@@ -439,7 +443,7 @@ pub fn git_verzeichnis(daten: &Path) -> Option<PathBuf> {
 
 /// `~` bzw. `~/…` durch das Home-Verzeichnis ersetzen; relative Pfade ab `basis`.
 pub fn pfad_aufloesen(pfad: &str, basis: &Path) -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = crate::system::home();
     let p = match (pfad.strip_prefix('~'), home) {
         (Some(""), Some(h)) => h,
         (Some(rest), Some(h)) if rest.starts_with('/') => h.join(&rest[1..]),
@@ -742,7 +746,7 @@ mod tests {
 
     #[test]
     fn tilde_und_relativ() {
-        let home = PathBuf::from(std::env::var("HOME").unwrap());
+        let home = crate::system::home().unwrap();
         assert_eq!(pfad_aufloesen("~", Path::new("/d")), home);
         assert_eq!(pfad_aufloesen("~/k", Path::new("/d")), home.join("k"));
         assert_eq!(pfad_aufloesen("k", Path::new("/d")), PathBuf::from("/d/k"));

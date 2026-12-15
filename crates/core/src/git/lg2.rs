@@ -17,6 +17,8 @@ use git2::{
     CertificateCheckStatus, Cred, CredentialType, FetchOptions, FetchPrune, Index, ObjectType, Oid, PushOptions,
     RemoteCallbacks, Repository, Signature, Sort, StatusOptions,
 };
+#[cfg(windows)]
+use libssh2_sys as _; // nur für das Feature openssl-on-win32, siehe Cargo.toml
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -70,7 +72,7 @@ fn callbacks<'a>(k: &GitKonfig, basis: &Path) -> RemoteCallbacks<'a> {
             Some(s) => schluessel_aus_datei(user, s),
             None if versuche == 1 => Cred::ssh_key_from_agent(user),
             None => {
-                let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+                let home = crate::system::home().unwrap_or_default();
                 schluessel_aus_datei(user, &home.join(".ssh/id_ed25519"))
             }
         }

@@ -410,10 +410,12 @@ dependencies = [
  "chrono",
  "git2",
  "glob",
+ "libssh2-sys",
  "rust_decimal",
  "serde",
  "sha2 0.10.9",
  "ssh-key",
+ "tempfile",
  "toml",
 ]
 

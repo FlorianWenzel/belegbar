@@ -1,5 +1,6 @@
 //! Umsetzung über das `git`-Programm des Systems (Standard auf dem Desktop).
 
+use crate::system::befehl;
 use super::{CommitInfo, GitErgebnis, GitFehler, GitKonfig, Umsetzung};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -7,6 +8,14 @@ use std::time::SystemTime;
 
 /// Umgebungsvariable mit dem git-Programm (Standard: `git` aus dem PATH)
 pub const PROGRAMM_UMGEBUNG: &str = "BELEGBAR_GIT";
+
+/// Lässt sich git starten? Wird einmal je Prozess geprüft; ein ausdrücklich gesetztes `BELEGBAR_GIT` gilt
+/// immer als vorhanden, damit ein falscher Pfad gemeldet und nicht übergangen wird.
+pub(crate) fn installiert() -> bool {
+    static DA: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    std::env::var_os(PROGRAMM_UMGEBUNG).is_some()
+        || *DA.get_or_init(|| befehl("git").arg("--version").stdin(Stdio::null()).output().is_ok())
+}
 
 fn programm() -> String {
     std::env::var(PROGRAMM_UMGEBUNG).ok().filter(|p| !p.trim().is_empty()).unwrap_or_else(|| "git".into())
@@ -67,7 +76,7 @@ fn konfig_optionen(k: &GitKonfig, basis: &Path) -> Vec<String> {
 
 pub(crate) fn klonen(url: &str, ziel: &Path, k: &GitKonfig) -> GitErgebnis<()> {
     let basis = ziel.parent().unwrap_or(Path::new("."));
-    let o = Command::new(programm())
+    let o = befehl(&programm())
         .stdin(Stdio::null())
         .env("GIT_TERMINAL_PROMPT", "0")
         .envs(netz_umgebung(k, basis))
@@ -105,7 +114,7 @@ impl CliGit {
     }
 
     fn befehl(&self, args: &[&str], netz: bool) -> Command {
-        let mut c = Command::new(programm());
+        let mut c = befehl(&programm());
         c.current_dir(&self.verzeichnis)
             .stdin(Stdio::null())
             .env("GIT_TERMINAL_PROMPT", "0")
@@ -314,7 +323,7 @@ mod tests {
 
     #[test]
     fn deploy_key_setzt_ssh_befehl() {
-        let home = std::env::var("HOME").unwrap();
+        let home = crate::system::home().unwrap().display().to_string();
         let basis = Path::new("/daten");
         let mut k = GitKonfig { deploy_key: Some("~/.ssh/deploy_buchhaltung".into()), ..Default::default() };
         assert_eq!(

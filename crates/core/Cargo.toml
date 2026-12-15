@@ -18,6 +18,13 @@ serde = { version = "1.0.230", features = ["derive"] }
 ssh-key = { version = "0.6", features = ["ed25519", "getrandom", "std"] }
 toml = "1.2.3"
 
+# libssh2 nutzt unter Windows sonst WinCNG, und das kann keine ed25519-Schlüssel (unsere Deploy-Keys)
+[target.'cfg(windows)'.dependencies]
+libssh2-sys = { version = "0.3", features = ["openssl-on-win32"], optional = true }
+
 [features]
 default = ["libgit2"]
-libgit2 = ["dep:git2"]
+libgit2 = ["dep:git2", "dep:libssh2-sys"]
+
+[dev-dependencies]
+tempfile = "3"
