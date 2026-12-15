@@ -1,17 +1,32 @@
 //! Schreibt einen Auszug als Beancount-Monatsdatei.
 
-use crate::fyrst::Auszug;
-use crate::regeln::Regelwerk;
+use crate::fyrst::{Auszug, Bewegung};
+use crate::regeln::{Gegenbuchung, Regelwerk};
 pub use belegbar_core::ustva::quote;
+use belegbar_core::klaerung::{Klaerung, posting_zeile};
 use rust_decimal::Decimal;
 
 pub fn eur(b: Decimal) -> String {
     format!("{b:.2} EUR")
 }
 
+/// Banktext für das Metadatum `bank` (höchstens [`BANK_ZEICHEN`] Zeichen)
+pub fn bank_text(b: &Bewegung) -> String {
+    b.text().chars().take(BANK_ZEICHEN).collect()
+}
+
+/// Länge, auf die das Metadatum `bank` gekürzt wird
+pub const BANK_ZEICHEN: usize = 160;
+
 /// `beleg_rel` ist der Pfad des Auszugs relativ zum Datenverzeichnis, `bank` das Bankkonto
 /// (`konten.bank`).
 pub fn monatsdatei(a: &Auszug, beleg_rel: &str, regeln: &Regelwerk, bank: &str) -> String {
+    monatsdatei_mit(a, beleg_rel, regeln, bank, &[])
+}
+
+/// Wie [`monatsdatei`]; `klaerungen` enthält je Bewegung die schon getroffene Entscheidung, die den
+/// Regeln vorgeht (fehlende gelten als `None`). Metadaten kommen weiterhin aus den Regeln.
+pub fn monatsdatei_mit(a: &Auszug, beleg_rel: &str, regeln: &Regelwerk, bank: &str, klaerungen: &[Option<Klaerung>]) -> String {
     let mut out = vec![
         format!("; FYRST-Kontoauszug {}–{}", a.von.format("%d.%m.%Y"), a.bis.format("%d.%m.%Y")),
         format!("; Quelle: {beleg_rel}"),
@@ -21,19 +36,25 @@ pub fn monatsdatei(a: &Auszug, beleg_rel: &str, regeln: &Regelwerk, bank: &str) 
         ),
         String::new(),
     ];
-    for b in &a.bewegungen {
-        let v = regeln.vorschlag(b);
+    for (i, b) in a.bewegungen.iter().enumerate() {
+        let mut v = regeln.vorschlag(b);
+        if let Some(k) = klaerungen.get(i).and_then(Option::as_ref) {
+            v.payee = k.payee.clone();
+            v.text = k.text.clone();
+            v.buchungen = k.posten.iter().map(|p| Gegenbuchung { konto: p.konto.clone(), betrag: p.betrag }).collect();
+            v.sicher = !k.offen;
+        }
         let flag = if v.sicher { "*" } else { "!" };
         out.push(format!("{} {flag} {} {}", b.datum, quote(&v.payee), quote(&v.text)));
         out.push(format!("  beleg: {}", quote(beleg_rel)));
-        out.push(format!("  bank: {}", quote(&b.text().chars().take(160).collect::<String>())));
+        out.push(format!("  bank: {}", quote(&bank_text(b))));
         for (k, val) in &v.meta {
             out.push(format!("  {k}: {}", quote(val)));
         }
         for g in &v.buchungen {
-            out.push(format!("  {:<40} {:>14}", g.konto, eur(g.betrag)));
+            out.push(posting_zeile(&g.konto, g.betrag));
         }
-        out.push(format!("  {bank:<40} {:>14}", eur(b.betrag)));
+        out.push(posting_zeile(bank, b.betrag));
         out.push(String::new());
     }
     // document-Pfade löst Beancount relativ zur Journaldatei auf (journal/<jahr>/ → zwei Ebenen hoch)

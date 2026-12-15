@@ -33,7 +33,8 @@
 <thead><tr><th scope="col">Befehl</th><th scope="col">Was er tut</th></tr></thead>
 <tbody>
 <tr><td><code>import &lt;pdf&gt;… [--force]</code></td><td>FYRST-Kontoauszüge einlesen → <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;.beancount</code> (ein weiterer Auszug desselben Monats → <code>…-b.beancount</code>); <code>--force</code> ersetzt einen schon importierten Auszug samt PDF</td></tr>
-<tr><td><code>pruefen</code></td><td>Journal prüfen; Exit-Code 0 nur ohne Fehler und ohne offene Buchungen. Warnt zusätzlich bei UStVA-Nachträgen nach dem Abschluss und bei einem detached HEAD</td></tr>
+<tr><td><code>pruefen</code></td><td>Journal prüfen; Exit-Code 0 nur ohne Fehler und ohne ungeklärte Buchungen. Warnt zusätzlich bei UStVA-Nachträgen nach dem Abschluss und bei einem detached HEAD</td></tr>
+<tr><td><code>klaeren [schlüssel] [--konto &lt;konto&gt;] [--ust 19|7|0]</code></td><td><a href="belege.html#klaeren">„Wofür war das?"</a> Ohne Schlüssel: Liste der ungeklärten Buchungen; nur mit Schlüssel: Konten und Vorschläge. <code>--konto</code> nimmt Kontoname, SKR04-Nummer oder Name; weitere Optionen: <code>--text</code>, <code>--beleg &lt;datei&gt;</code> (im selben Commit zuordnen), <code>--neues-konto &lt;name&gt; [--skr04 &lt;nummer&gt;]</code>, <code>--immer</code>, <code>--auch-gleiche</code>, <code>--passt</code>, <code>--zuruecksetzen</code>, <code>--nachtrag</code>, <code>--nur-pruefen</code></td></tr>
 <tr><td><code>saldo [datum]</code></td><td>Kontensalden mit SKR04-Nummern zu Beginn eines Tages (Standard: heute); <code>2027-01-01</code> = Stand zum 31.12.2026</td></tr>
 <tr><td><code>ustva &lt;jahr&gt;-Q&lt;n&gt; [--buchen]</code></td><td>UStVA-Kennzahlen (Kz 81, 86, 66, 83); mit <code>--buchen</code> die Abschlussbuchung bzw. eine Korrektur schreiben</td></tr>
 <tr><td><code>git status</code></td><td>Branch, ↑/↓, geänderte Dateien, letzter Commit; Warnung bei detached HEAD oder falschem Branch</td></tr>
@@ -52,13 +53,15 @@
 <tr><td><code>GET /api/status</code></td><td>Prüfergebnis</td></tr>
 <tr><td><code>GET /api/konfig</code></td><td>Konfiguration</td></tr>
 <tr><td><code>GET /api/buchungen?jahr=&amp;monat=&amp;suche=</code></td><td>Buchungen, gefiltert</td></tr>
+<tr><td><code>GET /api/buchungen/klaeren?buchung=&amp;beleg=</code></td><td>Konten, Vorschläge und Vorbelegung zu einer Buchung</td></tr>
+<tr><td><code>POST /api/buchungen/klaeren</code></td><td><code>buchung</code> und genau eines von <code>konto</code>, <code>neues_konto</code> (<code>{name, skr04?}</code>), <code>bestaetigen</code>, <code>zuruecksetzen</code>; optional <code>ust_satz</code>, <code>text</code>, <code>immer</code>, <code>muster</code>, <code>auch</code> (Schlüssel), <code>beleg</code>, <code>nachtrag_ok</code>, <code>nur_pruefen</code> (Vorschau)</td></tr>
 <tr><td><code>GET /api/salden?datum=JJJJ-MM-TT</code></td><td>Salden zu Beginn des Tages</td></tr>
 <tr><td><code>GET /api/ustva/&lt;jahr&gt;/&lt;quartal&gt;</code></td><td>UStVA-Kennzahlen</td></tr>
 <tr><td><code>POST /api/ustva/&lt;jahr&gt;/&lt;quartal&gt;/buchen</code></td><td>Abschlussbuchung bzw. Korrektur schreiben</td></tr>
 <tr><td><code>POST /api/import</code></td><td>Multipart, Felder <code>pdf</code>, optional <code>force=true</code>; Antwort <code>{importiert: […], commit, push_fehler?}</code></td></tr>
 <tr><td><code>GET /api/belege</code></td><td>Eingang mit Vorschlägen, Buchungen ohne Beleg</td></tr>
 <tr><td><code>POST /api/belege</code></td><td>Multipart, Felder <code>datei</code>, bei einer Datei auch die Angaben (<code>datum</code>, <code>betrag</code>, …)</td></tr>
-<tr><td><code>POST /api/belege/zuordnen</code></td><td><code>{datei, buchung}</code></td></tr>
+<tr><td><code>POST /api/belege/zuordnen</code></td><td><code>{datei, buchung, klaerung?}</code>; <code>klaerung</code> mit den Angaben wie bei <code>klaeren</code></td></tr>
 <tr><td><code>POST /api/belege/loesen</code></td><td><code>{datei}</code>: zurück in den Eingang</td></tr>
 <tr><td><code>POST /api/belege/aendern</code></td><td><code>{datei, angaben, ignorieren}</code></td></tr>
 <tr><td><code>POST /api/auslagen</code></td><td>Multipart, <code>datei</code> oder <code>eingang</code>, dazu <code>datum</code>, <code>betrag</code>, <code>lieferant</code>, <code>text</code>, <code>konto</code>, <code>ust_satz</code></td></tr>

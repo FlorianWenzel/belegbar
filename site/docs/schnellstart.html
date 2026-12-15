@@ -65,7 +65,7 @@ include "journal/*/manuell.beancount"</code></pre>
   skr04: "6855"
   name: "Nebenkosten des Geldverkehrs"
 2020-01-01 open Expenses:Ungeklaert                        EUR
-  name: "Noch nicht zugeordnet"</code></pre>
+  name: "Ungeklärt"</code></pre>
 <p class="muted small">Die SKR04-Nummern hier stammen aus dem Beispiel; prüfen Sie die Zuordnung Ihrer Konten mit Ihrem Steuerberater.</p>
 
 <h2 id="toml">4. <code>belegbar.toml</code></h2>
@@ -96,8 +96,8 @@ git add . &amp;&amp; git commit -m "Datenverzeichnis angelegt"</code></pre>
 
 <h2 id="pruefen">7. Prüfen</h2>
 <pre><code>belegbar --daten ~/Buchhaltung pruefen</code></pre>
-<p>Gemeldet werden Fehler mit Datei und Zeile (Soll ≠ Haben, nicht eröffnete Konten, abweichende Salden, fehlende Belege) und alle offenen Buchungen – Flag <code>!</code> oder auf dem Sammelkonto. Der Exit-Code ist nur dann 0, wenn es weder Fehler noch offene Buchungen gibt.</p>
-<p>Offenes klären Sie, indem Sie eine <a href="import.html#regeln">Regel</a> ergänzen und den Monat mit <code>--force</code> neu importieren, oder indem Sie die Buchung von Hand korrigieren und selbst committen.</p>
+<p>Gemeldet werden Fehler mit Datei und Zeile (Soll ≠ Haben, nicht eröffnete Konten, abweichende Salden, fehlende Belege) und alle ungeklärten Buchungen – Flag <code>!</code> oder auf dem Sammelkonto. Der Exit-Code ist nur dann 0, wenn es weder Fehler noch offene Buchungen gibt.</p>
+<p>Ungeklärte Buchungen klären Sie in der Oberfläche: „Klären" fragt <a href="belege.html#klaeren">„Wofür war das?"</a>, auf der Kommandozeile geht es mit <code>belegbar klaeren</code>.</p>
 
 <h2 id="serve">8. Oberfläche starten</h2>
 <pre><code>belegbar --daten ~/Buchhaltung serve        # → http://127.0.0.1:7337</code></pre>

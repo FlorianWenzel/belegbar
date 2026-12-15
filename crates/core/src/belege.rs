@@ -290,18 +290,23 @@ pub fn zahlbetrag(b: &Buchung, bank: &str) -> Decimal {
     -b.postings.iter().filter_map(|p| p.betrag).filter(|x| *x > Decimal::ZERO).sum::<Decimal>()
 }
 
-fn text_hash(b: &Buchung) -> String {
-    let quelle = match b.meta.get("bank") {
-        Some(t) => t.clone(),
-        None => format!("{}|{}", b.payee, b.text),
-    };
+/// Schlüssel (ohne Rücksicht auf Doppelte) aus Datum, Bankbetrag und Banktext (Metadatum `bank`).
+pub fn schluessel_aus(datum: NaiveDate, betrag: Decimal, banktext: &str) -> String {
+    format!("{datum}/{}/{}", crate::geld_text(betrag), text_hash(banktext))
+}
+
+fn text_hash(quelle: &str) -> String {
     let norm: String = quelle.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect();
     sha256_hex(norm.as_bytes())[..8].to_string()
 }
 
 /// Stabiler Schlüssel einer Buchung ohne Rücksicht auf Doppelte: `<datum>/<bankbetrag>/<hash8>`.
 pub fn schluessel_roh(b: &Buchung, bank: &str) -> String {
-    format!("{}/{}/{}", b.datum, crate::geld_text(zahlbetrag(b, bank)), text_hash(b))
+    let quelle = match b.meta.get("bank") {
+        Some(t) => t.clone(),
+        None => format!("{}|{}", b.payee, b.text),
+    };
+    schluessel_aus(b.datum, zahlbetrag(b, bank), &quelle)
 }
 
 /// Alle Buchungen mit ihrem eindeutigen Schlüssel (Doppelte bekommen `#2`, `#3`, … in Journalreihenfolge).
@@ -434,6 +439,8 @@ pub struct Vorschlag {
     pub text: String,
     #[serde(serialize_with = "crate::geld")]
     pub betrag: Decimal,
+    /// noch ungeklärt (siehe [`crate::klaerung`]): beim Zuordnen gleich fragen, wofür es war
+    pub ungeklaert: bool,
     pub punkte: u32,
     pub gruende: Vec<String>,
 }
@@ -521,6 +528,7 @@ pub fn vorschlaege(beleg: &Begleit, l: &Ledger, k: &Konfig, verknuepft: &BTreeMa
                 payee: b.payee.clone(),
                 text: b.text.clone(),
                 betrag: zb,
+                ungeklaert: crate::klaerung::ist_ungeklaert(b, k),
                 punkte: (punkte.round() as u32).min(100),
                 gruende,
             })

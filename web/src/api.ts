@@ -10,10 +10,18 @@ export interface StatusFehler {
   meldung: string
 }
 
+/** booking without a purpose yet ("Ungeklärt") */
 export interface OffenerPosten {
+  /** key of the booking */
+  buchung: string
   datum: Datum
   payee: string
   text: string
+  betrag: Dezimal
+  /** already on a proper account, only needs to be confirmed */
+  bestaetigbar: boolean
+  /** can be clarified in the dialog */
+  klaerbar: boolean
 }
 
 /** Company data from belegbar.toml */
@@ -73,6 +81,11 @@ export type Flag = 'ok' | 'pruefen'
 export interface Buchung {
   datum: Datum
   flag: Flag
+  /** flag `!` or on the collecting account */
+  ungeklaert: boolean
+  bestaetigbar: boolean
+  /** purpose can be set or changed in the dialog */
+  klaerbar: boolean
   payee: string
   text: string
   meta: Record<string, string>
@@ -281,6 +294,7 @@ export interface Vorschlag {
   payee: string
   text: string
   betrag: Dezimal
+  ungeklaert: boolean
   /** 0–100 */
   punkte: number
   gruende: string[]
@@ -297,6 +311,75 @@ export interface BuchungOhneBeleg {
   text: string
   betrag: Dezimal
   konto: string
+  ungeklaert: boolean
+  klaerbar: boolean
+}
+
+export type UstSatz = '19' | '7' | '0'
+
+export interface KontoWahl {
+  konto: string
+  name: string
+  skr04: string | null
+  /** fits the direction (expense/income); others are listed under "Weitere" */
+  passend: boolean
+  /** income account with a fixed VAT rate */
+  ust_fest?: UstSatz
+}
+
+export interface KlaerenPosten {
+  konto: string
+  name: string
+  betrag: Dezimal
+  steuer: boolean
+}
+
+/** Everything the dialog "Wofür war das?" needs */
+export interface KlaerenAuskunft {
+  buchung: string
+  datum: Datum
+  payee: string
+  text: string
+  betrag: Dezimal
+  ungeklaert: boolean
+  bestaetigbar: boolean
+  posten: KlaerenPosten[]
+  konto: string | null
+  aufgeteilt: boolean
+  text_aenderbar: boolean
+  ust_satz: UstSatz
+  /** null: unknown, so "keine" is preselected */
+  ust_quelle: 'beleg' | 'buchung' | null
+  beleg: boolean
+  konten: KontoWahl[]
+  vorschlaege: { konto: string; grund: string }[]
+  empfaenger: string | null
+  empfaenger_grund?: string
+  gleiche: { buchung: string; datum: Datum; text: string; betrag: Dezimal }[]
+}
+
+/** exactly one of konto, neues_konto, bestaetigen, zuruecksetzen */
+export interface KlaerenAngaben {
+  konto?: string
+  neues_konto?: { name: string; skr04?: string }
+  ust_satz?: UstSatz
+  text?: string
+  immer?: boolean
+  auch?: string[]
+  nachtrag_ok?: boolean
+  bestaetigen?: boolean
+  zuruecksetzen?: boolean
+}
+
+export interface KlaerenVorschau {
+  buchungen: { buchung: string; datum: Datum; payee: string; text: string; betrag: Dezimal; ungeklaert: boolean; posten: KlaerenPosten[] }[]
+  neues_konto?: string
+  muster?: string
+  /** why "immer so" is not possible; saving is refused */
+  immer_fehler?: string
+  /** closed VAT quarters affected; saving needs nachtrag_ok */
+  nachtrag: string[]
+  hinweise: string[]
 }
 
 export interface BelegeUebersicht {
@@ -415,6 +498,16 @@ export const api = {
 
   belegZuordnen: (datei: string, buchung: string) =>
     request<{ beleg: Beleg; hinweis?: string } & Versioniert>('/api/belege/zuordnen', json({ datei, buchung })),
+
+  klaerenAuskunft: (buchung: string, beleg?: string) =>
+    request<KlaerenAuskunft>(`/api/buchungen/klaeren?${new URLSearchParams({ buchung, ...(beleg ? { beleg } : {}) })}`),
+
+  klaerenVorschau: (buchung: string, a: KlaerenAngaben, beleg?: string) =>
+    request<KlaerenVorschau>('/api/buchungen/klaeren', json({ buchung, beleg, nur_pruefen: true, ...a })),
+
+  /** with `beleg`: also assigns the receipt, in the same commit (the result is then in `klaerung`) */
+  klaeren: (buchung: string, a: KlaerenAngaben, beleg?: string) =>
+    request<KlaerenVorschau & { klaerung?: KlaerenVorschau; hinweis?: string } & Versioniert>('/api/buchungen/klaeren', json({ buchung, beleg, ...a })),
 
   belegLoesen: (datei: string) => request<{ beleg: Beleg } & Versioniert>('/api/belege/loesen', json({ datei })),
 

@@ -9,6 +9,7 @@ import { useToast } from 'primevue/usetoast'
 import AuslageDialog from '../components/AuslageDialog.vue'
 import BelegDialog from '../components/BelegDialog.vue'
 import Fehlermeldung from '../components/Fehlermeldung.vue'
+import KlaerenDialog from '../components/KlaerenDialog.vue'
 import Geld from '../components/Geld.vue'
 import {
   api, appApi, commitText, fehlerText, istOffline,
@@ -127,7 +128,22 @@ async function scannen(art: 'scannen' | 'bilder') {
   await aufnehmen(() => mitNativ(() => (art === 'scannen' ? appApi.scannen() : appApi.bilder())))
 }
 
+/** booking open in the dialog "Wofür war das?", with the receipt to assign in the same step */
+const klaeren = ref<{ buchung: string; beleg: { datei: string; titel: string } | null } | null>(null)
+async function geklaert() {
+  if (klaeren.value?.beleg) offen.value = null
+  klaeren.value = null
+  await laden()
+}
+
 async function zuordnen(datei: string, buchung: string) {
+  // unclear booking: ask what it was for and save both together
+  const b = daten.value?.eingang.find((x) => x.datei === datei)
+  const ziel = daten.value?.ohne_beleg.find((o) => o.buchung === buchung)
+  if (b && (ziel?.ungeklaert || b.vorschlaege.some((v) => v.buchung === buchung && v.ungeklaert))) {
+    klaeren.value = { buchung, beleg: { datei, titel: b.lieferant || b.original || datei } }
+    return
+  }
   const r = await ausfuehren(() => api.belegZuordnen(datei, buchung), () => ({ summary: 'Beleg zugeordnet' }))
   if (r) offen.value = null
   if (r?.hinweis) toast.add({ severity: 'warn', summary: 'Bitte prüfen', detail: r.hinweis, life: 10000 })
@@ -213,7 +229,7 @@ onBeforeUnmount(() => window.removeEventListener('belegbar-geteilt', neuLaden))
     <section class="panel flach" style="margin-top: 1rem">
       <div class="panel-kopf">
         <h2>Buchungen ohne Beleg <Tag v-if="daten?.ohne_beleg.length" :value="String(daten.ohne_beleg.length)" severity="warn" rounded /></h2>
-        <span class="leise klein">Ausnahmen: <code>beleg_noetig = false</code> in einer Buchungsregel</span>
+        
       </div>
       <DataTable :value="daten?.ohne_beleg ?? []" data-key="buchung" size="small" :loading="laedt && !daten" sort-field="datum" :sort-order="-1" paginator :rows="25" :always-show-paginator="false">
         <template #empty><span class="leise">Alle Aufwandsbuchungen haben einen Beleg.</span></template>
@@ -224,6 +240,10 @@ onBeforeUnmount(() => window.removeEventListener('belegbar-geteilt', neuLaden))
           <template #body="{ data }">
             <div>{{ data.payee }}</div>
             <div class="leise klein">{{ data.text }}</div>
+            <div v-if="data.ungeklaert" class="ungeklaert">
+              <Tag value="Ungeklärt" severity="warn" />
+              <Button v-if="data.klaerbar" label="Klären" size="small" outlined class="tippbar" :aria-label="`Klären: ${data.payee}`" @click="klaeren = { buchung: data.buchung, beleg: null }" />
+            </div>
           </template>
         </Column>
         <Column field="betrag" header-class="zahl" body-class="zahl" style="width: 8rem">
@@ -261,6 +281,7 @@ onBeforeUnmount(() => window.removeEventListener('belegbar-geteilt', neuLaden))
       @zuordnen="(s: string) => zuordnen(auswahl!.datei, s)"
       @auslage="auslageOeffnen(auswahl)"
     />
+    <KlaerenDialog :buchung="klaeren?.buchung ?? null" :beleg="klaeren?.beleg" @schliessen="klaeren = null" @fertig="geklaert" />
     <AuslageDialog v-model="auslage" :beleg="auslageBeleg" @gebucht="laden" />
   </div>
 </template>
@@ -276,6 +297,7 @@ onBeforeUnmount(() => window.removeEventListener('belegbar-geteilt', neuLaden))
 .beleg-kopf:focus-visible { outline: 2px solid var(--p-primary-color); }
 .beleg-text { display: flex; flex-direction: column; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .vorschlag { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding-left: 1.75rem; }
+.ungeklaert { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.3rem; }
 .geld.stark { font-weight: 600; }
 summary { cursor: pointer; }
 @media (pointer: coarse) { .nur-maus { display: none; } }

@@ -3,8 +3,8 @@
 use anyhow::{Context, Result, anyhow, bail};
 use belegbar_core::konfig::{self, Konfig};
 use belegbar_core::git::CommitInfo;
-use belegbar_core::{Direktive, Flag, Ledger, ustva};
-use belegbar_server::belege;
+use belegbar_core::{Direktive, Ledger, ustva};
+use belegbar_server::{belege, klaeren};
 use belegbar_server::dienste::{self, DienstFehler, Versioniert};
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
@@ -47,6 +47,10 @@ enum Befehl {
     },
     /// Journal prüfen: Soll = Haben, Salden laut Auszug, ungeklärte Buchungen
     Pruefen,
+    /// „Wofür war das?" – ungeklärte Buchungen auflisten und klären (auch schon geklärte ändern)
+    ///
+    /// Ohne Schlüssel: Liste der ungeklärten Buchungen. Nur mit Schlüssel: Konten und Vorschläge zu dieser Buchung.
+    Klaeren(KlaerenArgumente),
     /// Kontensalden zu Beginn eines Tages (Standard: heute)
     Saldo {
         /// z. B. 2027-01-01 für den Stand zum 31.12.2026
@@ -86,6 +90,48 @@ enum Befehl {
         #[arg(long, value_name = "TOKEN")]
         token: Option<String>,
     },
+}
+
+#[derive(clap::Args)]
+struct KlaerenArgumente {
+    /// Schlüssel der Buchung, z. B. 2026-02-10/-3.00/1a2b3c4d
+    buchung: Option<String>,
+    /// Wofür: Kontoname, SKR04-Nummer oder Name laut Kontenplan
+    #[arg(long, conflicts_with_all = ["neues_konto", "passt", "zuruecksetzen"])]
+    konto: Option<String>,
+    /// Neues Aufwandskonto mit diesem Namen anlegen
+    #[arg(long, value_name = "NAME", conflicts_with_all = ["passt", "zuruecksetzen"])]
+    neues_konto: Option<String>,
+    /// SKR04-Nummer des neuen Kontos
+    #[arg(long, value_name = "NUMMER", requires = "neues_konto")]
+    skr04: Option<String>,
+    /// enthaltene Umsatzsteuer: 19, 7 oder 0 (keine)
+    #[arg(long, value_name = "SATZ", default_value = "0")]
+    ust: Decimal,
+    /// kurze Beschreibung (Buchungstext)
+    #[arg(long)]
+    text: Option<String>,
+    /// Beleg aus dem Eingang im selben Schritt zuordnen (belege/eingang/…)
+    #[arg(long, value_name = "DATEI")]
+    beleg: Option<String>,
+    /// bei diesem Empfänger künftig immer so (Eintrag in belegbar.toml)
+    #[arg(long)]
+    immer: bool,
+    /// auch alle anderen ungeklärten Buchungen desselben Empfängers so klären
+    #[arg(long)]
+    auch_gleiche: bool,
+    /// Konto stimmt schon: nur als geklärt markieren
+    #[arg(long, conflicts_with = "zuruecksetzen")]
+    passt: bool,
+    /// wieder auf ungeklärt setzen
+    #[arg(long)]
+    zuruecksetzen: bool,
+    /// Steueränderung in einem schon verbuchten UStVA-Quartal zulassen
+    #[arg(long)]
+    nachtrag: bool,
+    /// nichts schreiben, nur zeigen
+    #[arg(long)]
+    nur_pruefen: bool,
 }
 
 #[derive(Subcommand)]
@@ -226,13 +272,13 @@ fn pruefen(d: &Daten) -> Result<bool> {
     }
     let n = l.buchungen().count();
     let salden = l.direktiven.iter().filter(|d| matches!(d, Direktive::Saldo { .. })).count();
-    let offen: Vec<_> = l
-        .buchungen()
-        .filter(|b| b.flag == Flag::Pruefen || b.postings.iter().any(|p| p.konto == d.konfig.konten.ungeklaert))
-        .collect();
+    let offen = klaeren::offene(&l, &d.konfig);
     println!("{n} Buchungen, {salden} Saldenprüfungen gegen Kontoauszüge, {} Fehler", l.fehler.len());
     for b in &offen {
-        println!("  offen: {} {} — {}", b.datum, b.payee, b.text);
+        println!("  ungeklärt: {} {} — {}", b.datum, b.payee, b.text);
+    }
+    if !offen.is_empty() {
+        println!("  → `belegbar klaeren` oder in der Oberfläche „Klären\"");
     }
     for w in dienste::warnungen(&l, &d.konfig) {
         println!("WARNUNG {w}");
@@ -251,6 +297,87 @@ fn pruefen(d: &Daten) -> Result<bool> {
         println!("WARNUNG git: {w}");
     }
     Ok(l.fehler.is_empty() && offen.is_empty())
+}
+
+fn klaeren(d: &Daten, x: KlaerenArgumente) -> Result<bool> {
+    let root = &d.root;
+    let Some(buchung) = x.buchung else {
+        let offen = klaeren::offene(&Ledger::load(&root.join(konfig::HAUPTDATEI)), &d.konfig);
+        if offen.is_empty() {
+            println!("Keine ungeklärten Buchungen.");
+        }
+        for o in &offen {
+            let wie = if o.bestaetigbar { "  (Konto steht schon fest: --passt)" } else { "" };
+            println!("{:<36} {:>12} €  {} — {}{wie}", o.buchung, de(o.betrag), o.payee, o.text);
+        }
+        return Ok(true);
+    };
+    let art = x.konto.is_some() || x.neues_konto.is_some() || x.passt || x.zuruecksetzen;
+    let info = if !art || x.auch_gleiche { Some(dienst(klaeren::auskunft(root, &buchung, x.beleg.as_deref()))?) } else { None };
+    if let (false, Some(i)) = (art, &info) {
+        println!("{}  {} — {}  {} €", i.datum.format("%d.%m.%Y"), i.payee, i.text, de(i.betrag));
+        for p in &i.posten {
+            println!("  bisher {:<44} {:>12} €", p.name, de(p.betrag));
+        }
+        for v in &i.vorschlaege {
+            println!("  Vorschlag: {} ({})", v.konto, v.grund);
+        }
+        for g in &i.gleiche {
+            println!("  ebenfalls ungeklärt: {} {}", g.buchung, g.text);
+        }
+        println!("Wofür war das? Mit --konto (und --ust 19 oder 7) angeben:");
+        for k in i.konten.iter().filter(|k| k.passend) {
+            println!("  {:>4}  {:<36} {}", k.skr04.as_deref().unwrap_or(""), k.konto, k.name);
+        }
+        return Ok(true);
+    }
+    let angaben = klaeren::Angaben {
+        ust_satz: (x.konto.is_some() || x.neues_konto.is_some()).then_some(x.ust),
+        konto: x.konto,
+        neues_konto: x.neues_konto.map(|name| klaeren::NeuesKonto { name, skr04: x.skr04 }),
+        text: x.text,
+        immer: x.immer,
+        muster: None,
+        auch: info.into_iter().flat_map(|i| i.gleiche).map(|g| g.buchung).collect(),
+        nachtrag_ok: x.nachtrag,
+        bestaetigen: x.passt,
+        zuruecksetzen: x.zuruecksetzen,
+    };
+    let (vorschau, versioniert) = match (&x.beleg, x.nur_pruefen) {
+        (b, true) => (dienst(klaeren::vorschau(root, &buchung, &angaben, b.as_deref()))?, None),
+        (Some(b), _) => {
+            let r = dienst(belege::zuordnen_und_klaeren(root, b, &buchung, Some(&angaben), d.commit))?;
+            println!("Beleg: {}", r.beleg.beleg.datei);
+            if let Some(h) = &r.hinweis {
+                println!("Hinweis: {h}");
+            }
+            (r.klaerung.context("Klärung fehlt im Ergebnis")?, Some(r.versioniert))
+        }
+        (None, _) => {
+            let r = dienst(klaeren::klaeren(root, &buchung, &angaben, d.commit))?;
+            (r.vorschau, Some(r.versioniert))
+        }
+    };
+    for b in &vorschau.buchungen {
+        println!("{} {} — {}{}", b.datum, b.payee, b.text, if b.ungeklaert { "  (ungeklärt)" } else { "" });
+        for p in &b.posten {
+            println!("  {:<44} {:>12} €", p.konto, de(p.betrag));
+        }
+    }
+    if let Some(m) = &vorschau.muster {
+        println!("Künftig immer so, wenn der Empfänger mit „{m}\" beginnt");
+    }
+    for h in vorschau.hinweise.iter().chain(&vorschau.immer_fehler) {
+        println!("Hinweis: {h}");
+    }
+    for q in &vorschau.nachtrag {
+        println!("Achtung: UStVA {q} ist schon verbucht – danach die Korrektur buchen: belegbar ustva {q} --buchen");
+    }
+    match &versioniert {
+        Some(v) => versioniert_melden(d, v),
+        None => println!("nur geprüft, nichts geschrieben"),
+    }
+    Ok(true)
 }
 
 fn saldo(root: &Path, datum: Option<NaiveDate>) -> Result<bool> {
@@ -361,6 +488,7 @@ fn main() -> ExitCode {
     let ergebnis = daten(cli.daten.as_deref(), !cli.kein_commit).and_then(|d| match cli.befehl {
         Befehl::Import { pdf, force } => import(&d, &pdf, force).map(|_| true),
         Befehl::Pruefen => pruefen(&d),
+        Befehl::Klaeren(x) => klaeren(&d, x),
         Befehl::Saldo { datum } => saldo(&d.root, datum),
         Befehl::Ustva { quartal, buchen } => ustva(&d, &quartal, buchen),
         Befehl::Git { befehl: GitBefehl::Status } => git_status(&d),

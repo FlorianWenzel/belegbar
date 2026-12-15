@@ -6,6 +6,7 @@
 //! ohne Netz wird lokal weitergearbeitet.
 
 use crate::dienste::{self, DienstFehler, Ergebnis, Sicherung, Versioniert, beleg_url, festhalten, git_zum_schreiben, komma};
+use crate::klaeren;
 use belegbar_core::belege::{self as ablage, Begleit, Beleg, BelegStatus, Herkunft, Vorschlag};
 use belegbar_core::{Konfig, Ledger, geld, konto_passt, ustva::quote};
 use belegbar_import::{belegtext, erechnung, regeln::Regelwerk};
@@ -33,7 +34,7 @@ pub struct Angaben {
 }
 
 /// Einzeiliger Text ohne Steuerzeichen; leer → `None`
-fn sauber(s: Option<String>) -> Option<String> {
+pub(crate) fn sauber(s: Option<String>) -> Option<String> {
     let s = s?.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
     (!s.is_empty()).then_some(s)
 }
@@ -74,7 +75,7 @@ impl Angaben {
 
 /// Holt vor einem Schreibvorgang den Stand des Remotes (nur mit `auto_push`). Fehler – meist kein
 /// Netz – verhindern das Schreiben nicht; sie zeigen sich beim Push danach als `push_fehler`.
-fn vorher_holen(root: &Path, commit: bool) -> Ergebnis<()> {
+pub(crate) fn vorher_holen(root: &Path, commit: bool) -> Ergebnis<()> {
     if let Some(g) = git_zum_schreiben(root, &dienste::konfig(root)?, commit)?
         && g.konfig().auto_push
     {
@@ -84,11 +85,11 @@ fn vorher_holen(root: &Path, commit: bool) -> Ergebnis<()> {
 }
 
 /// Geplante Änderung: Pfad relativ zum Datenverzeichnis → neuer Inhalt (`None`: löschen)
-type Aenderungen = BTreeMap<String, Option<Vec<u8>>>;
+pub(crate) type Aenderungen = BTreeMap<String, Option<Vec<u8>>>;
 
 /// Wendet alle Änderungen an und committet sie. `pruefen` läuft nach dem Schreiben und vor dem Commit;
 /// schlägt etwas fehl, ist alles wieder wie vorher.
-fn anwenden(
+pub(crate) fn anwenden(
     root: &Path,
     k: &Konfig,
     commit: bool,
@@ -137,21 +138,30 @@ fn anwenden(
     Ok(v)
 }
 
-fn fehlerfrei(l: &Ledger) -> Ergebnis<()> {
+pub(crate) fn fehlerfrei(l: &Ledger) -> Ergebnis<()> {
     match l.fehler.first() {
         None => Ok(()),
         Some(f) => Err(DienstFehler::konflikt(format!("Journal hat {} Fehler – erst prüfen und beheben: {}", l.fehler.len(), f.meldung))),
     }
 }
 
+/// Inhalt einer Datei nach den bisher geplanten Änderungen (fehlt sie: leer)
+pub(crate) fn lesen(root: &Path, rel: &str, a: &Aenderungen) -> Ergebnis<String> {
+    let roh = match a.get(rel) {
+        Some(Some(b)) => b.clone(),
+        Some(None) => return Ok(String::new()),
+        None => match std::fs::read(root.join(rel)) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+            Err(e) => return Err(DienstFehler::intern(format!("{rel}: {e}"))),
+        },
+    };
+    String::from_utf8(roh).map_err(|_| DienstFehler::konflikt(format!("{rel}: kein gültiges UTF-8")))
+}
+
 /// Hängt `text` an eine Journaldatei an und bindet sie bei Bedarf in `main.beancount` ein.
 fn anhaengen(root: &Path, l: &Ledger, datei: &str, kopf: &str, text: &str, a: &mut Aenderungen) -> Ergebnis<()> {
-    let lesen = |rel: &str| match std::fs::read_to_string(root.join(rel)) {
-        Ok(t) => Ok(t),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        Err(e) => Err(DienstFehler::intern(format!("{rel}: {e}"))),
-    };
-    let mut inhalt = lesen(datei)?;
+    let mut inhalt = lesen(root, datei, a)?;
     if inhalt.is_empty() {
         inhalt = format!("; {kopf}\n");
     } else if !inhalt.ends_with('\n') {
@@ -162,7 +172,7 @@ fn anhaengen(root: &Path, l: &Ledger, datei: &str, kopf: &str, text: &str, a: &m
     a.insert(datei.into(), Some(inhalt.into_bytes()));
     if !l.eingebunden(&root.join(datei)) {
         let haupt = belegbar_core::konfig::HAUPTDATEI;
-        let mut t = lesen(haupt)?;
+        let mut t = lesen(root, haupt, a)?;
         if !t.ends_with('\n') {
             t.push('\n');
         }
@@ -284,7 +294,7 @@ fn name_fuer(b: &Begleit, original: &str) -> String {
 }
 
 /// „Software AG 11,90 €" für Commit-Nachrichten
-fn kurz(b: &Begleit, original: &str) -> String {
+pub(crate) fn kurz(b: &Begleit, original: &str) -> String {
     let w = if b.waehrung == "EUR" { "€" } else { &b.waehrung };
     let betrag = b.betrag.map(|x| format!(" {} {w}", komma(x))).unwrap_or_default();
     format!("{}{betrag}", name_fuer(b, original))
@@ -335,7 +345,7 @@ pub fn hinzufuegen(root: &Path, dateien: &[Datei], angaben: Angaben, quelle: Opt
 }
 
 /// Ein Beleg im Eingang; Fehler, wenn es ihn dort nicht gibt oder seine Begleitdatei kaputt ist.
-fn im_eingang(root: &Path, datei: &str) -> Ergebnis<Beleg> {
+pub(crate) fn im_eingang(root: &Path, datei: &str) -> Ergebnis<Beleg> {
     if !ablage::pfad_sicher(datei) {
         return Err(DienstFehler::ungueltig(format!("ungültiger Pfad: {datei}")));
     }
@@ -388,6 +398,10 @@ pub struct OhneBeleg {
     #[serde(serialize_with = "geld")]
     pub betrag: Decimal,
     pub konto: String,
+    /// noch ungeklärt: beim Zuordnen gleich angeben, wofür es war
+    pub ungeklaert: bool,
+    /// im Dialog änderbar
+    pub klaerbar: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -424,6 +438,8 @@ pub fn ohne_beleg(root: &Path, l: &Ledger, k: &Konfig) -> Ergebnis<Vec<OhneBeleg
             text: b.text.clone(),
             betrag: ablage::zahlbetrag(b, bank),
             konto: ablage::beleg_konto(b, bank),
+            ungeklaert: belegbar_core::klaerung::ist_ungeklaert(b, k),
+            klaerbar: klaeren::aenderbar(b, k),
         })
         .collect())
 }
@@ -492,6 +508,9 @@ pub struct Zugeordnet {
     pub buchung: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hinweis: Option<String>,
+    /// Ergebnis der Klärung, wenn sie im selben Schritt erfolgte
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub klaerung: Option<klaeren::Vorschau>,
     #[serde(flatten)]
     pub versioniert: Versioniert,
 }
@@ -500,12 +519,26 @@ pub struct Zugeordnet {
 /// `belege/rechnungen/<jahr der Buchung>/`, setzt den Status und schreibt die `document`-Direktive nach
 /// `journal/<jahr>/belege.beancount`. Die Monatsdateien des Imports bleiben unberührt.
 pub fn zuordnen(root: &Path, datei: &str, buchung: &str, commit: bool) -> Ergebnis<Zugeordnet> {
+    zuordnen_und_klaeren(root, datei, buchung, None, commit)
+}
+
+/// Wie [`zuordnen`]; mit `klaerung` wird die Buchung im selben Commit geklärt („Wofür war das?").
+pub fn zuordnen_und_klaeren(root: &Path, datei: &str, buchung: &str, klaerung: Option<&klaeren::Angaben>, commit: bool) -> Ergebnis<Zugeordnet> {
     vorher_holen(root, commit)?;
     let k = dienste::konfig(root)?;
-    let l = dienste::laden(root);
+    let mut l = dienste::laden(root);
     fehlerfrei(&l)?;
     let bank = &k.konten.bank;
     let mut b = im_eingang(root, datei)?;
+    let mut a = Aenderungen::new();
+    let plan = match klaerung {
+        Some(an) => {
+            let p = klaeren::planen(root, &k, &mut l, buchung, an, Some(&b.daten), &mut a)?;
+            p.freigeben(an)?;
+            Some(p)
+        }
+        None => None,
+    };
     let (_, ziel) = ablage::schluessel_alle(&l, bank)
         .into_iter()
         .find(|(s, _)| s == buchung)
@@ -517,20 +550,28 @@ pub fn zuordnen(root: &Path, datei: &str, buchung: &str, commit: bool) -> Ergebn
     b.daten.status = BelegStatus::Zugeordnet;
     b.daten.buchung = Some(buchung.into());
     let jahr = ziel.datum.year();
-    let mut a = Aenderungen::new();
     let neu = format!("{}/{jahr}/{}", ablage::RECHNUNGEN, endgueltiger_name(root, &mut b, ziel.datum)?);
     let b = verschieben(root, b, &neu, &mut a)?;
-    let zeilen = ablage::dokument_zeilen(ziel.datum, &ablage::beleg_konto(ziel, bank), &neu, buchung);
+    let konto = plan.as_ref().map_or_else(|| ablage::beleg_konto(ziel, bank), |p| klaeren::beleg_konto_nachher(ziel, p, bank));
+    let zeilen = ablage::dokument_zeilen(ziel.datum, &konto, &neu, buchung);
     let links = links_rel(jahr);
     anhaengen(root, &l, &links, &format!("Belege {jahr}: Verknüpfungen mit Buchungen (von Belegbar, überstehen den Neuimport)"), &zeilen, &mut a)?;
-    let betreff = format!("Beleg zugeordnet: {} → {} vom {}", kurz(&b.daten, dateiname(datei)), ziel.payee, ziel.datum.format("%d.%m.%Y"));
-    let versioniert = anwenden(root, &k, commit, &a, (&betreff, &format!("{datei} → {neu}")), || {
+    let mut betreff = format!("Beleg zugeordnet: {} → {} vom {}", kurz(&b.daten, dateiname(datei)), ziel.payee, ziel.datum.format("%d.%m.%Y"));
+    let mut text = format!("{datei} → {neu}");
+    if let Some(p) = &plan {
+        betreff = klaeren::betreff_mit_beleg(p, &b.daten, dateiname(datei));
+        text = format!("{text}\n{}", p.text);
+    }
+    let versioniert = anwenden(root, &k, commit, &a, (&betreff, &text), || {
         let l = dienste::laden(root);
         fehlerfrei(&l)?;
+        if let Some(p) = &plan {
+            p.pruefen(&l, bank)?;
+        }
         let verknuepft = ablage::zuordnung(root, &l, bank).belege.get(buchung).is_some_and(|d| d.contains(&neu));
         if verknuepft { Ok(()) } else { Err(DienstFehler::intern(format!("{links} wird vom Journal nicht gelesen"))) }
     })?;
-    Ok(Zugeordnet { beleg: b.into(), buchung: buchung.into(), hinweis, versioniert })
+    Ok(Zugeordnet { beleg: b.into(), buchung: buchung.into(), hinweis, klaerung: plan.map(|p| p.vorschau), versioniert })
 }
 
 /// Entfernt die `document`-Direktive dieses Belegs (mit ihren Metadaten) aus dem Text.

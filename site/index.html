@@ -81,8 +81,8 @@
 <h2 id="ablauf">Ein Monat mit Belegbar</h2>
 <ol>
 <li><strong>Kontoauszug importieren</strong> – PDF in der Oberfläche hochladen oder <code>belegbar import Kontoauszug.pdf</code>. Der Auszug wird gegen alten und neuen Saldo geprüft, abgelegt und als Monatsdatei geschrieben.</li>
-<li><strong>Offenes klären</strong> – was keine Regel erkennt, steht mit <code>!</code> auf einem Sammelkonto. Neue Regel ergänzen oder von Hand buchen.</li>
-<li><strong>Prüfen</strong> – <code>belegbar pruefen</code> meldet Fehler mit Datei und Zeile und listet offene Buchungen.</li>
+<li><strong>Ungeklärtes klären</strong> – erkennt Belegbar eine Zahlung nicht, beantworten Sie „Wofür war das?", am besten gleich beim Zuordnen der Rechnung.</li>
+<li><strong>Prüfen</strong> – <code>belegbar pruefen</code> meldet Fehler mit Datei und Zeile und listet ungeklärte Buchungen.</li>
 <li><strong>Quartalsende</strong> – <code>belegbar ustva 2026-Q4</code> zeigt die Kennzahlen; mit <code>--buchen</code> entsteht die Abschlussbuchung.</li>
 </ol>
 <p>Jeder Schritt, der etwas schreibt, ist danach ein Commit in Ihrem Repository.</p>
@@ -119,13 +119,12 @@
 <div class="split">
 <div>
 <h3>Verfügbar</h3>
-<p>Kommandozeilenprogramm <code>belegbar</code> mit Web-Oberfläche, REST-API und MCP-Server; Import von FYRST-Kontoauszügen; Regeln; Prüfungen; Salden; UStVA; Git-Versionierung und Synchronisation. Beleg-Eingang mit E-Rechnungen und Zuordnung zu Buchungen. Desktop-App und Kommandozeile für macOS (Apple Silicon) sowie die Android-App mit Belegerfassung per Kamera gibt es als Vorabversion auf der <a href="download.html">Download-Seite</a>.</p>
+<p>Kommandozeilenprogramm <code>belegbar</code> mit Web-Oberfläche, REST-API und MCP-Server; Import von FYRST-Kontoauszügen; Regeln; Prüfungen; Salden; UStVA; Git-Versionierung und Synchronisation. Beleg-Eingang mit E-Rechnungen und Zuordnung zu Buchungen; dabei wählen Sie gleich aus, wofür das Geld ausgegeben wurde. Desktop-App und Kommandozeile für macOS (Apple Silicon) sowie die Android-App mit Belegerfassung per Kamera gibt es als Vorabversion auf der <a href="download.html">Download-Seite</a>.</p>
 </div>
 <div>
 <h3>Als Nächstes</h3>
 <ul>
 <li>Pakete für Intel-Macs, Windows und Linux <span class="badge">geplant</span></li>
-<li>Beim Zuordnen einer Rechnung gleich auswählen, wofür das Geld ausgegeben wurde <span class="badge">geplant</span></li>
 </ul>
 </div>
 </div>

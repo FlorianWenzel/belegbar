@@ -8,10 +8,13 @@ pub mod regeln;
 pub mod render;
 
 use anyhow::{Context, Result, anyhow, bail};
-use belegbar_core::Konfig;
+use belegbar_core::klaerung::{self, Klaerung};
+use belegbar_core::{Konfig, belege};
 use regeln::Regelwerk;
 use chrono::{Datelike, NaiveDate};
 use regex::Regex;
+use rust_decimal::Decimal;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -233,19 +236,59 @@ pub fn planen_mit(root: &Path, pdf: &Path, force: bool, konfig: &Konfig, frueher
         (true, false) => (force, force || !beleg_da),        // derselbe Auszug: nur mit force ersetzen
         (false, false) => (true, !beleg_da),
     };
+    let bank = &konfig.konten.bank;
+    let klaerungen = klaerungen_finden(root, &a)?;
+    let offen = |(i, b): (usize, &fyrst::Bewegung)| klaerungen[i].as_ref().map_or_else(|| !regeln.vorschlag(b).sicher, |k| k.offen);
     Ok(Vorhaben {
         quelle: pdf.to_path_buf(),
         beleg_kopieren,
         schreiben,
         buchungen: a.bewegungen.len(),
-        offen: a.bewegungen.iter().filter(|b| !regeln.vorschlag(b).sicher).count(),
-        text: render::monatsdatei(&a, &beleg_rel, &regeln, &konfig.konten.bank),
+        offen: a.bewegungen.iter().enumerate().filter(|x| offen(*x)).count(),
+        text: render::monatsdatei_mit(&a, &beleg_rel, &regeln, bank, &klaerungen),
         monat,
         von: a.von,
         bis: a.bis,
         beleg_rel,
         datei_rel,
     })
+}
+
+/// Sucht zu jeder Bewegung des Auszugs die gespeicherte Entscheidung (`klaerungen.toml`).
+///
+/// Maßgeblich ist der Schlüssel der Buchung; gleiche Buchungen zählen wie im Journal durch (`#2`, …).
+/// Alle Buchungen eines Tages stehen im selben Auszug – sonst stimmten die Salden nicht –, deshalb
+/// genügt es, im Auszug zu zählen. Findet sich zu einer Entscheidung keine Buchung mehr (z. B. anders
+/// gelesener Banktext), gilt sie – wie bei den Belegen – für die einzige mit gleichem Datum und Betrag.
+fn klaerungen_finden(root: &Path, a: &fyrst::Auszug) -> Result<Vec<Option<Klaerung>>> {
+    let alle = klaerung::alle(root).map_err(|e| anyhow!(e))?;
+    let mut schluessel: Vec<String> = Vec::new();
+    let mut zaehler: HashMap<String, usize> = HashMap::new();
+    for b in &a.bewegungen {
+        // wie der Schlüssel aus dem gelesenen Journal: dort steht ' statt "
+        let roh = belege::schluessel_aus(b.datum, b.betrag, &render::bank_text(b).replace('"', "'"));
+        let n = zaehler.entry(roh.clone()).or_insert(0);
+        *n += 1;
+        schluessel.push(if *n == 1 { roh } else { format!("{roh}#{n}") });
+    }
+    let mut v: Vec<Option<Klaerung>> = schluessel.iter().map(|s| alle.iter().find(|k| k.buchung == *s).cloned()).collect();
+
+    let datum_betrag = |s: &str| s.rsplit_once('/').map(|(d, _)| d.to_string());
+    for k in alle.iter().filter(|k| !zaehler.contains_key(k.buchung.split('#').next().unwrap_or(""))) {
+        let gleich: Vec<usize> = (0..schluessel.len()).filter(|i| datum_betrag(&schluessel[*i]) == datum_betrag(&k.buchung)).collect();
+        let eindeutig = alle.iter().filter(|x| datum_betrag(&x.buchung) == datum_betrag(&k.buchung)).count() == 1;
+        if let ([i], true) = (gleich.as_slice(), eindeutig) {
+            v[*i] = Some(k.clone());
+        }
+    }
+    for (k, b) in v.iter().zip(&a.bewegungen) {
+        if let Some(k) = k
+            && k.posten.iter().map(|p| p.betrag).sum::<Decimal>() != -b.betrag
+        {
+            bail!("klaerungen.toml: die Posten zu {} ergeben nicht den Bankbetrag", k.buchung);
+        }
+    }
+    Ok(v)
 }
 
 /// Liest einen FYRST-Auszug, legt das PDF unter `belege/bank/<jahr>/` ab (falls noch nicht

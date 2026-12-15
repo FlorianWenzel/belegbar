@@ -76,7 +76,7 @@ fn mcp_ueber_stdio() {
         antworten[1]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(namen, [
         "status", "buchungen", "salden", "ustva", "ustva_buchen", "importieren", "belege_offen", "beleg_hinzufuegen", "beleg_zuordnen",
-        "auslage_buchen", "git_status", "verlauf", "sync"
+        "buchung_klaeren", "auslage_buchen", "git_status", "verlauf", "sync"
     ]);
 
     assert_eq!(antworten[2]["id"], 3);
@@ -187,4 +187,27 @@ fn ohne_git_programm_klare_meldung() {
     assert!(!o.status.success());
     let e = String::from_utf8_lossy(&o.stderr);
     assert!(e.contains("git nicht gefunden"), "{e}");
+}
+
+#[test]
+fn klaeren() {
+    let u = Umgebung::neu("");
+    let o = stdout(&belegbar(&u.daten, &["klaeren"]));
+    let s = o.split_whitespace().next().unwrap().to_string();
+    assert!(s.starts_with("2026-02-10/-3.00/"), "{o}");
+    let o = stdout(&belegbar(&u.daten, &["klaeren", &s]));
+    assert!(o.contains("6837  Expenses:Software"), "{o}");
+    let o = belegbar(&u.daten, &["klaeren", &s, "--konto", "6837", "--ust", "19", "--nur-pruefen"]);
+    assert!(stdout(&o).contains("0,48 €") && stdout(&o).contains("nichts geschrieben"), "{}", stdout(&o));
+    let n = u.anzahl_commits();
+    let pruefen = || belegbar(&u.daten, &["pruefen"]);
+    assert!(!pruefen().status.success() && stdout(&pruefen()).contains("ungeklärt: 2026-02-10"));
+    let o = belegbar(&u.daten, &["klaeren", &s, "--konto", "software-abos", "--text", "Lizenz", "--immer", "--auch-gleiche"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(stdout(&o).contains("mit „Muster Handel KG\" beginnt") && stdout(&o).contains("Commit "), "{}", stdout(&o));
+    assert_eq!(u.anzahl_commits(), n + 1);
+    assert!(pruefen().status.success());
+    assert!(belegbar(&u.daten, &["klaeren", &s, "--zuruecksetzen"]).status.success());
+    assert!(!pruefen().status.success());
+    assert!(!belegbar(&u.daten, &["klaeren", &s, "--konto", "x", "--passt"]).status.success());
 }

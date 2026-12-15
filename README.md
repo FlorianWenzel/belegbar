@@ -15,8 +15,10 @@ filed next to the journal and linked to their bookings.* — [belegbar.dev](http
   `journal/<jahr>/<jahr>-<monat>.beancount` geschrieben (ein weiterer Auszug desselben Monats als
   `<jahr>-<monat>-b.beancount`, siehe [Import](#import-mehrere-auszüge-und-jahreszahlen)).
 - **Buchungsregeln** in `belegbar.toml`: Gegenkonto, Payee, Buchungstext, 19 % Vorsteuer-Aufteilung und
-  Metadaten (z. B. Rechnungsnummern) – ohne Code zu ändern. Nicht erkannte Umsätze landen mit `!` auf
-  einem Sammelkonto.
+  Metadaten (z. B. Rechnungsnummern) – ohne Code zu ändern. Nicht erkannte Umsätze bleiben „Ungeklärt".
+- **„Wofür war das?"**: ungeklärte Buchungen in der Oberfläche klären – auf Wunsch im selben Schritt wie das
+  Zuordnen der Rechnung, mit Steueraufteilung, neuen Konten und „bei … immer so"
+  (siehe [Ungeklärte Buchungen](#ungeklärte-buchungen)).
 - **Prüfen**: Soll = Haben, eröffnete Konten, Salden laut Kontoauszug, vorhandene Belege, offene Posten.
 - **Salden** zu einem Stichtag, mit SKR04-Nummern aus dem Kontenplan.
 - **UStVA** (vierteljährlich): Kz 81/86 (Umsätze 19 %/7 %), Kz 66 (Vorsteuer), Kz 83 und die
@@ -57,6 +59,7 @@ kopieren und anpassen, dann z. B.
 ```sh
 belegbar --daten ~/Buchhaltung import ~/Downloads/Kontoauszug_*.pdf
 belegbar --daten ~/Buchhaltung pruefen
+belegbar --daten ~/Buchhaltung klaeren                 # ungeklärte Buchungen; mit Schlüssel und --konto klären
 belegbar --daten ~/Buchhaltung saldo 2027-01-01        # Stand zum 31.12.2026
 belegbar --daten ~/Buchhaltung ustva 2026-Q4           # Zahlen anzeigen
 belegbar --daten ~/Buchhaltung ustva 2026-Q4 --buchen  # Abschlussbuchung schreiben
@@ -95,6 +98,7 @@ journal/<jahr>/
   <jahr>-<monat>.beancount    importierte Kontoauszüge (vom Import erzeugt; weitere im selben Monat: …-b.beancount)
   ustva.beancount             UStVA-Abschlussbuchungen (von `ustva --buchen` angehängt)
   belege.beancount            Verknüpfungen Beleg ↔ Buchung (von Belegbar)
+  klaerungen.toml             Entscheidungen zu einzelnen Buchungen, für den Neuimport (von Belegbar)
   auslagen.beancount          private Auslagen (von Belegbar)
   manuell.beancount           alles andere, von Hand
 belege/bank/<jahr>/           Kontoauszüge als PDF (vom Import abgelegt)
@@ -129,7 +133,8 @@ Strings sind ein Fehler.
 Der Dateiname richtet sich nach dem Monat des Auszugsendes. Welcher Auszug in einer Monatsdatei steht,
 erkennt Belegbar am Zeitraum in ihrer Kopfzeile (`; FYRST-Kontoauszug 01.03.2026–15.03.2026`):
 
-- derselbe Auszug (gleicher Zeitraum) → übersprungen; mit `--force` werden Monatsdatei **und** PDF ersetzt;
+- derselbe Auszug (gleicher Zeitraum) → übersprungen; mit `--force` werden Monatsdatei **und** PDF ersetzt
+  ([Klärungen](#ungeklärte-buchungen) und Belege bleiben, Änderungen von Hand in der Monatsdatei nicht);
 - ein anderer Auszug desselben Monats → `journal/<jahr>/<jahr>-<monat>-b.beancount` (dann `-c`, …), PDF als
   `belege/bank/<jahr>/Kontoauszug_<von>_bis_<bis>_FYRST.pdf`; `include "journal/*/[0-9]*.beancount"` erfasst
   auch diese Dateien;
@@ -139,6 +144,63 @@ erkennt Belegbar am Zeitraum in ihrer Kopfzeile (`; FYRST-Kontoauszug 01.03.2026
 Das Jahr einer Buchung steht in der Zeile unter der Buchung; fehlt sie, leitet Belegbar es aus dem
 Auszugszeitraum ab (auch über den Jahreswechsel). Buchungen außerhalb von [Beginn − 7 Tage, Ende] des
 Zeitraums sind ein Fehler.
+
+## Ungeklärte Buchungen
+
+**Ungeklärt** ist eine Buchung mit Flag `!` oder auf `konten.ungeklaert`; beides ist in Oberfläche, `pruefen` und API
+derselbe Zustand. „Klären" (Übersicht, Journal, „Buchungen ohne Beleg") fragt **„Wofür war das?"**; beim Zuordnen
+eines Belegs zu einer ungeklärten Buchung erscheint die Frage von selbst, und beides wird **ein** Commit.
+
+- **Konto** nach Name suchen; bei Ausgaben stehen Aufwands-, bei Einnahmen Erlöskonten oben, das zuletzt beim selben
+  Empfänger verwendete als Vorschlag. Ein fehlendes Aufwandskonto legt der Dialog in `konten.beancount` an (Name,
+  SKR04-Nummer nur, wenn man sie angibt; Kontoname daraus abgeleitet, „Büro & Geräte" → `Expenses:BueroGeraete`).
+- **Umsatzsteuer** 19 %, 7 % oder keine: vorbelegt vom Beleg, sonst „keine" mit Hinweis. Das Konto bestimmt die Art:
+  `Income:…` → `ust_19`/`ust_7`, `Expenses:…` und `Assets:…` → `vorsteuer_19`/`vorsteuer_7`, auch bei Erstattungen in
+  Gegenrichtung. Hat ein Erlöskonto `ust`, ist nur dieser Satz möglich. Gerundet wird wie beim Import.
+- **„Passt so"** bestätigt eine Buchung mit `!`, die schon auf einem richtigen Konto steht.
+- **„Bei … immer so"** schreibt eine [Buchungsregel](#buchungsregeln-regel) nach `belegbar.toml` (Kommentare und
+  Formatierung bleiben): `gegenpartei` beginnt mit dem angezeigten Namen, gleiche Richtung. Abgelehnt werden zu kurze
+  oder allgemeine Namen (z. B. PayPal) und Namen, die auch in Buchungen auf anderen Konten vorkommen – diese werden genannt.
+  Andere ungeklärte Buchungen desselben Empfängers lassen sich gleich mit klären.
+- **Ändern**: jede geklärte Buchung lässt sich im Journal wieder öffnen, ändern oder auf „Ungeklärt" zurücksetzen.
+- **Verbuchtes UStVA-Quartal**: Ändert sich dort die Steuer, warnt Belegbar vor dem Speichern (API: `nachtrag_ok`);
+  danach greift der [Nachtrag](#ustva).
+
+### Wo die Entscheidung steht
+
+Maßgeblich ist das **Journal**: Belegbar ändert dort nur die Zeilen der einen Buchung (Flag, Text, Gegenbuchungen), der
+Rest der Datei bleibt Byte für Byte gleich. Weil `import --force` die Monatsdateien neu schreibt, steht das Ergebnis
+zusätzlich in `journal/<jahr>/klaerungen.toml`:
+
+```toml
+version = 1
+
+[[klaerung]]
+buchung = "2026-02-10/-3.00/1983942d"
+payee = "Muster Handel KG"
+text = "Druckerpapier"
+posten = [
+  { konto = "Expenses:Buerobedarf", betrag = "2.52" },
+  { konto = "Assets:Vorsteuer:Satz19", betrag = "0.48" },
+]
+```
+
+`buchung` ist derselbe Schlüssel wie bei den [Belegen](#zuordnung), gleiche Buchungen eines Tages heißen `…#2`, `…#3`.
+Rangfolge beim Import: **Eintrag in `klaerungen.toml` → erste passende Regel → ungeklärt**. Ergeben die Regeln schon
+dasselbe (nach „immer so"), entfällt der Eintrag, damit spätere Änderungen an der Regel wirken. `offen = true` hält eine
+Buchung ungeklärt, obwohl eine Regel passt. Eine nicht lesbare Datei bricht den Import ab. Wer in einer Monatsdatei von
+Hand ändert, verliert das beim Neuimport wie bisher. Klären auf zwei Geräten ohne Netz kann in Monatsdatei oder
+`klaerungen.toml` einen Konflikt ergeben; `sync` meldet ihn.
+
+Auf der Kommandozeile:
+
+```sh
+belegbar klaeren                                        # Liste mit Schlüsseln
+belegbar klaeren 2026-02-10/-3.00/1983942d              # Konten und Vorschläge
+belegbar klaeren 2026-02-10/-3.00/1983942d --konto 6815 --ust 19 --text "Druckerpapier" [--immer] [--auch-gleiche]
+belegbar klaeren <schlüssel> --beleg belege/eingang/2026/… --konto …   # Beleg im selben Commit zuordnen
+belegbar klaeren <schlüssel> --neues-konto "Bürobedarf" [--skr04 6815] # oder --passt, --zuruecksetzen; --nur-pruefen, --nachtrag
+```
 
 ## Belege
 
@@ -192,6 +254,9 @@ funktioniert auch für früher importierte Auszüge. Mehrere gleiche Umsätze am
 Passt ein Schlüssel nicht mehr, gilt die einzige Buchung mit gleichem Datum und Betrag; sonst erscheint die
 Verknüpfung unter „Verknüpfungen ohne Buchung". API und MCP zeigen den Beleg an der Buchung als Metadatum
 `beleg_datei`. Wer eine Buchung von Hand schreibt, kann `beleg_datei: "belege/rechnungen/…"` auch direkt angeben.
+
+Ist die Buchung noch [ungeklärt](#ungeklärte-buchungen), fragt Belegbar dabei „Wofür war das?" und speichert beides in
+einem Commit.
 
 Im Journal lässt sich eine Zuordnung wieder lösen; der Beleg kommt zurück in den Eingang.
 
@@ -319,7 +384,7 @@ auto_push = true
 ### Buchungsregeln (`[[regel]]`)
 
 Die Regeln werden in der Reihenfolge der Datei geprüft; die **erste passende** gewinnt. Passt keine,
-wird die Bewegung mit Flag `!` auf `konten.ungeklaert` gebucht (Payee = Gegenpartei, Text = die ersten
+bleibt die Bewegung [ungeklärt](#ungeklärte-buchungen): Flag `!` auf `konten.ungeklaert` (Payee = Gegenpartei, Text = die ersten
 80 Zeichen des Verwendungszwecks).
 
 | Schlüssel | Art | Bedeutung |
@@ -333,11 +398,13 @@ wird die Bewegung mit Flag `!` auf `konten.ungeklaert` gebucht (Payee = Gegenpar
 | `text` | Pflicht | Vorlage für den Buchungstext |
 | `konto` | Pflicht | Gegenkonto (Vorlage) |
 | `vorsteuer` | optional | `19`: Brutto in netto + 19 % Vorsteuer aufteilen (netto kaufmännisch auf Cent gerundet, Vorsteuer = Differenz) |
+| `ust_satz` | optional | statt `vorsteuer`: `19` oder `7`, aufgeteilt nach Kontoart – `Income:…` mit Umsatzsteuer, sonst mit Vorsteuer |
 | `meta` | optional | Tabelle `{ schluessel = "Vorlage" }` mit festen Metadaten |
 | `meta_regex` | optional | Tabelle `{ schluessel = 'regex' }`: Wert = erste Gruppe (sonst ganzer Treffer); passt der Ausdruck nicht, entfällt das Metadatum |
 | `beleg_noetig` | optional | `false`: Buchungen dieser Regel brauchen keinen Beleg (Bankentgelte, USt-Erstattungen, Beiträge) |
 
-Platzhalter in Vorlagen: `{monat}` (MM/JJJJ des Buchungsdatums), `{1}` … `{9}` (Gruppen aus `regex`),
+Platzhalter in Vorlagen: `{monat}` (MM/JJJJ des Buchungsdatums), `{gegenpartei}`,
+`{zweck}` (die ersten 80 Zeichen des Banktextes), `{1}` … `{9}` (Gruppen aus `regex`),
 `{finanzamt}`, `{firma}`, `{konten.bank}`, `{konten.vorsteuer_19}`, `{konten.ust_19}`, `{konten.ust_forderung}`,
 `{konten.ust_verbindlichkeit}`, `{konten.ungeklaert}`; `{{` und `}}` für geschweifte Klammern. Metadaten erscheinen in der Buchung
 erst aus `meta`, dann aus `meta_regex`, jeweils alphabetisch.
@@ -442,9 +509,10 @@ Einstellungen); „Einstellungen" zeigt den MCP-Befehl samt Header. `belegbar mc
 Ein Token in `belegbar.toml` gibt es bewusst nicht – die Datei ist versioniert.
 
 Werkzeuge: `status`, `buchungen`, `salden`, `ustva`, `belege_offen`, `git_status`, `verlauf` (lesend) sowie
-`ustva_buchen`, `importieren`, `beleg_hinzufuegen`, `beleg_zuordnen`, `auslage_buchen` (schreiben ins Journal und committen; Ergebnis mit `commit` und ggf. `push_fehler`) und
+`ustva_buchen`, `importieren`, `beleg_hinzufuegen`, `beleg_zuordnen`, `buchung_klaeren`, `auslage_buchen` (schreiben ins Journal und committen; Ergebnis mit `commit` und ggf. `push_fehler`) und
 `sync` (git: holt, rebased und pusht). Die Anleitung des Servers nennt die Firma und die Konten aus
-`belegbar.toml` und dass jede Änderung ein git-Commit wird.
+`belegbar.toml` und dass jede Änderung ein git-Commit wird. `buchung_klaeren` nur mit `buchung` liefert Konten und
+Vorschläge, ohne zu schreiben; mit `nur_pruefen` eine Vorschau. `beleg_zuordnen` nimmt dieselben Angaben als `klaerung`.
 
 ## PDF-Text ohne poppler
 
@@ -571,9 +639,12 @@ die eingebaute Extraktion. Kontoauszüge wählt man im Import über die Dateiaus
 commit, push_fehler?}`), `GET /api/git` (Status oder
 `{aktiv: false, grund}`), `POST /api/git/sync`, `GET /api/verlauf?n=20`, `GET /api/belege` (Eingang mit
 Vorschlägen, Buchungen ohne Beleg), `POST /api/belege` (multipart: `datei`, bei einer Datei auch `datum`, `betrag`,
-…), `POST /api/belege/zuordnen` (`{datei, buchung}`), `POST /api/belege/loesen` (`{datei}`),
+…), `POST /api/belege/zuordnen` (`{datei, buchung, klaerung?}`), `POST /api/belege/loesen` (`{datei}`),
 `POST /api/belege/aendern` (`{datei, angaben, ignorieren}`), `POST /api/auslagen` (multipart: `datei` oder
-`eingang`, dazu `datum`, `betrag`, `lieferant`, `text`, `konto`, `ust_satz`), `GET /api/aufwandskonten`. Die Antworten von Import und
+`eingang`, dazu `datum`, `betrag`, `lieferant`, `text`, `konto`, `ust_satz`), `GET /api/aufwandskonten`,
+`GET /api/buchungen/klaeren?buchung=&beleg=` (Konten, Vorschläge, Vorbelegung), `POST /api/buchungen/klaeren`
+(`buchung` und genau eines von `konto`, `neues_konto: {name, skr04?}`, `bestaetigen`, `zuruecksetzen`; optional `ust_satz`,
+`text`, `immer`, `muster`, `auch: [schlüssel]`, `nachtrag_ok`, `beleg` zum Zuordnen im selben Commit, `nur_pruefen` für die Vorschau). Die Antworten von Import und
 UStVA-Buchung enthalten `commit` (`{hash, nachricht}` oder `null`) und bei fehlgeschlagenem Auto-Push
 `push_fehler`. Belege unter `/belege/…`. Zugriff nur von localhost (Origin-/Host-Prüfung für alle Pfade);
 mit Token zusätzlich `Authorization: Bearer` für `/api` und `/mcp`. XML-Belege werden nur als Text ausgeliefert. `GET /api/status` enthält `warnungen`
@@ -592,7 +663,7 @@ E-Rechnungen, Auswertung von Belegtext),
 `crates/server` (axum, REST, MCP über HTTP und stdio), `crates/cli` (Programm `belegbar`), `crates/app`
 (Tauri-App für Desktop und Android), `web/` (Oberfläche).
 
-Die git-Integrationstests (`crates/server/tests/git.rs`) laufen je einmal mit dem git-Programm (`cli::…`)
+Die git-Integrationstests (`crates/server/tests/git.rs`, `belege.rs`, `klaeren.rs`) laufen je einmal mit dem git-Programm (`cli::…`)
 und mit libgit2 (`libgit2::…`).
 
 ## Lizenz

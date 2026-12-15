@@ -177,7 +177,7 @@ onBeforeUnmount(() => {
           <i :class="n.icon" aria-hidden="true" />
           <span class="nav-label">{{ n.label }}</span>
           <span v-if="n.to === '/' && anzahlFehler" class="nav-badge fehler" v-tooltip.right="'Fehler im Journal'">{{ anzahlFehler }}</span>
-          <span v-else-if="n.to === '/journal' && anzahlOffen" class="nav-badge offen" v-tooltip.right="'Offene Posten'">{{ anzahlOffen }}</span>
+          <span v-else-if="n.to === '/journal' && anzahlOffen" class="nav-badge offen" v-tooltip.right="'Ungeklärte Buchungen'">{{ anzahlOffen }}</span>
           <span v-else-if="n.to === '/belege' && belegeOffen" class="nav-badge offen" v-tooltip.right="'Belege ohne Buchung'">{{ belegeOffen }}</span>
         </RouterLink>
       </nav>

@@ -83,7 +83,8 @@ auto_push = false
 
 # ── Buchungsregeln ─────────────────────────────────────────────────────────
 # Jede Bankbewegung wird gegen die Regeln in dieser Reihenfolge geprüft; die erste
-# passende gewinnt. Passt keine, wird sie mit "!" auf konten.ungeklaert gebucht.
+# passende gewinnt. Passt keine, bleibt sie ungeklärt ("!" auf konten.ungeklaert); in der Oberfläche
+# gibt man dann an, wofür sie war. "Bei ... immer so" schreibt eine Regel in diese Datei.
 #
 # Bedingungen (alle angegebenen müssen zutreffen):
 #   enthaelt    = ["…", "…"]   Text enthält mindestens einen Begriff (Groß-/Kleinschreibung zählt)
@@ -93,7 +94,7 @@ auto_push = false
 #
 # Ergebnis:
 #   payee, text   Vorlagen mit {monat} (MM/JJJJ des Buchungsdatums), {1}…{9},
-#                 {finanzamt}, {firma}, {konten.bank|vorsteuer_19|ust_forderung|ungeklaert}
+#                 {gegenpartei}, {zweck}, {finanzamt}, {firma}, {konten.bank|vorsteuer_19|ust_forderung|ungeklaert}
 #   konto         Gegenkonto (auch als Vorlage, z. B. "{konten.ust_forderung}")
 #   vorsteuer     = 19 → Bruttobetrag in netto (kaufmännisch auf Cent gerundet) und
 #                 19 % Vorsteuer auf konten.vorsteuer_19 aufteilen

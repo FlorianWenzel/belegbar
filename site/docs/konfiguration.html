@@ -91,7 +91,7 @@ termine = [
 </tbody></table></div>
 
 <h2 id="regel">Buchungsregeln <code>[[regel]]</code></h2>
-<p>Jede Bankbewegung wird gegen die Regeln in der Reihenfolge der Datei geprüft; die <strong>erste passende</strong> gewinnt. Eine Regel passt, wenn <em>alle</em> angegebenen Bedingungen zutreffen. Passt keine, wird die Bewegung mit Flag <code>!</code> auf <code>konten.ungeklaert</code> gebucht (Payee = Gegenpartei, Text = die ersten 80 Zeichen des Verwendungszwecks).</p>
+<p>Jede Bankbewegung wird gegen die Regeln in der Reihenfolge der Datei geprüft; die <strong>erste passende</strong> gewinnt. Eine Regel passt, wenn <em>alle</em> angegebenen Bedingungen zutreffen. Passt keine, bleibt die Bewegung <a href="belege.html#klaeren">ungeklärt</a> und wird mit Flag <code>!</code> auf <code>konten.ungeklaert</code> gebucht (Payee = Gegenpartei, Text = die ersten 80 Zeichen des Verwendungszwecks).</p>
 <div class="table-scroll"><table>
 <thead><tr><th scope="col">Schlüssel</th><th scope="col">Art</th><th scope="col">Bedeutung</th></tr></thead>
 <tbody>
@@ -104,6 +104,7 @@ termine = [
 <tr><td><code>text</code></td><td>Pflicht</td><td>Vorlage für den Buchungstext</td></tr>
 <tr><td><code>konto</code></td><td>Pflicht</td><td>Gegenkonto (Vorlage); bei <code>vorsteuer</code> das Nettokonto</td></tr>
 <tr><td><code>vorsteuer</code></td><td>optional</td><td><code>19</code>: Brutto in netto + 19&nbsp;% Vorsteuer aufteilen (netto kaufmännisch auf Cent gerundet, Vorsteuer = Differenz). Derzeit nur 19.</td></tr>
+<tr><td><code>ust_satz</code></td><td>optional</td><td>Statt <code>vorsteuer</code>: <code>19</code> oder <code>7</code>. Das Konto bestimmt die Art: <code>Income:…</code> mit Umsatzsteuer, sonst mit Vorsteuer</td></tr>
 <tr><td><code>meta</code></td><td>optional</td><td>Tabelle <code>{ schluessel = "Vorlage" }</code> mit festen Metadaten</td></tr>
 <tr><td><code>meta_regex</code></td><td>optional</td><td>Tabelle <code>{ schluessel = 'regex' }</code>: Wert = erste Gruppe (sonst ganzer Treffer); passt der Ausdruck nicht, entfällt das Metadatum</td></tr>
 </tbody></table></div>
@@ -115,6 +116,8 @@ termine = [
 <thead><tr><th scope="col">Platzhalter</th><th scope="col">Wert</th></tr></thead>
 <tbody>
 <tr><td><code>{monat}</code></td><td>Monat des Buchungsdatums als <code>MM/JJJJ</code></td></tr>
+<tr><td><code>{gegenpartei}</code></td><td>Gegenpartei laut Bank</td></tr>
+<tr><td><code>{zweck}</code></td><td>die ersten 80 Zeichen des Banktextes</td></tr>
 <tr><td><code>{1}</code> … <code>{9}</code></td><td>Gruppen aus <code>regex</code></td></tr>
 <tr><td><code>{finanzamt}</code></td><td><code>firma.finanzamt</code></td></tr>
 <tr><td><code>{firma}</code></td><td><code>firma.name</code></td></tr>

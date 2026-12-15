@@ -163,6 +163,27 @@ impl Konten {
         v.extend(self.ust_7.as_deref());
         v
     }
+
+    /// Steuerkonto zum Aufteilen eines Bruttobetrags auf `konto`: Umsatzsteuer bei Erlöskonten
+    /// (`Income:…`), Vorsteuer bei Aufwand und Anschaffungen (`Expenses:…`, `Assets:…`). Das Konto
+    /// entscheidet, nicht die Richtung – so wird auch eine Erstattung richtig korrigiert.
+    pub fn steuerkonto(&self, konto: &str, satz: u32) -> Result<&str, String> {
+        let erloes = konto.starts_with("Income:");
+        if !erloes && !konto.starts_with("Expenses:") && !konto.starts_with("Assets:") {
+            return Err(format!("{konto}: auf diesem Konto fällt keine Umsatzsteuer an – bitte „keine\" wählen"));
+        }
+        let (konto, rolle) = match (erloes, satz) {
+            (true, 19) => (Some(&self.ust_19), "ust_19"),
+            (true, 7) => (self.ust_7.as_ref(), "ust_7"),
+            (false, 19) => (Some(&self.vorsteuer_19), "vorsteuer_19"),
+            (false, 7) => (self.vorsteuer_7.as_ref(), "vorsteuer_7"),
+            _ => return Err(format!("Steuersatz {satz} % – möglich sind 19, 7 oder keine")),
+        };
+        let art = if erloes { "Umsatzsteuer" } else { "Vorsteuer" };
+        konto
+            .map(String::as_str)
+            .ok_or_else(|| format!("für {satz} % {art} fehlt das Konto `{rolle}` in belegbar.toml ([konten])"))
+    }
 }
 
 impl Default for Konten {
@@ -220,6 +241,10 @@ pub struct RegelDef {
     /// Steuersatz der enthaltenen Vorsteuer; derzeit nur 19
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vorsteuer: Option<u32>,
+    /// Enthaltene Steuer, 19 oder 7: Umsatzsteuer bei Erlöskonten (`Income:…`), sonst Vorsteuer.
+    /// Statt `vorsteuer`, wenn es um 7 % oder um Einnahmen geht.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ust_satz: Option<u32>,
     /// Metadaten mit festem Wert (Vorlage)
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub meta: BTreeMap<String, String>,
@@ -269,6 +294,15 @@ impl Konfig {
                 && v != 19
             {
                 return Err(format!("Regel {}: vorsteuer = {v} – unterstützt wird nur 19", r.bezeichnung(i)));
+            }
+            match r.ust_satz {
+                Some(_) if r.vorsteuer.is_some() => {
+                    return Err(format!("Regel {}: entweder `vorsteuer` oder `ust_satz`, nicht beides", r.bezeichnung(i)));
+                }
+                Some(v) if v != 19 && v != 7 => {
+                    return Err(format!("Regel {}: ust_satz = {v} – möglich sind 19 und 7", r.bezeichnung(i)));
+                }
+                _ => {}
             }
         }
         Ok(k)
@@ -359,6 +393,21 @@ konto = "Expenses:Bankgebuehren"
         assert_eq!(k.belege, BelegeKonfig { tage_vorher: 10, tage_nachher: 30 });
         assert_eq!(k.konten.gesellschafter_verrechnung, "Liabilities:Gesellschafter:Verrechnung");
         assert!(k.fristen.ustva);
+    }
+
+    #[test]
+    fn steuerkonten_nach_kontoart() {
+        let mut k = Konten::default();
+        assert_eq!(k.steuerkonto("Expenses:X", 19), Ok("Assets:Vorsteuer:Satz19"));
+        assert_eq!(k.steuerkonto("Income:X", 19), Ok("Liabilities:Umsatzsteuer:Satz19"));
+        assert!(k.steuerkonto("Expenses:X", 7).unwrap_err().contains("vorsteuer_7"));
+        assert!(k.steuerkonto("Income:X", 7).unwrap_err().contains("ust_7"));
+        assert!(k.steuerkonto("Equity:X", 19).is_err() && k.steuerkonto("Expenses:X", 16).is_err());
+        k.ust_7 = Some("Liabilities:U7".into());
+        assert_eq!(k.steuerkonto("Income:X", 7), Ok("Liabilities:U7"));
+        let regel = |z: &str| Konfig::aus_text(&format!("[[regel]]\npayee = \"a\"\ntext = \"b\"\nkonto = \"c\"\n{z}"));
+        assert_eq!(regel("ust_satz = 7").unwrap().regeln[0].ust_satz, Some(7));
+        assert!(regel("ust_satz = 16").is_err() && regel("ust_satz = 19\nvorsteuer = 19").is_err());
     }
 
     #[test]

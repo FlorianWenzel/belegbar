@@ -175,6 +175,9 @@ code {
 
 .lade { display: grid; place-items: center; padding: 3rem 0; }
 
+/* small buttons that should be easy to hit with a finger */
+@media (pointer: coarse) { .p-button.tippbar { min-height: 2.5rem; padding-inline: 0.9rem; } }
+
 /* App lock */
 .sperre { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 2rem; text-align: center; }
 .sperre h1 { margin: 0; font-size: 1.25rem; }
