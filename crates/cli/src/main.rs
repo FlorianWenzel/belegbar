@@ -77,7 +77,7 @@ enum Befehl {
     Serve {
         #[arg(long, default_value_t = 7337)]
         port: u16,
-        /// Verzeichnis der gebauten Web-Oberfläche. Sonst $BELEGBAR_WEB, sonst web/dist im Quellbaum.
+        /// Verzeichnis der gebauten Web-Oberfläche. Sonst $BELEGBAR_WEB, sonst web/ neben dem Programm, sonst web/dist im Quellbaum.
         #[arg(long, value_name = "VERZEICHNIS")]
         web: Option<PathBuf>,
         /// Zugriffstoken für /api und /mcp verlangen (Authorization: Bearer …; die Oberfläche bekommt
@@ -324,6 +324,11 @@ fn ustva(d: &Daten, spec: &str, buchen: bool) -> Result<bool> {
 fn serve(d: Daten, port: u16, web: Option<PathBuf>, token: Option<String>) -> Result<bool> {
     let web = web
         .or_else(|| std::env::var_os("BELEGBAR_WEB").map(PathBuf::from))
+        // Release-Archiv: web/ liegt neben dem Programm
+        .or_else(|| {
+            let neben = std::env::current_exe().ok()?.parent()?.join("web");
+            neben.join("index.html").exists().then_some(neben)
+        })
         .unwrap_or_else(belegbar_server::standard_web);
     let token = token
         .or_else(|| std::env::var(belegbar_server::TOKEN_UMGEBUNG).ok())
