@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Belegbar – Buchhaltung im Klartext für die GmbH</title>
+<meta name="description" content="Belegbar: Buchhaltung im Klartext für kleine Kapitalgesellschaften. Kontoauszüge importieren, Regeln, Saldenabgleich, UStVA – lokal, im eigenen Git-Repository, mit MCP für KI-Assistenten.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/de/">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="./"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
+<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="docs/">Doku</a></li><li><a href="download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../" hreflang="en" lang="en">English</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+
+<div class="wrap">
+<section class="hero" aria-labelledby="titel">
+<p class="eyebrow">Buchhaltung im Klartext</p>
+<h1 id="titel">Die Buchhaltung Ihrer GmbH – als Text, im eigenen Git-Repository.</h1>
+<p class="lead">Belegbar liest Ihre Kontoauszüge ein, ordnet die Umsätze mit Regeln zu, prüft das Journal gegen die Salden der Bank und berechnet die Zahlen für die Umsatzsteuer-Voranmeldung. Lokal, quelloffen, ohne Abo.</p>
+<div class="buttons">
+<a class="button" href="download.html"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Download</a>
+<a class="button secondary" href="docs/schnellstart.html"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Schnellstart</a>
+<a class="button secondary" href="https://github.com/FlorianWenzel/belegbar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg>Quellcode auf GitHub</a>
+</div>
+</section>
+
+<section class="section" aria-labelledby="bilder">
+<h2 id="bilder">Bildschirmfotos</h2>
+<p class="small muted">Alle Bilder zeigen frei erfundene Demodaten. Zum Vergrößern anklicken.</p>
+<h3>Web-Oberfläche und Desktop-App</h3>
+<ul class="shots">
+<li><figure><a href="../assets/img/uebersicht-hell.webp"><picture><source srcset="../assets/img/uebersicht-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="../assets/img/uebersicht-hell.webp" alt="Übersicht mit Bankguthaben, Kontensalden, Prüfstatus ohne Fehler und anstehenden Fristen" width="1600" height="1075" decoding="async"></picture></a><figcaption><strong>Übersicht</strong> Salden, Prüfergebnis und Fristen</figcaption></figure></li>
+<li><figure><a href="../assets/img/journal-hell.webp"><picture><source srcset="../assets/img/journal-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="../assets/img/journal-hell.webp" alt="Journal mit Liste aller Buchungen, eine ist zum Prüfen markiert" width="1600" height="1075" decoding="async"></picture></a><figcaption><strong>Journal</strong> Jede Buchung mit Kontoauszug und Beleg</figcaption></figure></li>
+<li><figure><a href="../assets/img/klaeren-hell.webp"><picture><source srcset="../assets/img/klaeren-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="../assets/img/klaeren-hell.webp" alt="Dialog Wofür war das: Auswahl Bürobedarf, Umsatzsteuer 19 Prozent und Aufteilung in Netto und Vorsteuer" width="1600" height="1075" loading="lazy" decoding="async"></picture></a><figcaption><strong>Zuordnen</strong> Rechnung anhängen und sagen, wofür sie war</figcaption></figure></li>
+<li><figure><a href="../assets/img/ustva-hell.webp"><picture><source srcset="../assets/img/ustva-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="../assets/img/ustva-hell.webp" alt="Umsatzsteuer-Voranmeldung mit den Kennzahlen 81, 66 und 83" width="1600" height="1075" loading="lazy" decoding="async"></picture></a><figcaption><strong>UStVA</strong> Kennzahlen zum Übertragen in ELSTER</figcaption></figure></li>
+</ul>
+<h3>Android-App</h3>
+<ul class="shots shots-handy">
+<li><figure><a href="../assets/img/android-belege-hell.webp"><picture><source srcset="../assets/img/android-belege-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="../assets/img/android-belege-hell.webp" alt="Android-App: Belege mit den Knöpfen Scannen, Bilder und Datei" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Scannen</strong> Belege per Kamera, Bild oder Datei erfassen</figcaption></figure></li>
+<li><figure><a href="../assets/img/android-erkennung-hell.webp"><picture><img src="../assets/img/android-erkennung-hell.webp" alt="Android-App: Foto eines Kassenbons, darunter automatisch ausgefüllte Felder" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Auslesen</strong> Datum, Betrag und Lieferant vorausgefüllt</figcaption></figure></li>
+<li><figure><a href="../assets/img/android-uebersicht-hell.webp"><picture><source srcset="../assets/img/android-uebersicht-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="../assets/img/android-uebersicht-hell.webp" alt="Android-App: Übersicht mit Bankguthaben und Salden" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Übersicht</strong> Dieselben Bücher, per Git abgeglichen</figcaption></figure></li>
+</ul>
+</section>
+
+<section class="section" aria-labelledby="beispiel">
+<h2 id="beispiel">So sieht eine Buchung aus</h2>
+<div class="split">
+<div>
+<pre aria-label="Beispielbuchung im Journal"><code>2026-01-05 * "Software AG" "Cloud Office 01/2026"
+  beleg: "belege/bank/2026/Kontoauszug_2026-01_FYRST.pdf"
+  bank: "Software AG RE100001 Cloud Office Basis"
+  rechnung: "RE100001"
+  Expenses:Software                             10.00 EUR
+  Assets:Vorsteuer:Satz19                        1.90 EUR
+  Assets:Bank:Giro                             -11.90 EUR</code></pre>
+</div>
+<div>
+<p>Eine Lastschrift vom Kontoauszug, von einer Regel erkannt: 11,90 € brutto, aufgeteilt in 10,00 € Aufwand und 1,90 € Vorsteuer. Die Buchung verweist auf den Kontoauszug als Beleg, behält den Originaltext der Bank und die Rechnungsnummer.</p>
+<p>Das ist das ganze Format: Datum, Flag (<code>*</code> geprüft, <code>!</code> offen), Payee, Text, Metadaten, Postings. Es ist eine Teilmenge von <a href="https://github.com/beancount/beancount">Beancount</a> und lässt sich damit unabhängig gegenprüfen.</p>
+<p><a href="docs/journalformat.html">Mehr zum Journalformat</a></p>
+</div>
+</div>
+</section>
+
+<section class="section" aria-labelledby="funktionen">
+<h2 id="funktionen">Was Belegbar kann</h2>
+<ul class="features"><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Journal im Klartext</h3><p>Alle Buchungen stehen als Text in Dateien, die Sie lesen, durchsuchen und von Hand ändern können – kompatibel mit Beancount und Fava.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg>In Ihrem eigenen Git-Repository</h3><p>Jede Änderung durch Belegbar ist genau ein Commit mit genau den betroffenen Dateien, auf Wunsch signiert. <code>sync</code> gleicht mit Ihrem Remote ab.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h3"/></svg>Jede Buchung mit Beleg</h3><p>Rechnungen und Quittungen liegen neben dem Journal und hängen an ihrer Buchung. ZUGFeRD und XRechnung liest Belegbar exakt aus; eine Liste zeigt, wo noch ein <a href="docs/belege.html">Beleg</a> fehlt.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Import von Kontoauszügen</h3><p>Kontoauszüge als PDF einlesen (derzeit FYRST). Buchungsregeln in <code>belegbar.toml</code> ordnen Gegenkonto, Text und Vorsteuer zu – ohne Code.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v18M5 21h14M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></svg>Prüfungen</h3><p>Soll = Haben, eröffnete Konten, Saldenabgleich gegen jeden Kontoauszug, vorhandene Belege und offene Posten – mit Datei und Zeile.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 5L5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>UStVA-Kennzahlen</h3><p>Vierteljährliche Zahlen für die Umsatzsteuer-Voranmeldung (Kz 81, 86, 66, 83) und die Abschlussbuchung der Umsatzsteuer- und Vorsteuerkonten.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h1M4 12h1M4 18h1"/></svg>SKR04 im Kontenplan</h3><p>Konten tragen ihre SKR04-Nummer als Metadatum. Die Salden zu einem Stichtag sind damit die Grundlage für die E-Bilanz.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Web-Oberfläche</h3><p>Übersicht, Journal mit Suche und Beleg-Ansicht, PDF-Import, UStVA und Verlauf – lokal im Browser, dazu eine REST-API.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2v6M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v5"/></svg>MCP für KI-Assistenten</h3><p>Claude und andere MCP-Clients können Ihre Bücher lesen, prüfen und – nach Rückfrage – importieren oder verbuchen. Über stdio oder HTTP.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Lokal, ohne Cloud</h3><p>Belegbar läuft auf Ihrem Rechner und lauscht nur auf 127.0.0.1. Ihre Daten bleiben in Ihrem Repository – es gibt keinen Belegbar-Server.</p></li></ul>
+</section>
+
+<section class="section" aria-labelledby="ablauf">
+<h2 id="ablauf">Ein Monat mit Belegbar</h2>
+<ol>
+<li><strong>Kontoauszug importieren</strong> – PDF in der Oberfläche hochladen oder <code>belegbar import Kontoauszug.pdf</code>. Der Auszug wird gegen alten und neuen Saldo geprüft, abgelegt und als Monatsdatei geschrieben.</li>
+<li><strong>Ungeklärtes klären</strong> – erkennt Belegbar eine Zahlung nicht, beantworten Sie „Wofür war das?", am besten gleich beim Zuordnen der Rechnung.</li>
+<li><strong>Prüfen</strong> – <code>belegbar pruefen</code> meldet Fehler mit Datei und Zeile und listet ungeklärte Buchungen.</li>
+<li><strong>Quartalsende</strong> – <code>belegbar ustva 2026-Q4</code> zeigt die Kennzahlen; mit <code>--buchen</code> entsteht die Abschlussbuchung.</li>
+</ol>
+<p>Jeder Schritt, der etwas schreibt, ist danach ein Commit in Ihrem Repository.</p>
+</section>
+
+<section class="section" aria-labelledby="fuer-wen">
+<h2 id="fuer-wen">Für wen – und für wen nicht</h2>
+<div class="split">
+<div>
+<h3>Passt, wenn Sie …</h3>
+<ul class="checklist yes">
+<li>eine kleine GmbH (oder UG) mit überschaubarem Zahlungsverkehr führen,</li>
+<li>Ihre Bücher selbst vorbereiten und sie verstehen wollen,</li>
+<li>mit Kommandozeile, Textdateien und Git zurechtkommen,</li>
+<li>Ihre Daten lieber in einem eigenen Repository als in einer Cloud haben,</li>
+<li>Ihre Buchhaltung mit einem KI-Assistenten wie Claude durchgehen möchten.</li>
+</ul>
+</div>
+<div>
+<h3>Passt (noch) nicht, wenn …</h3>
+<ul class="checklist no">
+<li>Sie einen Steuerberater ersetzen möchten – Belegbar bereitet vor, Jahresabschluss und Steuererklärungen gehören in fachkundige Hände,</li>
+<li>Ihr Konto nicht bei FYRST liegt – das ist derzeit der einzige Importer,</li>
+<li>Sie in anderen Währungen als Euro buchen oder Bestände führen,</li>
+<li>Sie innergemeinschaftliche Geschäfte, Reverse-Charge oder eine monatliche Voranmeldung abbilden müssen – die UStVA kennt Umsätze und Steuer zu 19 % und 7 % (Kz 81, 86, 66, 83), aber keine Sonderfälle,</li>
+<li>Sie eine zertifizierte Software mit GoBD-Testat brauchen.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="section" aria-labelledby="stand">
+<h2 id="stand">Stand der Entwicklung</h2>
+<div class="split">
+<div>
+<h3>Verfügbar</h3>
+<p>Kommandozeilenprogramm <code>belegbar</code> mit Web-Oberfläche, REST-API und MCP-Server; Import von FYRST-Kontoauszügen; Regeln; Prüfungen; Salden; UStVA; Git-Versionierung und Synchronisation. Beleg-Eingang mit E-Rechnungen und Zuordnung zu Buchungen; dabei wählen Sie gleich aus, wofür das Geld ausgegeben wurde. Desktop-App und Kommandozeile für Windows, macOS und Linux sowie die Android-App mit Belegerfassung per Kamera gibt es als Vorabversion auf der <a href="download.html">Download-Seite</a>.</p>
+</div>
+<div>
+<h3>Als Nächstes</h3>
+<ul>
+<li>Kontoauszüge weiterer Banken: bisher liest Belegbar nur FYRST, <a href="https://github.com/FlorianWenzel/belegbar">Beiträge willkommen</a> <span class="badge">offen</span></li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="section" aria-labelledby="lizenz">
+<h2 id="lizenz">Offen und frei</h2>
+<p>Belegbar ist Open Source: Sie dürfen es kostenlos nutzen, verändern und weitergeben. Es gilt die <a href="https://github.com/FlorianWenzel/belegbar/blob/main/LICENSE">MIT</a>-Lizenz. Quellcode, Fehlermeldungen und Vorschläge: <a href="https://github.com/FlorianWenzel/belegbar">github.com/FlorianWenzel/belegbar</a>.</p>
+<p class="muted small">Das Journalformat ist mit Beancount kompatibel; Belegbar enthält aber keinen Beancount-Code und ist davon unabhängig. Belegbar ist keine Steuerberatung.</p>
+</section>
+</div>
+
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – Buchhaltung im Klartext. Lizenz: MIT.</p>
+<nav aria-label="Fußzeile"><ul>
+<li><a href="impressum.html">Impressum</a></li>
+<li><a href="datenschutz.html">Datenschutz</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick start · Belegbar</title>
+<meta name="description" content="Set up Belegbar in a few steps: data directory, belegbar.toml, opening balance, first import, check, serve.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/docs/quickstart.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/quickstart.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/schnellstart.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/quickstart.html">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Skip to content</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Home</span></a>
+<nav class="site-nav" aria-label="Main navigation"><ul><li><a href="../docs/" aria-current="page">Docs</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../de/docs/schnellstart.html" hreflang="de" lang="de">Deutsch</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Documentation</h2><ul><li><a href="./">Overview</a></li><li><a href="quickstart.html" aria-current="page">Quick start</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="journal-format.html">Journal format</a></li><li><a href="import.html">Import &amp; rules</a></li><li><a href="receipts.html">Receipts</a></li><li><a href="vat-return.html">VAT return (UStVA)</a></li><li><a href="git.html">Git &amp; sync</a></li><li><a href="mcp.html">MCP</a></li><li><a href="commands.html">Commands &amp; REST API</a></li><li><a href="gobd.html">GoBD notes</a></li><li><a href="faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>Quick start</h1>
+<p class="lead">From an empty directory to your first verified bank statement.</p>
+
+<h2 id="voraussetzungen">Requirements</h2>
+<ul>
+<li>The <code>belegbar</code> program – as a package from the <a href="../download.html">download page</a> or <a href="../download.html#quellcode">built from source</a>.</li>
+<li>Optional: <code>pdftotext</code> from poppler for the PDF import (otherwise Belegbar reads the PDFs itself), e.g. <code>brew install poppler</code> or <code>apt install poppler-utils</code>.</li>
+<li><code>git</code>, if you want changes under version control (recommended).</li>
+</ul>
+<div class="note"><p>To try Belegbar without your own data, use the made-up example <code>testdaten/</code> in the source tree: <code>belegbar --daten testdaten pruefen</code> and <code>belegbar --daten testdaten serve</code>.</p></div>
+
+<h2 id="repo">1. Create the data directory as a git repository</h2>
+<p>Your books get a directory of their own, separate from the program. Belegbar has no command to create it – it is only a handful of files:</p>
+<pre><code>mkdir -p ~/Buchhaltung/journal/2026 &amp;&amp; cd ~/Buchhaltung
+git init</code></pre>
+<p>If you want to use a remote (say, a private repository with your git host), set it up now with <code>git remote add origin …</code>. See <a href="git.html">Git &amp; sync</a>.</p>
+
+<h2 id="main">2. <code>main.beancount</code></h2>
+<p>The main file sets options and includes the other files by glob pattern:</p>
+<pre aria-label="main.beancount"><code>option "title" "Beispiel GmbH"
+option "operating_currency" "EUR"
+include "konten.beancount"
+include "journal/*/eroeffnung.beancount"
+include "journal/*/[0-9]*.beancount"
+include "journal/*/ustva.beancount"
+include "journal/*/manuell.beancount"</code></pre>
+
+<h2 id="konten">3. The chart of accounts, <code>konten.beancount</code></h2>
+<p>Each account is opened with <code>open</code> and can carry its number in SKR04 (a standard German chart of accounts) and a name as metadata. The accounts Belegbar needs for specific jobs must be opened: bank, input VAT (<span lang="de">Vorsteuer</span>), the receivable from the tax office, and the suspense account for unexplained payments (<span lang="de">Ungeklärt</span>).</p>
+<pre aria-label="konten.beancount"><code>2020-01-01 open Assets:Bank:Giro                           EUR
+  skr04: "1800"
+  name: "Girokonto"
+2020-01-01 open Assets:Forderungen:Umsatzsteuer            EUR
+  skr04: "1401"
+  name: "Umsatzsteuerforderungen"
+2020-01-01 open Assets:Vorsteuer:Satz19                    EUR
+  skr04: "1406"
+  name: "Abziehbare Vorsteuer 19 %"
+2020-01-01 open Equity:GezeichnetesKapital                 EUR
+  skr04: "2900"
+  name: "Gezeichnetes Kapital"
+2020-01-01 open Expenses:Bankgebuehren                     EUR
+  skr04: "6855"
+  name: "Nebenkosten des Geldverkehrs"
+2020-01-01 open Expenses:Ungeklaert                        EUR
+  name: "Ungeklärt"</code></pre>
+<p class="small">In order: current account, VAT receivable, deductible input VAT at 19%, share capital, bank charges, unexplained.</p>
+<p class="muted small">The SKR04 numbers are taken from the example; check the mapping of your own accounts with your tax advisor.</p>
+
+<h2 id="toml">4. <code>belegbar.toml</code></h2>
+<p>Copy <a href="https://github.com/FlorianWenzel/belegbar/blob/main/beispiel/belegbar.toml"><code>beispiel/belegbar.toml</code></a> into the data directory and adjust the company and the accounts. The minimum:</p>
+<pre aria-label="belegbar.toml"><code>[firma]
+name = "Beispiel GmbH"
+finanzamt = "Finanzamt Musterstadt"
+
+[konten]
+bank = "Assets:Bank:Giro"</code></pre>
+<p>All keys: <a href="configuration.html">Configuration</a>.</p>
+
+<h2 id="eroeffnung">5. Opening balance sheet</h2>
+<p><code>journal/2026/eroeffnung.beancount</code> holds the opening balances. The bank balance must match the opening balance of the first statement you import; a <code>balance</code> line pins it down:</p>
+<pre aria-label="journal/2026/eroeffnung.beancount"><code>2026-01-01 * "Eröffnungsbilanz" "Saldenvortrag"
+  Assets:Bank:Giro                             980.00 EUR
+  Assets:Forderungen:Umsatzsteuer               20.00 EUR
+  Equity:GezeichnetesKapital                 -1000.00 EUR
+
+2026-01-02 balance Assets:Bank:Giro            980.00 EUR</code></pre>
+<p>Take the figures from the previous year’s closing balance sheet. Create <code>journal/2026/manuell.beancount</code> for later manual entries (it may be empty) and commit this starting point yourself:</p>
+<pre><code>touch journal/2026/manuell.beancount
+git add . &amp;&amp; git commit -m "Set up data directory"</code></pre>
+
+<h2 id="import">6. First import</h2>
+<pre><code>belegbar --daten ~/Buchhaltung import ~/Downloads/Kontoauszug_*.pdf</code></pre>
+<p>Belegbar reads each statement, verifies it against its opening and closing balance, files the PDF under <code>belege/bank/&lt;year&gt;/</code>, writes <code>journal/&lt;year&gt;/&lt;year&gt;-&lt;month&gt;.beancount</code> and commits both. For each statement, the output gives the number of bookings and how many of them are unexplained. More on this: <a href="import.html">Import &amp; rules</a>.</p>
+
+<h2 id="pruefen">7. Check</h2>
+<pre><code>belegbar --daten ~/Buchhaltung pruefen</code></pre>
+<p>This reports errors with file and line (debits ≠ credits, accounts not opened, balances that don’t match, missing documents) and every unexplained booking, meaning those flagged <code>!</code> or sitting on the suspense account. The exit code is 0 only if there are neither errors nor open bookings.</p>
+<p>You resolve unexplained bookings in the web UI: <b class="ui" lang="de">Klären</b> (“clarify”) asks <a href="receipts.html#klaeren"><b class="ui" lang="de">Wofür war das?</b> (“What was this for?”)</a>. On the command line, use <code>belegbar klaeren</code>.</p>
+
+<h2 id="serve">8. Start the web UI</h2>
+<pre><code>belegbar --daten ~/Buchhaltung serve        # → http://127.0.0.1:7337</code></pre>
+<p>The UI has an overview (balances, status, current quarter), the journal, import, the VAT return and the history. The <a href="mcp.html">MCP server</a> runs alongside it at <code>http://127.0.0.1:7337/mcp</code>.</p>
+<p>Next: <a href="vat-return.html">the VAT return at quarter end</a>, <a href="git.html">syncing</a>, <a href="mcp.html">connecting Claude</a>.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="./" rel="prev">← Overview</a><a href="configuration.html" rel="next">Configuration →</a></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – plain-text bookkeeping. Licence: MIT.</p>
+<nav aria-label="Footer"><ul>
+<li><a href="../imprint.html">Imprint</a></li>
+<li><a href="../privacy.html">Privacy</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

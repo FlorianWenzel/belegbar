@@ -1,77 +1,96 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MCP: Belegbar mit Claude &amp; Co. · Belegbar</title>
-<meta name="description" content="Belegbar als MCP-Server über stdio oder HTTP: Einrichtung in Claude Code und alle Werkzeuge.">
+<title>MCP: Belegbar with Claude and others · Belegbar</title>
+<meta name="description" content="Belegbar as an MCP server over stdio or HTTP: setup in Claude Code and all tools.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0f766e">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/docs/mcp.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/mcp.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/mcp.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/mcp.html">
 </head>
 <body>
-<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<a class="skip-link" href="#inhalt">Skip to content</a>
 <header class="site-header">
 <div class="wrap">
-<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
-<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li></ul></nav>
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Home</span></a>
+<nav class="site-nav" aria-label="Main navigation"><ul><li><a href="../docs/" aria-current="page">Docs</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../de/docs/mcp.html" hreflang="de" lang="de">Deutsch</a></li></ul></nav>
 </div>
 </header>
 <main id="inhalt" tabindex="-1">
-<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/index.html">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import & Regeln</a></li><li><a href="../docs/belege.html">Belege</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git & Synchronisation</a></li><li><a href="../docs/mcp.html" aria-current="page">MCP</a></li><li><a href="../docs/befehle.html">Befehle & REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
-<h1>MCP: Belegbar mit Claude &amp; Co.</h1>
-<p class="lead">Über das Model Context Protocol (MCP) können KI-Assistenten wie Claude Ihre Bücher lesen, prüfen und – nach Rückfrage – Kontoauszüge importieren, die UStVA verbuchen oder synchronisieren.</p>
-<p>Belegbar bietet dieselben Werkzeuge auf zwei Wegen an. Beide laufen lokal; was der Assistent liest, geht allerdings an den Anbieter des Sprachmodells, den Sie verwenden – entscheiden Sie bewusst, ob Sie das für Ihre Buchhaltung möchten.</p>
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Documentation</h2><ul><li><a href="./">Overview</a></li><li><a href="quickstart.html">Quick start</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="journal-format.html">Journal format</a></li><li><a href="import.html">Import &amp; rules</a></li><li><a href="receipts.html">Receipts</a></li><li><a href="vat-return.html">VAT return (UStVA)</a></li><li><a href="git.html">Git &amp; sync</a></li><li><a href="mcp.html" aria-current="page">MCP</a></li><li><a href="commands.html">Commands &amp; REST API</a></li><li><a href="gobd.html">GoBD notes</a></li><li><a href="faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>MCP: Belegbar with Claude and others</h1>
+<p class="lead">Through the Model Context Protocol (MCP), AI assistants such as Claude can read and check your books and – after asking you – import bank statements, book the advance VAT return (UStVA) or sync.</p>
+<p>Belegbar offers the same tools in two ways. Both run locally; what the assistant reads, however, goes to the provider of the language model you use – decide deliberately whether you want that for your books.</p>
 
-<h2 id="stdio">stdio (empfohlen für Claude Code)</h2>
-<p>Der Client startet Belegbar selbst; es muss kein Server laufen.</p>
-<pre><code>claude mcp add belegbar -- belegbar --daten /pfad/zum/datenverzeichnis mcp</code></pre>
-<p><code>belegbar mcp</code> spricht JSON-RPC 2.0, eine Nachricht je Zeile auf stdin/stdout; Meldungen gehen nach stderr. Das Datenverzeichnis wird wie sonst bestimmt (<code>--daten</code>, <code>BELEGBAR_DATEN</code>, Suche). Andere Clients, die stdio-Server starten, rufen das Programm <code>belegbar</code> mit den Argumenten <code>--daten /pfad/zum/datenverzeichnis mcp</code> auf.</p>
+<h2 id="stdio">stdio (recommended for Claude Code)</h2>
+<p>The client starts Belegbar itself; no server needs to be running.</p>
+<pre><code>claude mcp add belegbar -- belegbar --daten /path/to/data-directory mcp</code></pre>
+<p><code>belegbar mcp</code> speaks JSON-RPC 2.0, one message per line on stdin/stdout; diagnostics go to stderr. The data directory is determined as usual (<code>--daten</code>, <code>BELEGBAR_DATEN</code>, search). Other clients that launch stdio servers run the program <code>belegbar</code> with the arguments <code>--daten /path/to/data-directory mcp</code>.</p>
 
 <h2 id="http">HTTP</h2>
-<p><code>belegbar serve</code> stellt neben der Oberfläche unter <code>http://127.0.0.1:7337/mcp</code> einen MCP-Server bereit (Streamable HTTP, zustandslos):</p>
+<p>Alongside the web UI, <code>belegbar serve</code> provides an MCP server at <code>http://127.0.0.1:7337/mcp</code> (Streamable HTTP, stateless):</p>
 <pre><code>claude mcp add --transport http belegbar http://127.0.0.1:7337/mcp</code></pre>
-<p>Der Server lauscht nur auf <code>127.0.0.1</code> und nimmt nur Anfragen an, deren <code>Host</code>- und <code>Origin</code>-Header auf localhost zeigen (Schutz gegen DNS-Rebinding) – das gilt für alle Pfade, auch für die Belege und die Oberfläche. Unterstützte Protokollversionen: <code>2025-06-18</code> und <code>2025-03-26</code>. Ein vorhandener Header <code>MCP-Protocol-Version</code> muss eine davon nennen (sonst HTTP 400); <code>POST /mcp</code> verlangt einen <code>Accept</code>-Header mit <code>application/json</code> (oder <code>*/*</code>). JSON-RPC-Batches nimmt der Server nur mit Protokollversion <code>2025-03-26</code> an (ohne Header gilt laut Spezifikation diese), mit <code>2025-06-18</code> nicht; jede Nachricht braucht <code>"jsonrpc": "2.0"</code> und eine <code>id</code> vom Typ String oder Zahl.</p>
+<p>The server listens on <code>127.0.0.1</code> only and accepts only requests whose <code>Host</code> and <code>Origin</code> headers point to localhost (protection against DNS rebinding) – for all paths, including the receipts and the web UI. Supported protocol versions: <code>2025-06-18</code> and <code>2025-03-26</code>. If an <code>MCP-Protocol-Version</code> header is present, it must name one of them (otherwise HTTP 400); <code>POST /mcp</code> requires an <code>Accept</code> header with <code>application/json</code> (or <code>*/*</code>). The server accepts JSON-RPC batches only with protocol version <code>2025-03-26</code> (which, per the specification, applies if there is no header), not with <code>2025-06-18</code>; every message needs <code>"jsonrpc": "2.0"</code> and an <code>id</code> that is a string or a number.</p>
 
-<h3 id="token">Zugriffstoken</h3>
-<p>Ohne weitere Angabe kann jedes Programm auf Ihrem Rechner die API und den MCP-Endpunkt von <code>belegbar serve</code> nutzen. Mit einem Zugriffstoken verlangt der Server bei <code>/api</code> und <code>/mcp</code> den Header <code>Authorization: Bearer &lt;token&gt;</code>:</p>
-<pre><code>belegbar serve --token auto            # erzeugt ein Token und gibt es samt MCP-Befehl aus
-BELEGBAR_TOKEN=… belegbar serve        # eigenes Token (mindestens 16 Zeichen)
+<h3 id="token">Access token</h3>
+<p>By default, any program on your computer can use the API and the MCP endpoint of <code>belegbar serve</code>. With an access token, the server requires the header <code>Authorization: Bearer &lt;token&gt;</code> for <code>/api</code> and <code>/mcp</code>:</p>
+<pre><code>belegbar serve --token auto            # generates a token and prints it with the MCP command
+BELEGBAR_TOKEN=… belegbar serve        # your own token (at least 16 characters)
 claude mcp add --transport http belegbar http://127.0.0.1:7337/mcp --header "Authorization: Bearer &lt;token&gt;"</code></pre>
-<p>Die Oberfläche im Browser bekommt das Token automatisch: Der Server schreibt es in die ausgelieferte <code>index.html</code>, die eine fremde Webseite nicht lesen kann. Die <strong>App</strong> erzeugt beim ersten Start immer ein Token und behält es; unter „Einstellungen“ steht der vollständige Befehl für Claude Code. Für <code>belegbar mcp</code> (stdio) ist kein Token nötig.</p>
+<p>The web UI in the browser gets the token automatically: the server writes it into the <code>index.html</code> it serves, which another website cannot read. The <strong>app</strong> always generates a token on first launch and keeps it; the complete command for Claude Code is shown under <b class="ui" lang="de">Einstellungen</b> (“settings”). <code>belegbar mcp</code> (stdio) needs no token.</p>
 
-<h2 id="werkzeuge">Werkzeuge</h2>
+<h2 id="werkzeuge">Tools</h2>
 <div class="table-scroll"><table>
-<thead><tr><th scope="col">Werkzeug</th><th scope="col">Art</th><th scope="col">Was es tut</th></tr></thead>
-<tbody><tr><td><code>status</code></td><td>lesend</td><td>Prüft das Journal (Soll = Haben, eröffnete Konten, Salden laut Kontoauszug, vorhandene Belege): Anzahl Buchungen und Saldenprüfungen, alle Fehler mit Datei und Zeile, ungeklärte Buchungen; dazu Firma und Kontenrollen.</td></tr><tr><td><code>buchungen</code></td><td>lesend</td><td>Buchungen nach Datum mit Flag, Payee, Text, Metadaten, Postings, Beleg-URL und Fundstelle; optional gefiltert nach <code>jahr</code>, <code>monat</code> und <code>suche</code>.</td></tr><tr><td><code>salden</code></td><td>lesend</td><td>Salden aller bebuchten Konten zu Beginn eines Tages (<code>datum</code>), mit SKR04-Nummer, Kontoname und Summe (muss 0 sein). Für den Stand zum 31.12. den 1.1. des Folgejahres angeben.</td></tr><tr><td><code>ustva</code></td><td>lesend</td><td>Kz 81, 86, 66 und 83 eines Quartals (<code>jahr</code>, <code>quartal</code>), ob die Abschlussbuchung schon im Journal steht und ein etwaiger Nachtrag nach dem Abschluss.</td></tr><tr><td><code>belege_offen</code></td><td>lesend</td><td><a href="belege.html">Belege</a> ohne Buchung mit Zuordnungsvorschlägen und Buchungen ohne Beleg.</td></tr><tr><td><code>git_status</code></td><td>lesend</td><td>Branch, Remote (ohne Zugangsdaten), ahead/behind (Stand des letzten fetch – es wird nicht gefetcht), nicht committete Dateien, letzter Commit mit Signaturstatus.</td></tr><tr><td><code>verlauf</code></td><td>lesend</td><td>Die letzten <code>n</code> Commits (1–500, Standard 20) mit Hash, Datum, Autor, Betreff, Signaturstatus und Dateien.</td></tr><tr><td><code>ustva_buchen</code></td><td>schreibt</td><td>Hängt die Abschlussbuchung des Quartals (bzw. bei einem Nachtrag eine Korrekturbuchung) an <code>journal/&lt;jahr&gt;/ustva.beancount</code> an und committet sie. Nur bei fehlerfreiem Journal und wenn etwas zu verbuchen ist.</td></tr><tr><td><code>importieren</code></td><td>schreibt</td><td>Importiert FYRST-Kontoauszüge (<code>pfade</code>: absolute PDF-Pfade auf diesem Rechner; optional <code>force</code>) wie <code>belegbar import</code>, mit einem Commit.</td></tr><tr><td><code>beleg_hinzufuegen</code></td><td>schreibt</td><td>Legt eine Datei (<code>pfad</code>) in den Eingang; E-Rechnungen füllen die Angaben selbst.</td></tr><tr><td><code>beleg_zuordnen</code></td><td>schreibt</td><td>Ordnet einen Beleg (<code>datei</code>) einer Buchung (<code>buchung</code>) zu, auf Wunsch mit <code>klaerung</code> im selben Commit.</td></tr><tr><td><code>buchung_klaeren</code></td><td>schreibt</td><td>Hält fest, <a href="belege.html#klaeren">wofür eine Buchung war</a> (<code>konto</code>, <code>ust_satz</code>, …). Nur mit <code>buchung</code> aufgerufen liefert es Konten und Vorschläge, mit <code>nur_pruefen</code> eine Vorschau, ohne zu schreiben.</td></tr><tr><td><code>auslage_buchen</code></td><td>schreibt</td><td>Bucht eine <a href="belege.html#auslagen">private Auslage</a> mit Beleg.</td></tr><tr><td><code>sync</code></td><td>schreibt, pusht</td><td>Wie <code>belegbar sync</code>: fetch, dann fast-forward, push oder rebase + push; Konflikte werden gemeldet, nie gelöst. Danach Prüfung des Journals.</td></tr></tbody></table></div>
-<p>Schreibende Werkzeuge liefern im Ergebnis <code>commit</code> (Hash und Nachricht oder <code>null</code>) und bei fehlgeschlagenem Auto-Push <code>push_fehler</code>. Beträge sind Strings mit zwei Nachkommastellen, Vorzeichen nach Beancount (Soll positiv, Haben negativ).</p>
+<thead><tr><th scope="col">Tool</th><th scope="col">Type</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td><code>status</code></td><td>reads</td><td>Checks the journal (debits = credits, accounts opened, balances match the statements, documents present): number of bookings and balance checks, all errors with file and line, unexplained bookings; plus the company and account roles.</td></tr>
+<tr><td><code>buchungen</code></td><td>reads</td><td>Bookings by date with flag, payee, text, metadata, postings, receipt URL and location in the source; optionally filtered by <code>jahr</code> (year), <code>monat</code> (month) and <code>suche</code> (search).</td></tr>
+<tr><td><code>salden</code></td><td>reads</td><td>Balances of all accounts with bookings at the start of a day (<code>datum</code>), with SKR04 number, account name and total (must be 0). For the position at 31 December, pass 1 January of the following year.</td></tr>
+<tr><td><code>ustva</code></td><td>reads</td><td>Boxes Kz 81, 86, 66 and 83 of the advance VAT return for a quarter (<code>jahr</code>, <code>quartal</code>), whether the closing entry is already in the journal, and any late adjustment after closing.</td></tr>
+<tr><td><code>belege_offen</code></td><td>reads</td><td><a href="receipts.html">Receipts</a> without a booking, with matching suggestions, and bookings without a receipt.</td></tr>
+<tr><td><code>git_status</code></td><td>reads</td><td>Branch, remote (without credentials), ahead/behind (as of the last fetch – it does not fetch), uncommitted files, latest commit with signature status.</td></tr>
+<tr><td><code>verlauf</code></td><td>reads</td><td>The latest <code>n</code> commits (1–500, default 20) with hash, date, author, subject, signature status and files.</td></tr>
+<tr><td><code>ustva_buchen</code></td><td>writes</td><td>Appends the quarter’s closing entry (or a correction entry for a late adjustment) to <code>journal/&lt;year&gt;/ustva.beancount</code> and commits it. Only if the journal is free of errors and there is something to book.</td></tr>
+<tr><td><code>importieren</code></td><td>writes</td><td>Imports FYRST bank statements (<code>pfade</code>: absolute PDF paths on this computer; optionally <code>force</code>) like <code>belegbar import</code>, with one commit.</td></tr>
+<tr><td><code>beleg_hinzufuegen</code></td><td>writes</td><td>Puts a file (<code>pfad</code>) into the inbox; e-invoices fill in their own details.</td></tr>
+<tr><td><code>beleg_zuordnen</code></td><td>writes</td><td>Matches a receipt (<code>datei</code>) to a booking (<code>buchung</code>), optionally with <code>klaerung</code> in the same commit.</td></tr>
+<tr><td><code>buchung_klaeren</code></td><td>writes</td><td>Records <a href="receipts.html#klaeren">what a booking was for</a> (<code>konto</code>, <code>ust_satz</code>, …). Called with <code>buchung</code> alone, it returns accounts and suggestions; with <code>nur_pruefen</code>, a preview without writing anything.</td></tr>
+<tr><td><code>auslage_buchen</code></td><td>writes</td><td>Books a <a href="receipts.html#auslagen">private expense</a> with its receipt.</td></tr>
+<tr><td><code>sync</code></td><td>writes, pushes</td><td>Like <code>belegbar sync</code>: fetch, then fast-forward, push or rebase + push; conflicts are reported, never resolved. Checks the journal afterwards.</td></tr>
+</tbody></table></div>
+<p>Writing tools return <code>commit</code> in their result (hash and message, or <code>null</code>) and, if an automatic push failed, <code>push_fehler</code>. Amounts are strings with two decimal places; signs follow Beancount (debits positive, credits negative).</p>
 
-<h2 id="anleitung">Was der Assistent erfährt</h2>
-<p>Beim Verbinden schickt Belegbar eine kurze Anleitung mit: Name der Firma und Bankkonto aus <code>belegbar.toml</code>, welches Konto Ungeklärtes sammelt, welche Werkzeuge lesen und welche schreiben, dass Schreiben nur nach Rückfrage beim Nutzer erfolgen soll und ob jede Änderung ein Git-Commit wird.</p>
+<h2 id="anleitung">What the assistant is told</h2>
+<p>On connecting, Belegbar sends brief instructions: the company name and bank account from <code>belegbar.toml</code>, which account collects unexplained bookings, which tools read and which write, that writing should only happen after asking the user, and whether every change becomes a git commit.</p>
 
-<h2 id="sicherheit">Kontrolle behalten</h2>
+<h2 id="sicherheit">Staying in control</h2>
 <ul>
-<li>Die Werkzeugbeschreibungen markieren schreibende Werkzeuge deutlich und verlangen eine Rückfrage. Ob Ihr Client vor jedem Aufruf um Erlaubnis fragt, stellen Sie im Client ein – erlauben Sie schreibende Werkzeuge nicht pauschal.</li>
-<li>Jede Änderung ist ein Commit; Sie sehen sie in <code>belegbar verlauf</code> und können sie mit Git rückgängig machen.</li>
-<li><code>--kein-commit</code> und <code>[git] aktiv = false</code> wirken auch für <code>mcp</code>.</li>
+<li>The tool descriptions clearly mark writing tools and call for confirmation. Whether your client asks for permission before each call is a setting in the client – don’t give blanket approval to writing tools.</li>
+<li>Every change is a commit; you can see it in <code>belegbar verlauf</code> and revert it with git.</li>
+<li><code>--kein-commit</code> and <code>[git] aktiv = false</code> also apply to <code>mcp</code>.</li>
 </ul>
 
-<h2 id="beispiele">Beispielfragen</h2>
+<h2 id="beispiele">Example prompts</h2>
 <ul>
-<li>„Welche Buchungen im Februar sind noch ungeklärt? Hilf mir, sie zu klären."</li>
-<li>„Wie hoch ist die Vorsteuer im dritten Quartal, und ist es schon verbucht?"</li>
-<li>„Zeig mir die Salden zum 31.12.2026 mit SKR04-Nummern."</li>
-<li>„Importiere die Kontoauszüge in ~/Downloads und prüfe danach das Journal."</li>
+<li>“Which bookings in February are still unexplained? Help me clear them up.”</li>
+<li>“How much input VAT is there in the third quarter, and has it been booked yet?”</li>
+<li>“Show me the balances at 31 December 2026 with SKR04 numbers.”</li>
+<li>“Import the bank statements in ~/Downloads, then check the journal.”</li>
 </ul>
-<nav class="pager" aria-label="Blättern"><a href="../docs/git.html" rel="prev">← Git & Synchronisation</a><a href="../docs/befehle.html" rel="next">Befehle & REST-API →</a></nav></article></div>
+<nav class="pager" aria-label="Previous and next page"><a href="git.html" rel="prev">← Git &amp; sync</a><a href="commands.html" rel="next">Commands &amp; REST API →</a></nav></article></div>
 </main>
 <footer class="site-footer">
 <div class="wrap">
-<p>Belegbar – Buchhaltung im Klartext. Lizenz: MIT.</p>
-<nav aria-label="Fußzeile"><ul>
-<li><a href="../impressum.html">Impressum</a></li>
-<li><a href="../datenschutz.html">Datenschutz</a></li>
+<p>Belegbar – plain-text bookkeeping. Licence: MIT.</p>
+<nav aria-label="Footer"><ul>
+<li><a href="../imprint.html">Imprint</a></li>
+<li><a href="../privacy.html">Privacy</a></li>
 <li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
 </ul></nav>
 </div>

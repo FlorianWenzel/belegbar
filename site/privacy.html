@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Belegbar</title>
+<meta name="description" content="Privacy notice for belegbar.dev: no cookies, no tracking; the download page queries api.github.com.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/privacy.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/privacy.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/datenschutz.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/privacy.html">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Skip to content</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="./"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Home</span></a>
+<nav class="site-nav" aria-label="Main navigation"><ul><li><a href="docs/">Docs</a></li><li><a href="download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="de/datenschutz.html" hreflang="de" lang="de">Deutsch</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+
+<div class="wrap prose" style="padding-top:2rem">
+<h1>Privacy</h1>
+<div class="note"><p>This is a translation for your convenience. The <a href="de/datenschutz.html" hreflang="de">German version</a> (<span lang="de">Datenschutz</span>) is authoritative.</p></div>
+<h2 id="verantwortlich">Controller</h2>
+<p>Novyra UG (haftungsbeschränkt)<br>
+Schöneberger Str. 12<br>
+82377 Penzberg<br>
+Germany</p>
+<p>Email: <a href="mailto:mail@novyra.com">mail@novyra.com</a> · further details in the <a href="imprint.html">imprint</a></p>
+
+<h2 id="kurz">In short</h2>
+<p>This website sets no cookies, uses no local storage and embeds no analytics or tracking services, no web fonts and no third-party content – with one exception on the download page (see below).</p>
+
+<h2 id="hosting">Hosting</h2>
+<p>The website is delivered via GitHub Pages (GitHub Inc., USA). When you visit it, GitHub processes technically necessary data such as your IP address, the date and time, the address requested and information from your browser in order to deliver the pages and secure the service. For details, see <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy statement</a>.</p>
+<p>The legal basis is our legitimate interest in a secure and functioning website (Art. 6(1)(f) GDPR). We ourselves do not receive any access logs containing IP addresses. GitHub also processes data in the USA.</p>
+
+<h2 id="download">Download page: request to api.github.com</h2>
+<p>The <a href="download.html">download page</a> uses JavaScript to query GitHub’s public interface directly from your browser (<code>https://api.github.com/repos/FlorianWenzel/belegbar/releases</code>) in order to show the latest release with its files and checksums. In doing so, GitHub receives your IP address and the usual information from your browser. Where applicable, the release’s <code>SHA256SUMS</code> file is also loaded from GitHub. No other data is transmitted. If you turn off JavaScript, no request is made; the releases can then be reached through the link to GitHub. The legal basis is our legitimate interest in showing you the current version (Art. 6(1)(f) GDPR).</p>
+<p>If you download a file or follow links to GitHub, GitHub’s terms apply.</p>
+
+<h2 id="programm">The Belegbar program</h2>
+<p>The program itself runs locally on your computer, listens only on <code>127.0.0.1</code> and sends no data to the operator of this website. Network access occurs only through git (if you set up a remote) and through AI assistants that you connect yourself via MCP.</p>
+<p>Exception on Android: scanning and text recognition use the Google library ML&nbsp;Kit, but only if you consent in the app (Art. 6(1)(a) GDPR, section 25(1) of the German Telecommunications Digital Services Data Protection Act, TDDDG). Without consent, it is not started. According to Google, it transmits usage and performance data to Google, but no images and no text. You can withdraw your consent at any time in the app’s settings. For details, see <a href="docs/receipts.html">Receipts</a>.</p>
+
+<h2 id="email">Contact by email</h2>
+<p>If you write to us, we use your details to answer your enquiry and store them only for as long as necessary or as long as statutory retention obligations apply (Art. 6(1)(f) GDPR).</p>
+
+<h2 id="rechte">Your rights</h2>
+<p>You have the right of access, rectification, erasure, restriction of processing and data portability. You may <strong>object</strong> to processing that is based on a legitimate interest. An email to the address above is sufficient. You can also lodge a complaint with a data protection supervisory authority; the one responsible for us is the <a href="https://www.lda.bayern.de/">Bavarian State Office for Data Protection Supervision</a> (<span lang="de">Bayerisches Landesamt für Datenschutzaufsicht</span>).</p>
+</div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – plain-text bookkeeping. Licence: MIT.</p>
+<nav aria-label="Footer"><ul>
+<li><a href="imprint.html">Imprint</a></li>
+<li><a href="privacy.html">Privacy</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

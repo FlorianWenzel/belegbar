@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ · Belegbar</title>
+<meta name="description" content="Häufige Fragen zu Belegbar: Steuerberater, Banken, Umsatzsteuer, Daten, KI, Plattformen.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/de/docs/faq.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/faq.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/faq.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/faq.html">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
+<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../../docs/faq.html" hreflang="en" lang="en">English</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import &amp; Regeln</a></li><li><a href="../docs/belege.html">Belege</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git &amp; Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle &amp; REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html" aria-current="page">FAQ</a></li></ul></nav><article class="prose">
+<h1>Häufige Fragen</h1>
+<ul><li><a href="#ersetzt">Ersetzt Belegbar meinen Steuerberater?</a></li><li><a href="#bank">Meine Bank ist nicht FYRST. Kann ich Belegbar trotzdem nutzen?</a></li><li><a href="#rechtsform">Geht das auch für Einzelunternehmen oder Freiberufler?</a></li><li><a href="#umsatzsteuer">Meine Firma hat umsatzsteuerpflichtige Umsätze. Reicht die UStVA?</a></li><li><a href="#cloud">Wo liegen meine Daten?</a></li><li><a href="#ki">Kann Claude meine Bücher ohne mein Wissen ändern?</a></li><li><a href="#beancount">Brauche ich Beancount?</a></li><li><a href="#weg">Was, wenn Belegbar nicht weiterentwickelt wird?</a></li><li><a href="#plattformen">Auf welchen Systemen läuft Belegbar?</a></li><li><a href="#scan">Kann ich Rechnungen fotografieren oder scannen?</a></li><li><a href="#kosten">Was kostet Belegbar?</a></li><li><a href="#fehler">Ich habe einen Fehler gefunden.</a></li></ul>
+<h2 id="ersetzt">Ersetzt Belegbar meinen Steuerberater?</h2><p>Nein. Belegbar hilft Ihnen, die laufende Buchhaltung ordentlich vorzubereiten. Jahresabschluss, E-Bilanz, Steuererklärungen und die fachliche Prüfung gehören zu Ihrem Steuerberater – der sich über sauber vorbereitete, belegte Buchungen freuen dürfte.</p><h2 id="bank">Meine Bank ist nicht FYRST. Kann ich Belegbar trotzdem nutzen?</h2><p>Derzeit gibt es nur einen Importer für FYRST-Kontoauszüge (PDF). Sie können Buchungen von Hand in <code>manuell.beancount</code> schreiben und alle Prüfungen, Salden und die UStVA nutzen – bequem ist das aber nicht. Weitere Importer sind möglich; Beiträge sind willkommen.</p><h2 id="rechtsform">Geht das auch für Einzelunternehmen oder Freiberufler?</h2><p>Belegbar ist für eine Kapitalgesellschaft (GmbH, auch UG) mit doppelter Buchführung gedacht. Technisch hindert Sie nichts, aber Begriffe, Konten und Auswertungen sind darauf ausgerichtet; eine Einnahmenüberschussrechnung gibt es nicht.</p><h2 id="umsatzsteuer">Meine Firma hat umsatzsteuerpflichtige Umsätze. Reicht die UStVA?</h2><p>Für die üblichen Fälle ja: Belegbar berechnet Umsätze und Umsatzsteuer zu 19&nbsp;% (Kz 81) und 7&nbsp;% (Kz 86), die Vorsteuer (Kz 66) und die Vorauszahlung bzw. Erstattung (Kz 83). Dafür kennzeichnen Sie Ihre Erlöskonten mit dem Steuersatz. Innergemeinschaftliche Geschäfte, Reverse-Charge und die monatliche Voranmeldung sind nicht abgebildet – siehe <a href="ustva.html">UStVA</a>.</p><h2 id="cloud">Wo liegen meine Daten?</h2><p>In Ihrem Datenverzeichnis auf Ihrem Rechner – und, wenn Sie wollen, in Ihrem eigenen Git-Remote. Belegbar hat keinen Server, kein Konto, keine Telemetrie. Wenn Sie einen KI-Assistenten über MCP anbinden, sieht dessen Anbieter, was der Assistent abfragt. Die Android-App nutzt für Scanner und Texterkennung die Google-Bibliothek ML&nbsp;Kit, aber nur mit Ihrer Zustimmung; sie arbeitet auf dem Gerät, übermittelt aber Nutzungs- und Leistungsdaten an Google (<a href="belege.html#android">Details</a>).</p><h2 id="ki">Kann Claude meine Bücher ohne mein Wissen ändern?</h2><p>Die schreibenden Werkzeuge (<code>importieren</code>, <code>ustva_buchen</code>, <code>beleg_hinzufuegen</code>, <code>beleg_zuordnen</code>, <code>buchung_klaeren</code>, <code>auslage_buchen</code>, <code>sync</code>) sind als solche gekennzeichnet, und die Anleitung für den Assistenten verlangt vorher eine Rückfrage bei Ihnen. Ob Ihr Client vor jedem Aufruf um Erlaubnis bittet, stellen Sie dort ein. Jede Änderung ist ein Commit und lässt sich rückgängig machen. Siehe <a href="mcp.html#sicherheit">MCP</a>.</p><h2 id="beancount">Brauche ich Beancount?</h2><p>Nein. Belegbar liest und schreibt das Format selbst. Wenn Sie Beancount oder Fava haben, können Sie dasselbe Journal damit öffnen und unabhängig gegenprüfen.</p><h2 id="weg">Was, wenn Belegbar nicht weiterentwickelt wird?</h2><p>Ihre Bücher sind Textdateien und PDFs in einem Git-Repository. Sie bleiben lesbar und lassen sich mit Beancount oder jedem Texteditor weiterverwenden. Der Quellcode ist frei (MIT-Lizenz).</p><h2 id="plattformen">Auf welchen Systemen läuft Belegbar?</h2><p>Auf Windows, macOS und Linux als Kommandozeilenprogramm und als Desktop-App, dazu auf Android. Fertige Pakete (Vorabversionen) finden Sie auf der <a href="../download.html">Download-Seite</a>.</p><h2 id="scan">Kann ich Rechnungen fotografieren oder scannen?</h2><p>Ja. Die Android-App scannt oder fotografiert Belege und schlägt Datum, Betrag und Lieferant vor. Am Rechner ziehen Sie PDF, Bild oder E-Rechnung in den Beleg-Eingang. Siehe <a href="belege.html">Belege</a>.</p><h2 id="kosten">Was kostet Belegbar?</h2><p>Nichts. Belegbar ist freie Software unter der MIT-Lizenz, ohne Gewährleistung.</p><h2 id="fehler">Ich habe einen Fehler gefunden.</h2><p>Bitte melden Sie ihn auf <a href="https://github.com/FlorianWenzel/belegbar/issues">GitHub</a> – ohne echte Buchhaltungsdaten. Für Beispiele eignen sich die erfundenen <code>testdaten/</code>.</p>
+<nav class="pager" aria-label="Blättern"><a href="../docs/gobd.html" rel="prev">← GoBD-Hinweise</a><span></span></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – Buchhaltung im Klartext. Lizenz: MIT.</p>
+<nav aria-label="Fußzeile"><ul>
+<li><a href="../impressum.html">Impressum</a></li>
+<li><a href="../datenschutz.html">Datenschutz</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

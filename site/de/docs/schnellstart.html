@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schnellstart · Belegbar</title>
+<meta name="description" content="Belegbar in wenigen Schritten einrichten: Datenverzeichnis, belegbar.toml, Eröffnungsbilanz, erster Import, prüfen, serve.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/de/docs/schnellstart.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/quickstart.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/schnellstart.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/quickstart.html">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
+<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../../docs/quickstart.html" hreflang="en" lang="en">English</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/">Überblick</a></li><li><a href="../docs/schnellstart.html" aria-current="page">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import &amp; Regeln</a></li><li><a href="../docs/belege.html">Belege</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git &amp; Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle &amp; REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>Schnellstart</h1>
+<p class="lead">Vom leeren Verzeichnis zum ersten geprüften Kontoauszug.</p>
+
+<h2 id="voraussetzungen">Voraussetzungen</h2>
+<ul>
+<li>Das Programm <code>belegbar</code> – als Paket von der <a href="../download.html">Download-Seite</a> oder <a href="../download.html#quellcode">aus dem Quellcode gebaut</a>.</li>
+<li>Optional: <code>pdftotext</code> aus poppler für den PDF-Import (sonst liest Belegbar die PDFs selbst), z.&nbsp;B. <code>brew install poppler</code> oder <code>apt install poppler-utils</code>.</li>
+<li><code>git</code>, wenn Änderungen versioniert werden sollen (empfohlen).</li>
+</ul>
+<div class="note"><p>Zum Ausprobieren ohne eigene Daten liegt im Quellcode das erfundene Beispiel <code>testdaten/</code>: <code>belegbar --daten testdaten pruefen</code> und <code>belegbar --daten testdaten serve</code>.</p></div>
+
+<h2 id="repo">1. Datenverzeichnis als Git-Repository anlegen</h2>
+<p>Ihre Buchhaltung bekommt ein eigenes Verzeichnis, getrennt vom Programm. Belegbar hat keinen Befehl zum Anlegen – es sind nur ein paar Dateien:</p>
+<pre><code>mkdir -p ~/Buchhaltung/journal/2026 &amp;&amp; cd ~/Buchhaltung
+git init</code></pre>
+<p>Wenn Sie ein Remote nutzen möchten (z.&nbsp;B. ein privates Repository bei Ihrem Git-Host), richten Sie es jetzt mit <code>git remote add origin …</code> ein. Siehe <a href="git.html">Git &amp; Synchronisation</a>.</p>
+
+<h2 id="main">2. <code>main.beancount</code></h2>
+<p>Die Hauptdatei setzt Optionen und bindet die übrigen Dateien per Glob ein:</p>
+<pre aria-label="main.beancount"><code>option "title" "Beispiel GmbH"
+option "operating_currency" "EUR"
+include "konten.beancount"
+include "journal/*/eroeffnung.beancount"
+include "journal/*/[0-9]*.beancount"
+include "journal/*/ustva.beancount"
+include "journal/*/manuell.beancount"</code></pre>
+
+<h2 id="konten">3. Kontenplan <code>konten.beancount</code></h2>
+<p>Jedes Konto wird mit <code>open</code> eröffnet und kann seine SKR04-Nummer und einen Namen als Metadaten tragen. Die Konten, die Belegbar für bestimmte Aufgaben braucht (Bank, Vorsteuer, Forderung gegen das Finanzamt, Sammelkonto), müssen eröffnet sein.</p>
+<pre aria-label="konten.beancount"><code>2020-01-01 open Assets:Bank:Giro                           EUR
+  skr04: "1800"
+  name: "Girokonto"
+2020-01-01 open Assets:Forderungen:Umsatzsteuer            EUR
+  skr04: "1401"
+  name: "Umsatzsteuerforderungen"
+2020-01-01 open Assets:Vorsteuer:Satz19                    EUR
+  skr04: "1406"
+  name: "Abziehbare Vorsteuer 19 %"
+2020-01-01 open Equity:GezeichnetesKapital                 EUR
+  skr04: "2900"
+  name: "Gezeichnetes Kapital"
+2020-01-01 open Expenses:Bankgebuehren                     EUR
+  skr04: "6855"
+  name: "Nebenkosten des Geldverkehrs"
+2020-01-01 open Expenses:Ungeklaert                        EUR
+  name: "Ungeklärt"</code></pre>
+<p class="muted small">Die SKR04-Nummern hier stammen aus dem Beispiel; prüfen Sie die Zuordnung Ihrer Konten mit Ihrem Steuerberater.</p>
+
+<h2 id="toml">4. <code>belegbar.toml</code></h2>
+<p>Kopieren Sie <a href="https://github.com/FlorianWenzel/belegbar/blob/main/beispiel/belegbar.toml"><code>beispiel/belegbar.toml</code></a> ins Datenverzeichnis und passen Sie Firma und Konten an. Minimal:</p>
+<pre aria-label="belegbar.toml"><code>[firma]
+name = "Beispiel GmbH"
+finanzamt = "Finanzamt Musterstadt"
+
+[konten]
+bank = "Assets:Bank:Giro"</code></pre>
+<p>Alle Schlüssel: <a href="konfiguration.html">Konfiguration</a>.</p>
+
+<h2 id="eroeffnung">5. Eröffnungsbilanz</h2>
+<p>In <code>journal/2026/eroeffnung.beancount</code> stehen die Anfangsbestände. Der Banksaldo muss zum alten Saldo des ersten Kontoauszugs passen, den Sie importieren; eine <code>balance</code>-Zeile hält ihn fest:</p>
+<pre aria-label="journal/2026/eroeffnung.beancount"><code>2026-01-01 * "Eröffnungsbilanz" "Saldenvortrag"
+  Assets:Bank:Giro                             980.00 EUR
+  Assets:Forderungen:Umsatzsteuer               20.00 EUR
+  Equity:GezeichnetesKapital                 -1000.00 EUR
+
+2026-01-02 balance Assets:Bank:Giro            980.00 EUR</code></pre>
+<p>Die Werte übernehmen Sie aus der Schlussbilanz des Vorjahres. Legen Sie <code>journal/2026/manuell.beancount</code> für spätere Handbuchungen an (darf leer sein) und committen Sie den Anfangsstand selbst:</p>
+<pre><code>touch journal/2026/manuell.beancount
+git add . &amp;&amp; git commit -m "Datenverzeichnis angelegt"</code></pre>
+
+<h2 id="import">6. Erster Import</h2>
+<pre><code>belegbar --daten ~/Buchhaltung import ~/Downloads/Kontoauszug_*.pdf</code></pre>
+<p>Belegbar liest jeden Auszug, prüft ihn gegen alten und neuen Saldo, legt das PDF unter <code>belege/bank/&lt;jahr&gt;/</code> ab, schreibt <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;.beancount</code> und committet beides. Die Ausgabe nennt je Auszug die Zahl der Buchungen und wie viele davon ungeklärt sind. Mehr dazu: <a href="import.html">Import &amp; Regeln</a>.</p>
+
+<h2 id="pruefen">7. Prüfen</h2>
+<pre><code>belegbar --daten ~/Buchhaltung pruefen</code></pre>
+<p>Gemeldet werden Fehler mit Datei und Zeile (Soll ≠ Haben, nicht eröffnete Konten, abweichende Salden, fehlende Belege) und alle ungeklärten Buchungen – Flag <code>!</code> oder auf dem Sammelkonto. Der Exit-Code ist nur dann 0, wenn es weder Fehler noch offene Buchungen gibt.</p>
+<p>Ungeklärte Buchungen klären Sie in der Oberfläche: „Klären" fragt <a href="belege.html#klaeren">„Wofür war das?"</a>, auf der Kommandozeile geht es mit <code>belegbar klaeren</code>.</p>
+
+<h2 id="serve">8. Oberfläche starten</h2>
+<pre><code>belegbar --daten ~/Buchhaltung serve        # → http://127.0.0.1:7337</code></pre>
+<p>Die Oberfläche zeigt Übersicht (Salden, Status, aktuelles Quartal), Journal, Import, UStVA und Verlauf. Unter <code>http://127.0.0.1:7337/mcp</code> läuft gleichzeitig der <a href="mcp.html">MCP-Server</a>.</p>
+<p>Weiter: <a href="ustva.html">UStVA zum Quartalsende</a>, <a href="git.html">Synchronisation</a>, <a href="mcp.html">Claude anbinden</a>.</p>
+<nav class="pager" aria-label="Blättern"><a href="../docs/" rel="prev">← Überblick</a><a href="../docs/konfiguration.html" rel="next">Konfiguration →</a></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – Buchhaltung im Klartext. Lizenz: MIT.</p>
+<nav aria-label="Fußzeile"><ul>
+<li><a href="../impressum.html">Impressum</a></li>
+<li><a href="../datenschutz.html">Datenschutz</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

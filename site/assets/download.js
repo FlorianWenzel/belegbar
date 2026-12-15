@@ -1,4 +1,5 @@
 // Download-Seite: liest das neueste Release von GitHub und listet die Dateien nach Plattform.
+// Sprache nach dem lang-Attribut der Seite: Deutsch bei "de", sonst Englisch.
 // Kein Framework, keine Abhängigkeiten. Daten aus der API werden nur als Text eingesetzt.
 //
 // Zum Testen: download.html?api=<relativer Pfad zu einer JSON-Datei auf derselben Origin>,
@@ -13,6 +14,65 @@
 
   var box = document.getElementById("release");
   if (!box) return;
+
+  // ── Texte ────────────────────────────────────────────────────────────
+  var TEXTS = {
+    en: {
+      locale: "en-GB",
+      loading: "Loading information about the latest release …",
+      noneTitle: "No release published yet.",
+      noneText: "There are no ready-made packages yet.",
+      errorTitle: "The release information could not be loaded.",
+      errorText: "GitHub is currently unreachable, or the request limit has been reached.",
+      allBefore: " You will find all releases at ",
+      buildBefore: ". In the meantime, you can ",
+      buildLink: "build Belegbar from source",
+      buildAfter: ".",
+      cli: "Command line – ",
+      desktop: "Desktop app",
+      android: "Android app (APK)",
+      other: "Other files",
+      pending: "in progress",
+      notInRelease: "Not in this release yet.",
+      yours: "Your system",
+      version: "Version ",
+      published: "published on ",
+      prerelease: "Preview",
+      mismatch: "Warning: SHA256SUMS and the checksum from GitHub do not match – do not use this file, and please report it.",
+      noFiles: "This release does not contain any files yet.",
+      noSums: "No SHA-256 checksums are available for this release.",
+      older: "Older versions and release notes: ",
+      olderLink: "all releases on GitHub"
+    },
+    de: {
+      locale: "de-DE",
+      loading: "Lade Informationen zum neuesten Release …",
+      noneTitle: "Noch kein Release veröffentlicht.",
+      noneText: "Fertige Pakete gibt es noch nicht.",
+      errorTitle: "Die Release-Informationen konnten nicht geladen werden.",
+      errorText: "GitHub ist gerade nicht erreichbar oder das Abfragelimit ist erreicht.",
+      allBefore: " Alle Veröffentlichungen finden Sie auf ",
+      buildBefore: ". Bis dahin können Sie Belegbar ",
+      buildLink: "aus dem Quellcode bauen",
+      buildAfter: ".",
+      cli: "Kommandozeile – ",
+      desktop: "Desktop-App",
+      android: "Android-App (APK)",
+      other: "Weitere Dateien",
+      pending: "in Arbeit",
+      notInRelease: "Noch nicht in diesem Release.",
+      yours: "Ihr System",
+      version: "Version ",
+      published: "veröffentlicht am ",
+      prerelease: "Vorabversion",
+      mismatch: "Achtung: SHA256SUMS und GitHub-Angabe weichen voneinander ab – Datei nicht verwenden und bitte melden.",
+      noFiles: "Dieses Release enthält noch keine Dateien.",
+      noSums: "Für dieses Release liegen keine SHA-256-Prüfsummen vor.",
+      older: "Ältere Versionen und Versionshinweise: ",
+      olderLink: "alle Releases auf GitHub"
+    }
+  };
+  var T = /^de\b/i.test(document.documentElement.lang) ? TEXTS.de : TEXTS.en;
 
   // ── Test-Override (?api=) nur für dieselbe Origin ─────────────────────
   var testMode = false;
@@ -66,13 +126,13 @@
     var i = 0;
     var v = bytes;
     while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
-    return v.toLocaleString("de-DE", { maximumFractionDigits: i === 0 ? 0 : 1 }) + " " + units[i];
+    return v.toLocaleString(T.locale, { maximumFractionDigits: i === 0 ? 0 : 1 }) + " " + units[i];
   }
 
   function date(s) {
     var d = new Date(s);
     if (isNaN(d.getTime())) return "";
-    return d.toLocaleDateString("de-DE", { year: "numeric", month: "long", day: "numeric" });
+    return d.toLocaleDateString(T.locale, { year: "numeric", month: "long", day: "numeric" });
   }
 
   function setStatus(children) {
@@ -83,7 +143,7 @@
   function fallback(title, text) {
     setStatus([
       el("p", {}, [el("strong", { text: title })]),
-      el("p", {}, [text + " Alle Veröffentlichungen finden Sie auf ", link(RELEASES, "github.com/" + REPO + "/releases"), ". Bis dahin können Sie Belegbar ", link("#quellcode", "aus dem Quellcode bauen"), "."])
+      el("p", {}, [text + T.allBefore, link(RELEASES, "github.com/" + REPO + "/releases"), T.buildBefore, link("#quellcode", T.buildLink), T.buildAfter])
     ]);
   }
 
@@ -147,12 +207,12 @@
 
   // ── Darstellung ──────────────────────────────────────────────────────
   var GROUPS = [
-    { key: "cli", os: "macOS", title: "Kommandozeile – macOS" },
-    { key: "cli", os: "Linux", title: "Kommandozeile – Linux" },
-    { key: "cli", os: "Windows", title: "Kommandozeile – Windows" },
-    { key: "desktop", title: "Desktop-App", pending: "in Arbeit" },
-    { key: "android", title: "Android-App (APK)", pending: "in Arbeit" },
-    { key: "other", title: "Weitere Dateien" }
+    { key: "cli", os: "macOS", title: T.cli + "macOS" },
+    { key: "cli", os: "Linux", title: T.cli + "Linux" },
+    { key: "cli", os: "Windows", title: T.cli + "Windows" },
+    { key: "desktop", title: T.desktop, pending: T.pending },
+    { key: "android", title: T.android, pending: T.pending },
+    { key: "other", title: T.other }
   ];
 
   function assetItem(a, sums) {
@@ -171,7 +231,7 @@
       children.push(el("span", { class: "hash" }, ["SHA-256: " + hash]));
     }
     if (fromSums && digest && fromSums !== digest) {
-      children.push(el("strong", { class: "hash", text: "Achtung: SHA256SUMS und GitHub-Angabe weichen voneinander ab – Datei nicht verwenden und bitte melden." }));
+      children.push(el("strong", { class: "hash", text: T.mismatch }));
     }
     return el("li", {}, children);
   }
@@ -184,10 +244,10 @@
     var relUrl = safeUrl(rel.html_url) || RELEASES;
     var title = String(rel.name || rel.tag_name || "Release");
     var meta = [];
-    if (rel.tag_name) meta.push("Version " + rel.tag_name);
-    if (rel.published_at) meta.push("veröffentlicht am " + date(rel.published_at));
+    if (rel.tag_name) meta.push(T.version + rel.tag_name);
+    if (rel.published_at) meta.push(T.published + date(rel.published_at));
     var h = el("h3", {}, [link(relUrl, title)]);
-    if (rel.prerelease) h.appendChild(el("span", { class: "badge", text: "Vorabversion" }));
+    if (rel.prerelease) h.appendChild(el("span", { class: "badge", text: T.prerelease }));
     out.push(h);
     if (meta.length) out.push(el("p", { class: "release-meta", text: meta.join(" · ") }));
 
@@ -210,13 +270,13 @@
         if (g.pending) {
           out.push(el("div", { class: "platform" }, [
             el("h3", {}, [g.title + " ", el("span", { class: "badge", text: g.pending })]),
-            el("p", { class: "muted", text: "Noch nicht in diesem Release." })
+            el("p", { class: "muted", text: T.notInRelease })
           ]));
         }
         return;
       }
       var head = el("h3", {}, [g.title]);
-      if (yours && list.length) head.appendChild(el("span", { class: "badge ok", text: "Ihr System" }));
+      if (yours && list.length) head.appendChild(el("span", { class: "badge ok", text: T.yours }));
       list.sort(function (a, b) { return a.name.localeCompare(b.name); });
       out.push(el("section", { class: "platform" + (yours ? " is-yours" : ""), "aria-label": g.title }, [
         head,
@@ -225,19 +285,19 @@
     });
 
     if (!assets.length) {
-      out.push(el("p", { text: "Dieses Release enthält noch keine Dateien." }));
+      out.push(el("p", { text: T.noFiles }));
     }
     if (!sums && !assets.some(function (a) { return a && a.digest; })) {
-      out.push(el("p", { class: "small muted", text: "Für dieses Release liegen keine SHA-256-Prüfsummen vor." }));
+      out.push(el("p", { class: "small muted", text: T.noSums }));
     }
-    out.push(el("p", { class: "small" }, ["Ältere Versionen und Versionshinweise: ", link(RELEASES, "alle Releases auf GitHub"), "."]));
+    out.push(el("p", { class: "small" }, [T.older, link(RELEASES, T.olderLink), "."]));
 
     box.textContent = "";
     out.forEach(function (n) { box.appendChild(n); });
   }
 
   // ── Ablauf ───────────────────────────────────────────────────────────
-  setStatus([el("p", { text: "Lade Informationen zum neuesten Release …" })]);
+  setStatus([el("p", { text: T.loading })]);
 
   fetch(apiUrl, { headers: { Accept: "application/vnd.github+json" } })
     .then(function (r) {
@@ -247,7 +307,7 @@
     })
     .then(function (rel) {
       if (rel && rel.none) {
-        fallback("Noch kein Release veröffentlicht.", "Fertige Pakete gibt es noch nicht.");
+        fallback(T.noneTitle, T.noneText);
         return;
       }
       // Echte API liefert eine Liste: neuestes veröffentlichtes Release (auch Vorabversion).
@@ -255,7 +315,7 @@
       if (Array.isArray(rel)) {
         rel = rel.filter(function (r) { return r && !r.draft; })[0];
         if (!rel) {
-          fallback("Noch kein Release veröffentlicht.", "Fertige Pakete gibt es noch nicht.");
+          fallback(T.noneTitle, T.noneText);
           return;
         }
       }
@@ -265,6 +325,6 @@
       return sums.then(function (s) { render(rel, s); });
     })
     .catch(function () {
-      fallback("Die Release-Informationen konnten nicht geladen werden.", "GitHub ist gerade nicht erreichbar oder das Abfragelimit ist erreicht.");
+      fallback(T.errorTitle, T.errorText);
     });
 })();
