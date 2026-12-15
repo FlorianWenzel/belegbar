@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Befehle &amp; REST-API · Belegbar</title>
+<meta name="description" content="Alle Befehle des Programms belegbar und die Endpunkte der lokalen REST-API.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../assets/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/de/docs/befehle.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/commands.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/befehle.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/commands.html">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bm)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
+<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../../docs/commands.html" hreflang="en" lang="en">English</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import &amp; Regeln</a></li><li><a href="../docs/belege.html">Belege</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git &amp; Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html" aria-current="page">Befehle &amp; REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>Befehle &amp; REST-API</h1>
+
+<h2 id="global">Globale Optionen</h2>
+<dl>
+<dt><code>--daten &lt;verzeichnis&gt;</code></dt><dd>Datenverzeichnis; sonst <code>BELEGBAR_DATEN</code>, sonst Suche aufwärts nach <code>belegbar.toml</code> bzw. <code>main.beancount</code>.</dd>
+<dt><code>--kein-commit</code></dt><dd>Änderungen schreiben, aber nicht committen; gilt auch für <code>serve</code> und <code>mcp</code>.</dd>
+</dl>
+
+<h2 id="befehle">Befehle</h2>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Befehl</th><th scope="col">Was er tut</th></tr></thead>
+<tbody>
+<tr><td><code>import &lt;pdf&gt;… [--force]</code></td><td>FYRST-Kontoauszüge einlesen → <code>journal/&lt;jahr&gt;/&lt;jahr&gt;-&lt;monat&gt;.beancount</code> (ein weiterer Auszug desselben Monats → <code>…-b.beancount</code>); <code>--force</code> ersetzt einen schon importierten Auszug samt PDF</td></tr>
+<tr><td><code>pruefen</code></td><td>Journal prüfen; Exit-Code 0 nur ohne Fehler und ohne ungeklärte Buchungen. Warnt zusätzlich bei UStVA-Nachträgen nach dem Abschluss und bei einem detached HEAD</td></tr>
+<tr><td><code>klaeren [schlüssel] [--konto &lt;konto&gt;] [--ust 19|7|0]</code></td><td><a href="belege.html#klaeren">„Wofür war das?"</a> Ohne Schlüssel: Liste der ungeklärten Buchungen; nur mit Schlüssel: Konten und Vorschläge. <code>--konto</code> nimmt Kontoname, SKR04-Nummer oder Name; weitere Optionen: <code>--text</code>, <code>--beleg &lt;datei&gt;</code> (im selben Commit zuordnen), <code>--neues-konto &lt;name&gt; [--skr04 &lt;nummer&gt;]</code>, <code>--immer</code>, <code>--auch-gleiche</code>, <code>--passt</code>, <code>--zuruecksetzen</code>, <code>--nachtrag</code>, <code>--nur-pruefen</code></td></tr>
+<tr><td><code>saldo [datum]</code></td><td>Kontensalden mit SKR04-Nummern zu Beginn eines Tages (Standard: heute); <code>2027-01-01</code> = Stand zum 31.12.2026</td></tr>
+<tr><td><code>ustva &lt;jahr&gt;-Q&lt;n&gt; [--buchen]</code></td><td>UStVA-Kennzahlen (Kz 81, 86, 66, 83); mit <code>--buchen</code> die Abschlussbuchung bzw. eine Korrektur schreiben</td></tr>
+<tr><td><code>git status</code></td><td>Branch, ↑/↓, geänderte Dateien, letzter Commit; Warnung bei detached HEAD oder falschem Branch</td></tr>
+<tr><td><code>sync</code></td><td>Mit dem Remote abgleichen (fetch, fast-forward, push oder rebase + push)</td></tr>
+<tr><td><code>verlauf [-n 20]</code></td><td>Letzte Commits mit Signatur und Dateien</td></tr>
+<tr><td><code>mcp</code></td><td>MCP-Server über stdio</td></tr>
+<tr><td><code>serve [--port 7337] [--web &lt;dist&gt;] [--token &lt;token&gt;|auto]</code></td><td>Oberfläche, REST-API und <code>/mcp</code> auf <code>127.0.0.1</code>; mit <code>--token</code> (oder <code>BELEGBAR_TOKEN</code>) verlangen <code>/api</code> und <code>/mcp</code> ein <a href="mcp.html#token">Zugriffstoken</a>, Standard: keins</td></tr>
+</tbody></table></div>
+<p><code>serve</code> liefert die Oberfläche aus <code>--web &lt;verzeichnis&gt;</code>, sonst aus <code>$BELEGBAR_WEB</code>, sonst aus <code>web/</code> neben dem Programm, sonst aus <code>web/dist</code> im Quellbaum, in dem das Programm gebaut wurde. Ohne gebaute Oberfläche laufen API und MCP trotzdem. <code>belegbar --help</code> zeigt alle Optionen.</p>
+
+<h2 id="api">REST-API</h2>
+<p>Die API ist für die eigene Oberfläche gedacht und nur von localhost erreichbar (Origin-/Host-Prüfung für alle Pfade). Ist ein Zugriffstoken gesetzt, verlangt jeder Aufruf unter <code>/api</code> den Header <code>Authorization: Bearer &lt;token&gt;</code> (sonst HTTP 401); die Oberfläche erhält es über die ausgelieferte <code>index.html</code>.</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Endpunkt</th><th scope="col">Bedeutung</th></tr></thead>
+<tbody>
+<tr><td><code>GET /api/status</code></td><td>Prüfergebnis</td></tr>
+<tr><td><code>GET /api/konfig</code></td><td>Konfiguration</td></tr>
+<tr><td><code>GET /api/buchungen?jahr=&amp;monat=&amp;suche=</code></td><td>Buchungen, gefiltert</td></tr>
+<tr><td><code>GET /api/buchungen/klaeren?buchung=&amp;beleg=</code></td><td>Konten, Vorschläge und Vorbelegung zu einer Buchung</td></tr>
+<tr><td><code>POST /api/buchungen/klaeren</code></td><td><code>buchung</code> und genau eines von <code>konto</code>, <code>neues_konto</code> (<code>{name, skr04?}</code>), <code>bestaetigen</code>, <code>zuruecksetzen</code>; optional <code>ust_satz</code>, <code>text</code>, <code>immer</code>, <code>muster</code>, <code>auch</code> (Schlüssel), <code>beleg</code>, <code>nachtrag_ok</code>, <code>nur_pruefen</code> (Vorschau)</td></tr>
+<tr><td><code>GET /api/salden?datum=JJJJ-MM-TT</code></td><td>Salden zu Beginn des Tages</td></tr>
+<tr><td><code>GET /api/ustva/&lt;jahr&gt;/&lt;quartal&gt;</code></td><td>UStVA-Kennzahlen</td></tr>
+<tr><td><code>POST /api/ustva/&lt;jahr&gt;/&lt;quartal&gt;/buchen</code></td><td>Abschlussbuchung bzw. Korrektur schreiben</td></tr>
+<tr><td><code>POST /api/import</code></td><td>Multipart, Felder <code>pdf</code>, optional <code>force=true</code>; Antwort <code>{importiert: […], commit, push_fehler?}</code></td></tr>
+<tr><td><code>GET /api/belege</code></td><td>Eingang mit Vorschlägen, Buchungen ohne Beleg</td></tr>
+<tr><td><code>POST /api/belege</code></td><td>Multipart, Felder <code>datei</code>, bei einer Datei auch die Angaben (<code>datum</code>, <code>betrag</code>, …)</td></tr>
+<tr><td><code>POST /api/belege/zuordnen</code></td><td><code>{datei, buchung, klaerung?}</code>; <code>klaerung</code> mit den Angaben wie bei <code>klaeren</code></td></tr>
+<tr><td><code>POST /api/belege/loesen</code></td><td><code>{datei}</code>: zurück in den Eingang</td></tr>
+<tr><td><code>POST /api/belege/aendern</code></td><td><code>{datei, angaben, ignorieren}</code></td></tr>
+<tr><td><code>POST /api/auslagen</code></td><td>Multipart, <code>datei</code> oder <code>eingang</code>, dazu <code>datum</code>, <code>betrag</code>, <code>lieferant</code>, <code>text</code>, <code>konto</code>, <code>ust_satz</code></td></tr>
+<tr><td><code>GET /api/aufwandskonten</code></td><td>Aufwandskonten des Kontenplans</td></tr>
+<tr><td><code>GET /api/git</code></td><td>Git-Status oder <code>{aktiv: false, grund}</code></td></tr>
+<tr><td><code>POST /api/git/sync</code></td><td>Synchronisieren</td></tr>
+<tr><td><code>GET /api/verlauf?n=20</code></td><td>Letzte Commits</td></tr>
+<tr><td><code>/belege/…</code></td><td>Belege aus dem Datenverzeichnis</td></tr>
+</tbody></table></div>
+<p>Die Antworten von Import und UStVA-Buchung enthalten <code>commit</code> (<code>{hash, nachricht}</code> oder <code>null</code>) und bei fehlgeschlagenem Auto-Push <code>push_fehler</code>. Schlägt der Commit selbst fehl (z.&nbsp;B. weil das Signieren nicht klappt), nimmt Belegbar die geschriebenen Dateien zurück und meldet den Fehler; ein erneuter Versuch schreibt dann wieder vollständig.</p>
+<nav class="pager" aria-label="Blättern"><a href="../docs/mcp.html" rel="prev">← MCP</a><a href="../docs/gobd.html" rel="next">GoBD-Hinweise →</a></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – Buchhaltung ohne Abo. Lizenz: MIT.</p>
+<nav aria-label="Fußzeile"><ul>
+<li><a href="../impressum.html">Impressum</a></li>
+<li><a href="../datenschutz.html">Datenschutz</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

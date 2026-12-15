@@ -1,90 +1,96 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Git &amp; Synchronisation · Belegbar</title>
-<meta name="description" content="Wie Belegbar mit Git arbeitet: ein Commit pro Änderung, sync, Deploy-Keys, signierte Commits.">
+<title>Git &amp; sync · Belegbar</title>
+<meta name="description" content="How Belegbar works with git: one commit per change, sync, deploy keys, signed commits.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/docs/git.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/git.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/git.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/git.html">
 </head>
 <body>
-<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<a class="skip-link" href="#inhalt">Skip to content</a>
 <header class="site-header">
 <div class="wrap">
-<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
-<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li></ul></nav>
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bm)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg><span>Belegbar</span><span class="visually-hidden"> – Home</span></a>
+<nav class="site-nav" aria-label="Main navigation"><ul><li><a href="../docs/" aria-current="page">Docs</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../de/docs/git.html" hreflang="de" lang="de">Deutsch</a></li></ul></nav>
 </div>
 </header>
 <main id="inhalt" tabindex="-1">
-<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/index.html">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import & Regeln</a></li><li><a href="../docs/belege.html">Belege</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html" aria-current="page">Git & Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle & REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
-<h1>Git &amp; Synchronisation</h1>
-<p class="lead">Liegt das Datenverzeichnis in einem Git-Repository, hält Belegbar jede eigene Änderung als Commit fest. Ihre Buchhaltung bekommt damit eine lückenlose, überprüfbare Geschichte.</p>
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Documentation</h2><ul><li><a href="./">Overview</a></li><li><a href="quickstart.html">Quick start</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="journal-format.html">Journal format</a></li><li><a href="import.html">Import &amp; rules</a></li><li><a href="receipts.html">Receipts</a></li><li><a href="vat-return.html">VAT return (UStVA)</a></li><li><a href="git.html" aria-current="page">Git &amp; sync</a></li><li><a href="mcp.html">MCP</a></li><li><a href="commands.html">Commands &amp; REST API</a></li><li><a href="gobd.html">GoBD notes</a></li><li><a href="faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>Git &amp; sync</h1>
+<p class="lead">If the data directory is in a git repository, Belegbar records every change it makes as a commit. That gives your books a complete, verifiable history.</p>
 
-<h2 id="commits">Ein Schreibvorgang = genau ein Commit</h2>
+<h2 id="commits">One write operation = exactly one commit</h2>
 <ul>
-<li>Jeder Schreibvorgang (Import, UStVA-Buchung) wird genau ein Commit mit <strong>genau den Dateien, die er geschrieben hat</strong> – nie <code>git add -A</code>. Andere geänderte oder vorgemerkte Dateien bleiben unberührt.</li>
-<li>Die Nachricht beschreibt den Vorgang, z.&nbsp;B. <code>Import Kontoauszug 2026-07 (3 Buchungen)</code>, <code>Import 3 Kontoauszüge 2026-01 bis 2026-03 (41 Buchungen)</code> oder <code>UStVA Q4/2026 verbucht (Kz 66: 12,48 €)</code>, jeweils mit dem Trailer <code>Belegbar-Version: &lt;version&gt;</code>.</li>
-<li><strong>Keine überschriebenen Handarbeiten:</strong> Hat eine der Zieldateien nicht committete Änderungen, bricht Belegbar vor dem Schreiben ab.</li>
-<li>Ist <code>[git] branch</code> gesetzt und ein anderer Branch ausgecheckt, verweigert Belegbar Schreiben und <code>sync</code>. Bei einem <strong>detached HEAD</strong> (kein Branch ausgecheckt) schreibt Belegbar nie; <code>belegbar git status</code>, <code>belegbar pruefen</code> und die Oberfläche warnen dann.</li>
-<li><strong>Fehlgeschlagener Commit:</strong> Lässt sich der Commit nicht anlegen (z.&nbsp;B. weil das Signieren scheitert), stellt Belegbar die geschriebenen Dateien wieder her, nimmt sie aus dem Index und meldet den Fehler. Es bleibt nichts halb geschrieben zurück; ein erneuter Versuch schreibt und committet vollständig.</li>
-<li>Was Sie von Hand ändern (Kontenplan, <code>manuell.beancount</code>, <code>belegbar.toml</code>), committen Sie selbst.</li>
+<li>Each write operation (import, VAT entry) becomes exactly one commit containing <strong>exactly the files it wrote</strong> – never <code>git add -A</code>. Other modified or staged files are left alone.</li>
+<li>The message describes the operation, e.g. <code>Import Kontoauszug 2026-07 (3 Buchungen)</code>, <code>Import 3 Kontoauszüge 2026-01 bis 2026-03 (41 Buchungen)</code> or <code>UStVA Q4/2026 verbucht (Kz 66: 12,48 €)</code>, each with the trailer <code>Belegbar-Version: &lt;version&gt;</code>. The messages are in German.</li>
+<li><strong>Manual work is never overwritten:</strong> if one of the target files has uncommitted changes, Belegbar stops before writing.</li>
+<li>If <code>[git] branch</code> is set and a different branch is checked out, Belegbar refuses to write or <code>sync</code>. With a <strong>detached HEAD</strong> (no branch checked out), Belegbar never writes; <code>belegbar git status</code>, <code>belegbar pruefen</code> and the web UI show a warning.</li>
+<li><strong>Failed commit:</strong> If the commit cannot be created (e.g. because signing fails), Belegbar restores the files it wrote, removes them from the index and reports the error. Nothing is left half-written; trying again writes and commits everything.</li>
+<li>Whatever you change by hand (chart of accounts, <code>manuell.beancount</code>, <code>belegbar.toml</code>), you commit yourself.</li>
 </ul>
-<p>Abschalten: <code>[git] aktiv = false</code> in <code>belegbar.toml</code> oder einmalig <code>--kein-commit</code> (gilt auch für <code>serve</code> und <code>mcp</code>).</p>
+<p>To switch this off, set <code>[git] aktiv = false</code> in <code>belegbar.toml</code>, or pass <code>--kein-commit</code> for a single run (also works for <code>serve</code> and <code>mcp</code>).</p>
 
-<h2 id="system-git">Das Git Ihres Systems</h2>
-<p>Belegbar ruft das <code>git</code> Ihres Systems auf. Damit gelten Ihre Einstellungen – Autor, Zugangsdaten, SSH-Konfiguration, und jeder Git-Host über SSH oder HTTPS. Fehlt <code>git</code>, meldet Belegbar das.</p>
+<h2 id="system-git">Your system’s git</h2>
+<p>Belegbar calls the <code>git</code> installed on your system. Your settings therefore apply – author, credentials, SSH configuration – and any git host works over SSH or HTTPS. If no <code>git</code> is installed, Belegbar uses its built-in implementation (libgit2), as do folders the app has cloned itself. It only supports SSH. You can set this explicitly with <code>[git] backend</code>.</p>
 
-<h3 id="signieren">Signierte Commits</h3>
-<p>Ist Git zum Signieren eingerichtet, sind auch Belegbars Commits signiert, z.&nbsp;B. mit einem SSH-Schlüssel:</p>
+<h3 id="signieren">Signed commits</h3>
+<p>If git is set up for signing, Belegbar’s commits are signed too, for example with an SSH key:</p>
 <pre><code>git config commit.gpgsign true
 git config gpg.format ssh
 git config user.signingkey ~/.ssh/id_ed25519.pub</code></pre>
-<p>Ohne <code>--global</code> gilt das nur für dieses Repository. <code>belegbar verlauf</code> und die Seite <em>Verlauf</em> zeigen den Signaturstatus jedes Commits (<code>%G?</code>: <code>G</code> gültig, <code>N</code> unsigniert, …).</p>
+<p>Without <code>--global</code>, this applies to this repository only. <code>belegbar verlauf</code> and the <b class="ui" lang="de">Verlauf</b> (“history”) page show the signature status of every commit (<code>%G?</code>: <code>G</code> valid, <code>N</code> unsigned, …).</p>
 
-<h3 id="autor">Autor</h3>
-<p>Standard sind <code>user.name</code> und <code>user.email</code> aus Git. Mit <code>[git] autor_name</code> und <code>autor_email</code> setzen Sie für Belegbars Commits einen eigenen Autor (und Committer).</p>
+<h3 id="autor">Author</h3>
+<p>The defaults are <code>user.name</code> and <code>user.email</code> from git. With <code>[git] autor_name</code> and <code>autor_email</code> you can set a separate author (and committer) for Belegbar’s commits.</p>
 
-<h2 id="sync">Synchronisieren</h2>
+<h2 id="sync">Syncing</h2>
 <pre><code>belegbar sync</code></pre>
-<p>holt den Stand des Remotes (<code>git fetch</code>) und gleicht ab:</p>
+<p>fetches the state of the remote (<code>git fetch</code>) and reconciles:</p>
 <div class="table-scroll"><table>
-<thead><tr><th scope="col">Lage</th><th scope="col">Was passiert</th></tr></thead>
+<thead><tr><th scope="col">Situation</th><th scope="col">What happens</th></tr></thead>
 <tbody>
-<tr><td>Nur das Remote ist weiter</td><td>Fast-forward</td></tr>
-<tr><td>Nur lokal ist weiter</td><td>Push</td></tr>
-<tr><td>Beide haben neue Commits</td><td>Rebase der lokalen Commits auf den Remote-Stand, dann Push</td></tr>
-<tr><td>Konflikt beim Rebase</td><td>Rebase wird abgebrochen, die betroffenen Dateien werden genannt – Belegbar löst Konflikte nie automatisch</td></tr>
+<tr><td>Only the remote is ahead</td><td>Fast-forward</td></tr>
+<tr><td>Only local is ahead</td><td>Push</td></tr>
+<tr><td>Both have new commits</td><td>Local commits are rebased onto the remote, then pushed</td></tr>
+<tr><td>Conflict during the rebase</td><td>The rebase is aborted and the affected files are listed – Belegbar never resolves conflicts automatically</td></tr>
 </tbody></table></div>
-<p>Nach übernommenen Commits prüft Belegbar das Journal neu und meldet das Ergebnis. In der Oberfläche gibt es dafür den Knopf „Synchronisieren"; per MCP das Werkzeug <code>sync</code>.</p>
+<p>After taking over commits, Belegbar checks the journal again and reports the result. In the web UI, use the <b class="ui" lang="de">Synchronisieren</b> (“sync”) button; over MCP, the tool <code>sync</code>.</p>
 
-<h3 id="auto-push">Automatisch pushen</h3>
-<p>Mit <code>[git] auto_push = true</code> pusht Belegbar nach jedem eigenen Commit. Schlägt der Push fehl (offline, Remote weiter), bleibt der Commit lokal erhalten; die Antwort enthält <code>push_fehler</code>, und ein späteres <code>belegbar sync</code> holt es nach.</p>
+<h3 id="auto-push">Pushing automatically</h3>
+<p>With <code>[git] auto_push = true</code>, Belegbar pushes after each of its own commits. If the push fails (offline, or the remote is ahead), the commit is kept locally; the response contains <code>push_fehler</code>, and a later <code>belegbar sync</code> catches up.</p>
 
-<h3 id="status">Status und Verlauf</h3>
+<h3 id="status">Status and history</h3>
 <ul>
-<li><code>belegbar git status</code>: Branch, Remote (ohne Zugangsdaten), ↑ahead/↓behind (Stand des letzten fetch), geänderte Dateien, letzter Commit mit Signaturstatus.</li>
-<li><code>belegbar verlauf -n 20</code>: die letzten Commits mit Autor, Signatur und Dateien.</li>
-<li>Oberfläche: Anzeige in der Seitenleiste und die Seite <em>Verlauf</em>.</li>
+<li><code>belegbar git status</code>: branch, remote (without credentials), ↑ahead/↓behind (as of the last fetch), modified files, latest commit with signature status.</li>
+<li><code>belegbar verlauf -n 20</code>: the latest commits with author, signature and files.</li>
+<li>Web UI: the indicator in the sidebar and the <b class="ui" lang="de">Verlauf</b> (“history”) page.</li>
 </ul>
 
-<h2 id="deploy-key">Deploy-Key</h2>
-<p>Für einen Rechner, der nur auf dieses eine Repository zugreifen soll, eignet sich ein Deploy-Key mit Schreibrecht:</p>
+<h2 id="deploy-key">Deploy key</h2>
+<p>For a machine that should only have access to this one repository, use a deploy key with write access:</p>
 <pre><code>ssh-keygen -t ed25519 -f ~/.ssh/buchhaltung_deploy -C "belegbar"</code></pre>
-<p>Den öffentlichen Teil (<code>~/.ssh/buchhaltung_deploy.pub</code>) beim Git-Host als Deploy-Key des Repositorys mit Schreibzugriff eintragen, dann in <code>belegbar.toml</code>:</p>
+<p>Add the public part (<code>~/.ssh/buchhaltung_deploy.pub</code>) at your git host as a deploy key for the repository, with write access. Then, in <code>belegbar.toml</code>:</p>
 <pre><code>[git]
 deploy_key = "~/.ssh/buchhaltung_deploy"</code></pre>
-<p>fetch und push laufen dann mit <code>GIT_SSH_COMMAND="ssh -i &lt;schlüssel&gt; -o IdentitiesOnly=yes"</code>. Das Remote muss dafür eine SSH-Adresse haben (z.&nbsp;B. <code>git@github.com:…</code>). <code>~</code> ist erlaubt, relative Pfade gelten ab dem Datenverzeichnis.</p>
-<nav class="pager" aria-label="Blättern"><a href="../docs/ustva.html" rel="prev">← UStVA</a><a href="../docs/mcp.html" rel="next">MCP →</a></nav></article></div>
+<p>fetch and push then run with <code>GIT_SSH_COMMAND="ssh -i &lt;key&gt; -o IdentitiesOnly=yes"</code>. The remote must have an SSH address for this (e.g. <code>git@github.com:…</code>). <code>~</code> is allowed; relative paths start at the data directory.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="vat-return.html" rel="prev">← VAT return (UStVA)</a><a href="mcp.html" rel="next">MCP →</a></nav></article></div>
 </main>
 <footer class="site-footer">
 <div class="wrap">
-<p>Belegbar – Buchhaltung im Klartext. Lizenz: MIT.</p>
-<nav aria-label="Fußzeile"><ul>
-<li><a href="../impressum.html">Impressum</a></li>
-<li><a href="../datenschutz.html">Datenschutz</a></li>
+<p>Belegbar – bookkeeping, no subscription. Licence: MIT.</p>
+<nav aria-label="Footer"><ul>
+<li><a href="../imprint.html">Imprint</a></li>
+<li><a href="../privacy.html">Privacy</a></li>
 <li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
 </ul></nav>
 </div>

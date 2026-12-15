@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Journalformat · Belegbar</title>
+<meta name="description" content="Die Beancount-Teilmenge, die Belegbar liest und schreibt, und die Metadaten beleg, bank, rechnung, ustva.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../assets/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/de/docs/journalformat.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/journal-format.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/journalformat.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/journal-format.html">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bm)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
+<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../../docs/journal-format.html" hreflang="en" lang="en">English</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html" aria-current="page">Journalformat</a></li><li><a href="../docs/import.html">Import &amp; Regeln</a></li><li><a href="../docs/belege.html">Belege</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git &amp; Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle &amp; REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>Journalformat</h1>
+<p class="lead">Belegbar liest und schreibt eine Teilmenge von <a href="https://github.com/beancount/beancount">Beancount</a> – genau das, was eine Euro-Buchhaltung ohne Bestände und Fremdwährungen braucht.</p>
+
+<h2 id="direktiven">Unterstützte Direktiven</h2>
+<dl>
+<dt><code>option</code></dt><dd>Wird gelesen und ignoriert (z.&nbsp;B. <code>title</code>, <code>operating_currency</code>) – für Beancount gedacht. <code>plugin</code>-Zeilen werden ebenfalls übergangen.</dd>
+<dt><code>include</code></dt><dd>Bindet Dateien ein; Glob-Muster relativ zur einbindenden Datei, Treffer in sortierter Reihenfolge.</dd>
+<dt><code>open</code></dt><dd>Eröffnet ein Konto ab einem Datum. Buchungen vor diesem Datum sind ein Fehler, ebenso ein zweites <code>open</code> für dasselbe Konto.</dd>
+<dt>Buchungen</dt><dd>Datum, Flag <code>*</code> (geprüft) oder <code>!</code> (ungeklärt), Payee und Text in Anführungszeichen, darunter eingerückt Metadaten und Postings.</dd>
+<dt><code>balance</code></dt><dd>Saldo eines Kontos <em>zu Beginn</em> des angegebenen Tages, also ohne Buchungen dieses Tages – wie bei Beancount.</dd>
+<dt><code>document</code></dt><dd>Verknüpft eine Datei mit einem Konto; der Pfad gilt relativ zur Journaldatei. Fehlt die Datei, meldet <code>pruefen</code> einen Fehler.</dd>
+</dl>
+<p>Kontonamen beginnen mit <code>Assets</code>, <code>Liabilities</code>, <code>Equity</code>, <code>Income</code> oder <code>Expenses</code>; jeder weitere Bestandteil beginnt wie in Beancount mit einem Großbuchstaben oder einer Ziffer (<code>Assets:Bank:Giro</code>, nicht <code>Assets:bank</code>). Beträge sind immer <code>EUR</code> und werden als einfache Dezimalzahl geschrieben (<code>1000.00</code>, <code>-12.5</code>) – ohne Tausendertrennzeichen, <code>_</code> oder Exponent; andere Währungen sind ein Fehler. Eingerückt wird mit Leerzeichen oder Tabs; ein geschütztes Leerzeichen (U+00A0, z.&nbsp;B. aus einem kopierten Text) ist außerhalb von Anführungszeichen ein Fehler. <code>;</code> leitet einen Kommentar ein.</p>
+
+<h2 id="buchung">Eine Buchung</h2>
+<pre aria-label="Buchung mit Metadaten"><code>2026-01-05 * "Software AG" "Cloud Office 01/2026"
+  beleg: "belege/bank/2026/Kontoauszug_2026-01_FYRST.pdf"
+  bank: "Software AG RE100001 Cloud Office Basis"
+  rechnung: "RE100001"
+  Expenses:Software                             10.00 EUR
+  Assets:Vorsteuer:Satz19                        1.90 EUR
+  Assets:Bank:Giro                             -11.90 EUR</code></pre>
+<ul>
+<li>Vorzeichen nach Beancount: Soll positiv, Haben negativ. Die Summe aller Postings muss 0 sein (Soll = Haben).</li>
+<li>Ein Posting pro Buchung darf ohne Betrag stehen; es wird dann ausgeglichen.</li>
+<li>Eine Buchung braucht mindestens zwei Postings.</li>
+</ul>
+
+<h2 id="metadaten">Metadaten</h2>
+<p>Metadaten sind eingerückte Zeilen <code>schluessel: "wert"</code>. Belegbar nutzt diese:</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Schlüssel</th><th scope="col">Wo</th><th scope="col">Bedeutung</th></tr></thead>
+<tbody>
+<tr><td><code>beleg</code></td><td>Buchung</td><td>Pfad des Belegs relativ zum Datenverzeichnis; beim Import der abgelegte Kontoauszug. Die Oberfläche öffnet ihn per Knopfdruck.</td></tr>
+<tr><td><code>bank</code></td><td>Buchung</td><td>Originaltext der Bankbewegung (bis 160 Zeichen), vom Import geschrieben.</td></tr>
+<tr><td><code>rechnung</code></td><td>Buchung</td><td>Rechnungsnummer – keine feste Bedeutung, typischerweise per <code>meta_regex</code> aus dem Verwendungszweck.</td></tr>
+<tr><td><code>ustva</code></td><td>Buchung</td><td>Quartal, auf das sich eine Zahlung oder Erstattung des Finanzamts bezieht, z.&nbsp;B. <code>"2025-Q4"</code> – per Regel gesetzt.</td></tr>
+<tr><td><code>ustva_abschluss</code></td><td>Buchung</td><td>Kennung der UStVA-Abschlussbuchung, z.&nbsp;B. <code>"2026-Q4"</code>. Daran erkennt Belegbar, dass das Quartal verbucht ist.</td></tr>
+<tr><td><code>ustva_korrektur</code></td><td>Buchung</td><td>Laufende Nummer einer UStVA-Korrekturbuchung nach dem Abschluss (<code>"1"</code>, <code>"2"</code>, …).</td></tr>
+<tr><td><code>ust</code></td><td><code>open</code></td><td>Steuersatz eines Erlöskontos für die UStVA: <code>"19"</code> (Kz 81), <code>"7"</code> (Kz 86) oder <code>"0"</code>/<code>"frei"</code> (steuerfrei). Pflicht für jedes bebuchte <code>Income</code>-Konto, sobald eine UStVA berechnet wird.</td></tr>
+<tr><td><code>skr04</code></td><td><code>open</code></td><td>SKR04-Kontonummer; erscheint in den Salden.</td></tr>
+<tr><td><code>name</code></td><td><code>open</code></td><td>Lesbarer Kontoname für Salden und Oberfläche.</td></tr>
+</tbody></table></div>
+<p>Eigene Metadaten sind erlaubt; Belegbar zeigt sie an und durchsucht sie, wertet sie aber nicht aus.</p>
+
+<h2 id="monatsdatei">Eine importierte Monatsdatei</h2>
+<pre aria-label="Auszug aus einer Monatsdatei"><code>; FYRST-Kontoauszug 31.01.2026–27.02.2026
+; Quelle: belege/bank/2026/Kontoauszug_2026-02_FYRST.pdf
+
+2026-02-10 ! "Muster Handel KG" "Muster Handel KG Bestellung 4711"
+  beleg: "belege/bank/2026/Kontoauszug_2026-02_FYRST.pdf"
+  bank: "Muster Handel KG Bestellung 4711"
+  Expenses:Ungeklaert                            3.00 EUR
+  Assets:Bank:Giro                              -3.00 EUR
+
+2026-02-27 document Assets:Bank:Giro "../../belege/bank/2026/Kontoauszug_2026-02_FYRST.pdf"
+2026-02-28 balance Assets:Bank:Giro 968.20 EUR</code></pre>
+<p>Am Ende jeder Monatsdatei stehen ein <code>document</code> für den Auszug und ein <code>balance</code> mit dem neuen Saldo laut Bank am Folgetag. So prüft jede spätere Prüfung erneut, dass Journal und Bank übereinstimmen.</p>
+
+<h2 id="klaerungen">Entscheidungen: klaerungen.toml</h2>
+<p>Beantworten Sie bei einer Buchung <a href="belege.html#klaeren">„Wofür war das?"</a>, ändert Belegbar im Journal nur die Zeilen dieser Buchung. Damit ein erneuter Import dasselbe ergibt, steht das Ergebnis zusätzlich in <code>journal/&lt;jahr&gt;/klaerungen.toml</code>:</p>
+<pre aria-label="Eintrag in klaerungen.toml"><code>version = 1
+
+[[klaerung]]
+buchung = "2026-02-10/-3.00/1983942d"
+payee = "Muster Handel KG"
+text = "Druckerpapier"
+posten = [
+  { konto = "Expenses:Buerobedarf", betrag = "2.52" },
+  { konto = "Assets:Vorsteuer:Satz19", betrag = "0.48" },
+]</code></pre>
+<p><code>buchung</code> besteht aus Datum, Bankbetrag und einer Prüfsumme des Banktextes; gleiche Buchungen am selben Tag bekommen <code>#2</code>, <code>#3</code>, …. Beim Import gilt zuerst dieser Eintrag, dann die erste passende Regel. Ergibt eine Regel schon dasselbe, entfällt der Eintrag. Beancount liest die Datei nicht; maßgeblich bleibt das Journal.</p>
+
+<h2 id="gegenpruefen">Mit Beancount gegenprüfen</h2>
+<p>Weil das Format eine Teilmenge ist, können Sie dasselbe Journal mit <code>bean-check main.beancount</code> oder in Fava öffnen. Belegbar enthält keinen Beancount-Code und braucht Beancount nicht.</p>
+<nav class="pager" aria-label="Blättern"><a href="../docs/konfiguration.html" rel="prev">← Konfiguration</a><a href="../docs/import.html" rel="next">Import &amp; Regeln →</a></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – Buchhaltung ohne Abo. Lizenz: MIT.</p>
+<nav aria-label="Fußzeile"><ul>
+<li><a href="../impressum.html">Impressum</a></li>
+<li><a href="../datenschutz.html">Datenschutz</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

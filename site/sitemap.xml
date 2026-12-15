@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://belegbar.dev/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/download.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/download.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/download.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/download.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/download.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/download.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/download.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/download.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/docs/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/docs/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/docs/quickstart.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/quickstart.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/schnellstart.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/quickstart.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/docs/schnellstart.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/quickstart.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/schnellstart.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/quickstart.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/docs/configuration.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/configuration.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/konfiguration.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/configuration.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/docs/konfiguration.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/configuration.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/konfiguration.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/configuration.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/docs/journal-format.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/journal-format.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/journalformat.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/journal-format.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/docs/journalformat.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/journal-format.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/journalformat.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/journal-format.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/docs/import.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/import.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/import.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/import.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/docs/import.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/import.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/import.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/import.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/docs/receipts.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/receipts.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/belege.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/receipts.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/docs/belege.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/receipts.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/belege.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/receipts.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/docs/vat-return.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/vat-return.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/ustva.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/vat-return.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/docs/ustva.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/vat-return.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/ustva.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/vat-return.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/docs/git.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/git.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/git.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/git.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/docs/git.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/git.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/git.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/git.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/docs/mcp.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/mcp.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/mcp.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/mcp.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/docs/mcp.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/mcp.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/mcp.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/mcp.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/docs/commands.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/commands.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/befehle.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/commands.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/docs/befehle.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/commands.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/befehle.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/commands.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/docs/gobd.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/gobd.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/gobd.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/gobd.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/docs/gobd.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/gobd.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/gobd.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/gobd.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/docs/faq.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/faq.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/faq.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/faq.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/docs/faq.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/faq.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/faq.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/faq.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/privacy.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/datenschutz.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/privacy.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/datenschutz.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/datenschutz.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/privacy.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/imprint.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/imprint.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/impressum.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/imprint.html"/>
+  </url>
+  <url>
+    <loc>https://belegbar.dev/de/impressum.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://belegbar.dev/imprint.html"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://belegbar.dev/de/impressum.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://belegbar.dev/imprint.html"/>
+  </url>
+</urlset>

@@ -1,76 +1,96 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dokumentation · Belegbar</title>
-<meta name="description" content="Dokumentation von Belegbar: Schnellstart, Konfiguration, Journalformat, Import, UStVA, Git, MCP, GoBD und FAQ.">
+<title>Documentation · Belegbar</title>
+<meta name="description" content="Belegbar documentation: quick start, configuration, journal format, import, advance VAT return (UStVA), git, MCP, GoBD and FAQ.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/docs/">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/">
 </head>
 <body>
-<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<a class="skip-link" href="#inhalt">Skip to content</a>
 <header class="site-header">
 <div class="wrap">
-<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
-<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li></ul></nav>
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bm)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg><span>Belegbar</span><span class="visually-hidden"> – Home</span></a>
+<nav class="site-nav" aria-label="Main navigation"><ul><li><a href="../docs/" aria-current="page">Docs</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../de/docs/" hreflang="de" lang="de">Deutsch</a></li></ul></nav>
 </div>
 </header>
 <main id="inhalt" tabindex="-1">
-<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/index.html" aria-current="page">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import & Regeln</a></li><li><a href="../docs/belege.html">Belege</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git & Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle & REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
-<h1>Dokumentation</h1>
-<p class="lead">Belegbar ist ein kleines, lokales Buchhaltungsprogramm für genau eine deutsche Kapitalgesellschaft (GmbH oder UG). Das Journal ist Klartext im Beancount-Format, Programm und Firmendaten liegen in getrennten Verzeichnissen.</p>
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Documentation</h2><ul><li><a href="./" aria-current="page">Overview</a></li><li><a href="quickstart.html">Quick start</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="journal-format.html">Journal format</a></li><li><a href="import.html">Import &amp; rules</a></li><li><a href="receipts.html">Receipts</a></li><li><a href="vat-return.html">VAT return (UStVA)</a></li><li><a href="git.html">Git &amp; sync</a></li><li><a href="mcp.html">MCP</a></li><li><a href="commands.html">Commands &amp; REST API</a></li><li><a href="gobd.html">GoBD notes</a></li><li><a href="faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>Documentation</h1>
+<p class="lead">Belegbar is a small, local bookkeeping program for exactly one German limited company: a GmbH (or UG). The journal is plain text in Beancount format; the program and your company data live in separate directories.</p>
+<div class="note"><p>The user interface, the command names and the configuration keys are currently in German. This documentation gives each label as it appears on screen, followed by a translation. The <a href="#begriffe">most important German terms</a> are explained below.</p></div>
 
-<h2 id="seiten">Inhalt</h2>
+<h2 id="seiten">Contents</h2>
 <dl>
-<dt><a href="schnellstart.html">Schnellstart</a></dt><dd>Datenverzeichnis anlegen, Eröffnungsbilanz, erster Import, prüfen, Oberfläche starten.</dd>
-<dt><a href="konfiguration.html">Konfiguration</a></dt><dd>Alle Schlüssel von <code>belegbar.toml</code>: <code>[firma]</code>, <code>[konten]</code>, <code>[git]</code>, <code>[[regel]]</code>.</dd>
-<dt><a href="journalformat.html">Journalformat</a></dt><dd>Die unterstützte Beancount-Teilmenge und die Metadaten, die Belegbar schreibt.</dd>
-<dt><a href="import.html">Import &amp; Regeln</a></dt><dd>Wie Kontoauszüge gelesen, geprüft und mit Regeln zugeordnet werden.</dd>
-<dt><a href="belege.html">Belege</a></dt><dd>Rechnungen ablegen, E-Rechnungen auslesen, Buchungen zuordnen, private Auslagen.</dd>
-<dt><a href="ustva.html">UStVA</a></dt><dd>Kennzahlen der Umsatzsteuer-Voranmeldung und die Abschlussbuchung.</dd>
-<dt><a href="git.html">Git &amp; Synchronisation</a></dt><dd>Ein Commit pro Änderung, <code>sync</code>, Deploy-Keys, signierte Commits.</dd>
-<dt><a href="mcp.html">MCP</a></dt><dd>Belegbar mit Claude Code und anderen MCP-Clients nutzen; alle Werkzeuge.</dd>
-<dt><a href="befehle.html">Befehle &amp; REST-API</a></dt><dd>Alle Befehle der Kommandozeile und die Endpunkte der API.</dd>
-<dt><a href="gobd.html">GoBD-Hinweise</a></dt><dd>Was Belegbar für Nachvollziehbarkeit tut – und was Ihre Aufgabe bleibt.</dd>
-<dt><a href="faq.html">FAQ</a></dt><dd>Häufige Fragen.</dd>
+<dt><a href="quickstart.html">Quick start</a></dt><dd>Create a data directory, enter the opening balance, run the first import, check, start the web UI.</dd>
+<dt><a href="configuration.html">Configuration</a></dt><dd>Every key in <code>belegbar.toml</code>: <code>[firma]</code>, <code>[konten]</code>, <code>[git]</code>, <code>[[regel]]</code>.</dd>
+<dt><a href="journal-format.html">Journal format</a></dt><dd>The supported subset of Beancount and the metadata Belegbar writes.</dd>
+<dt><a href="import.html">Import &amp; rules</a></dt><dd>How bank statements are read, verified and assigned to accounts by rules.</dd>
+<dt><a href="receipts.html">Receipts</a></dt><dd>File invoices, read e-invoices, match them to bookings, record private expenses.</dd>
+<dt><a href="vat-return.html">VAT return (UStVA)</a></dt><dd>The figures for the advance VAT return and the closing entry.</dd>
+<dt><a href="git.html">Git &amp; sync</a></dt><dd>One commit per change, <code>sync</code>, deploy keys, signed commits.</dd>
+<dt><a href="mcp.html">MCP</a></dt><dd>Using Belegbar with Claude Code and other MCP clients; all tools.</dd>
+<dt><a href="commands.html">Commands &amp; REST API</a></dt><dd>Every command-line command and the API endpoints.</dd>
+<dt><a href="gobd.html">GoBD notes</a></dt><dd>What Belegbar does for traceability – and what remains your job.</dd>
+<dt><a href="faq.html">FAQ</a></dt><dd>Frequently asked questions.</dd>
 </dl>
 
-<h2 id="bausteine">Die Bausteine</h2>
+<h2 id="begriffe">German terms</h2>
+<dl>
+<dt>GmbH, UG</dt><dd>German limited companies. The UG (haftungsbeschränkt) is the GmbH’s low-capital variant. Both must keep double-entry books.</dd>
+<dt><span lang="de">Beleg</span></dt><dd>Receipt or source document: the invoice, till receipt or bank statement behind a booking.</dd>
+<dt><span lang="de">Kontoauszug</span></dt><dd>Bank statement.</dd>
+<dt>UStVA (<span lang="de">Umsatzsteuer-Voranmeldung</span>)</dt><dd>Advance VAT return, filed quarterly or monthly. Its boxes are numbered; <em>Kz</em> (<span lang="de">Kennzahl</span>) 66 is box 66.</dd>
+<dt><span lang="de">Umsatzsteuer</span>, <span lang="de">Vorsteuer</span></dt><dd>VAT on your sales (output VAT) and the VAT on your purchases that you can reclaim (input VAT).</dd>
+<dt><span lang="de">Finanzamt</span>, ELSTER</dt><dd>The tax office, and the tax authorities’ official online filing portal.</dd>
+<dt>SKR04</dt><dd>One of the two standard German charts of accounts; it gives each account a four-digit number.</dd>
+<dt>E-Bilanz</dt><dd>The annual financial statements in the electronic form the tax office requires.</dd>
+<dt>GoBD</dt><dd>The German tax authorities’ principles for keeping books and records electronically. See <a href="gobd.html">GoBD notes</a>.</dd>
+</dl>
+
+<h2 id="bausteine">The building blocks</h2>
 <ul>
-<li><strong>Programm</strong> <code>belegbar</code>: Kommandozeile, Web-Oberfläche (<code>serve</code>), REST-API und MCP-Server. Läuft lokal und lauscht nur auf <code>127.0.0.1</code>.</li>
-<li><strong>Datenverzeichnis</strong>: Ihre Buchhaltung – <code>main.beancount</code>, Kontenplan, Journale, Belege und <code>belegbar.toml</code>. Am besten ein eigenes Git-Repository.</li>
-<li><strong>Werkzeuge außen herum</strong>: <code>pdftotext</code> (poppler) für den PDF-Import, <code>git</code> für die Versionierung. Optional Beancount/Fava zum unabhängigen Gegenprüfen.</li>
+<li><strong>The program</strong> <code>belegbar</code>: command line, web UI (<code>serve</code>), REST API and MCP server. It runs locally and listens on <code>127.0.0.1</code> only.</li>
+<li><strong>The data directory</strong>: your books – <code>main.beancount</code>, the chart of accounts, journals, receipts and <code>belegbar.toml</code>. Best kept in a git repository of its own.</li>
+<li><strong>Tools around it</strong>: <code>git</code> for version control and <code>pdftotext</code> (poppler) for the PDF import; Belegbar also has both built in. Optionally Beancount/Fava for an independent cross-check.</li>
 </ul>
 
-<h2 id="aufbau">Aufbau des Datenverzeichnisses</h2>
-<pre aria-label="Verzeichnisstruktur"><code>belegbar.toml                 Firma, Kontenrollen, Buchungsregeln
-main.beancount                Optionen und includes
-konten.beancount              Kontenplan (open-Direktiven, Metadaten skr04 und name)
-journal/&lt;jahr&gt;/
-  eroeffnung.beancount        Eröffnungsbilanz
-  &lt;jahr&gt;-&lt;monat&gt;.beancount    importierte Kontoauszüge (vom Import erzeugt; weitere im selben Monat: …-b.beancount)
-  ustva.beancount             UStVA-Abschlussbuchungen (von `ustva --buchen` angehängt)
-  manuell.beancount           alles andere, von Hand
-belege/bank/&lt;jahr&gt;/           Kontoauszüge als PDF (vom Import abgelegt)</code></pre>
+<h2 id="aufbau">Layout of the data directory</h2>
+<pre aria-label="Directory structure"><code>belegbar.toml                 company, account roles, booking rules
+main.beancount                options and includes
+konten.beancount              chart of accounts (open directives, metadata skr04 and name)
+journal/&lt;year&gt;/
+  eroeffnung.beancount        opening balance sheet
+  &lt;year&gt;-&lt;month&gt;.beancount    imported statements (written by the import; more in the same month: …-b.beancount)
+  ustva.beancount             VAT closing entries (appended by `ustva --buchen`)
+  manuell.beancount           everything else, by hand
+belege/bank/&lt;year&gt;/           bank statements as PDF (filed by the import)</code></pre>
 
-<h2 id="datenverzeichnis-finden">Wie Belegbar das Datenverzeichnis findet</h2>
+<h2 id="datenverzeichnis-finden">How Belegbar finds the data directory</h2>
 <ol>
-<li><code>--daten &lt;verzeichnis&gt;</code> (globale Option, bei allen Befehlen),</li>
-<li>sonst die Umgebungsvariable <code>BELEGBAR_DATEN</code>,</li>
-<li>sonst das erste Verzeichnis ab dem aktuellen aufwärts mit <code>belegbar.toml</code>, ersatzweise mit <code>main.beancount</code>.</li>
+<li><code>--daten &lt;directory&gt;</code> (a global option, available for every command),</li>
+<li>otherwise the environment variable <code>BELEGBAR_DATEN</code>,</li>
+<li>otherwise the first directory, going up from the current one, that contains <code>belegbar.toml</code>, or failing that <code>main.beancount</code>.</li>
 </ol>
-<p>Das Verzeichnis muss <code>main.beancount</code> enthalten. Fehlt <code>belegbar.toml</code>, gelten die Standardwerte (keine Regeln, Firmenname = Verzeichnisname).</p>
-<nav class="pager" aria-label="Blättern"><span></span><a href="../docs/schnellstart.html" rel="next">Schnellstart →</a></nav></article></div>
+<p>The directory must contain <code>main.beancount</code>. Without a <code>belegbar.toml</code> the defaults apply (no rules, company name = directory name).</p>
+<nav class="pager" aria-label="Previous and next page"><span></span><a href="quickstart.html" rel="next">Quick start →</a></nav></article></div>
 </main>
 <footer class="site-footer">
 <div class="wrap">
-<p>Belegbar – Buchhaltung im Klartext. Lizenz: MIT.</p>
-<nav aria-label="Fußzeile"><ul>
-<li><a href="../impressum.html">Impressum</a></li>
-<li><a href="../datenschutz.html">Datenschutz</a></li>
+<p>Belegbar – bookkeeping, no subscription. Licence: MIT.</p>
+<nav aria-label="Footer"><ul>
+<li><a href="../imprint.html">Imprint</a></li>
+<li><a href="../privacy.html">Privacy</a></li>
 <li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
 </ul></nav>
 </div>

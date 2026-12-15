@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Belege · Belegbar</title>
+<meta name="description" content="Rechnungen und Quittungen ablegen, E-Rechnungen auslesen, Belege Buchungen zuordnen, private Auslagen buchen.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../assets/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/de/docs/belege.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/receipts.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/belege.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/receipts.html">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bm)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
+<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../../docs/receipts.html" hreflang="en" lang="en">English</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import &amp; Regeln</a></li><li><a href="../docs/belege.html" aria-current="page">Belege</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git &amp; Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle &amp; REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>Belege</h1>
+<p class="lead">Rechnungen und Quittungen liegen neben dem Journal im selben Repository. Belegbar liest E-Rechnungen aus, schlägt die passende Buchung vor und zeigt, wo noch ein Beleg fehlt.</p>
+
+<h2 id="eingang">Belege ablegen</h2>
+<p>Auf der Seite „Belege" ziehen Sie Dateien ins Fenster oder wählen sie aus: PDF, JPG, PNG und XRechnung (XML), je höchstens 32&nbsp;MB. Per <a href="mcp.html">MCP</a> geht dasselbe mit <code>beleg_hinzufuegen</code>. Jeder Beleg liegt zunächst im Eingang <code>belege/eingang/&lt;jahr&gt;/</code>, daneben eine Begleitdatei im TOML-Format mit Datum, Bruttobetrag, Lieferant, Rechnungsnummer, Umsatzsteuer, Quelle und Status. Jedes Hinzufügen ist ein Git-Commit; dieselbe Datei nimmt Belegbar nicht zweimal an.</p>
+
+<h3 id="e-rechnung">E-Rechnungen</h3>
+<p>Aus ZUGFeRD- bzw. Factur-X-PDFs und aus XRechnung-Dateien (UBL und CII) übernimmt Belegbar die Angaben exakt aus dem XML. Bei anderen Belegen tragen Sie Datum und Betrag selbst ein. Belegbar prüft nicht, ob eine E-Rechnung der Norm EN&nbsp;16931 entspricht.</p>
+
+<h2 id="zuordnen">Einer Buchung zuordnen</h2>
+<p>Belegbar schlägt Buchungen mit demselben Bruttobetrag vor, die höchstens 10 Tage vor und 30 Tage nach dem Belegdatum liegen. Lieferant, Rechnungsnummer und Datumsnähe entscheiden über die Reihenfolge; die Gründe stehen dabei. Das Zeitfenster ändern Sie in <a href="konfiguration.html#belege"><code>[belege]</code></a>. Mit „Zuordnen" bestätigen Sie den Vorschlag, oder Sie wählen eine andere Buchung.</p>
+<p>Ist die Buchung noch <a href="#klaeren">ungeklärt</a>, fragt Belegbar dabei „Wofür war das?" und speichert Zuordnung und Antwort zusammen in einem Commit.</p>
+<p>Der Beleg kommt dann nach <code>belege/rechnungen/&lt;jahr&gt;/</code>, und Belegbar schreibt die Verknüpfung nach <code>journal/&lt;jahr&gt;/belege.beancount</code>:</p>
+<pre><code>2026-02-05 document Expenses:Software "../../belege/rechnungen/2026/2026-02-03_software-ag-ab588d.pdf"
+  buchung: "2026-02-05/-11.90/5c1f0e9a"
+</code></pre>
+<p>Die Verknüpfung bleibt erhalten, wenn Sie einen Kontoauszug mit <code>--force</code> neu importieren oder Ihre Regeln ändern: Der Schlüssel <code>buchung</code> ergibt sich aus Datum, Bankbetrag und Banktext. Im Journal können Sie eine Zuordnung wieder lösen.</p>
+
+<h2 id="klaeren">Ungeklärte Buchungen: „Wofür war das?"</h2>
+<p>Erkennt der Import eine Zahlung nicht, heißt sie „Ungeklärt". In der Übersicht, im Journal und in der Liste der Buchungen ohne Beleg geben Sie mit „Klären" an, wofür sie war:</p>
+<ul>
+<li><strong>Zweck:</strong> Suchen Sie nach dem Namen, zum Beispiel „Bürobedarf". Was Sie bei demselben Empfänger zuletzt gewählt haben, steht als Vorschlag oben. Fehlt etwas, legen Sie es gleich an; eine SKR04-Nummer können Sie angeben, müssen es aber nicht.</li>
+<li><strong>Umsatzsteuer:</strong> 19&nbsp;%, 7&nbsp;% oder keine. Den Satz übernimmt Belegbar vom Beleg. Ist er unbekannt, steht dort „keine" mit einem Hinweis. Vor dem Speichern sehen Sie die Aufteilung in Netto und Steuer.</li>
+<li><strong>Bei diesem Empfänger immer so:</strong> Künftige Zahlungen ordnet Belegbar dann selbst zu. Das geht nicht bei zu allgemeinen Namen wie PayPal und nicht, wenn derselbe Empfänger schon mit anderem Zweck vorkommt; Belegbar nennt dann die Buchungen.</li>
+<li><strong>Weitere Buchungen:</strong> Andere ungeklärte Buchungen desselben Empfängers klären Sie auf Wunsch gleich mit.</li>
+</ul>
+<p>Steht eine Buchung schon richtig und ist nur noch nicht bestätigt, genügt „Passt so". Jede Antwort können Sie im Journal ändern oder auf „Ungeklärt" zurücksetzen. Ist die <a href="ustva.html">UStVA</a> des Quartals schon verbucht und ändert sich die Steuer, warnt Belegbar vorher; danach verbuchen Sie die Korrektur.</p>
+<p>Die Antworten bleiben auch bei einem <a href="import.html#erneut">erneuten Import</a> erhalten.</p>
+
+<h2 id="ohne-beleg">Buchungen ohne Beleg</h2>
+<p>Die Liste zeigt alle Buchungen auf Aufwandskonten ohne verknüpften Beleg; <code>belegbar pruefen</code> nennt ihre Anzahl als Warnung. Für Bankentgelte, Beiträge oder Erstattungen, die keine Rechnung brauchen, setzen Sie in der <a href="konfiguration.html#regel">Buchungsregel</a> <code>beleg_noetig = false</code>. Das gilt sofort auch für schon importierte Buchungen. An einer einzelnen Buchung genügt das Metadatum <code>beleg_noetig: "nein"</code>.</p>
+
+<h2 id="auslagen">Private Auslagen</h2>
+<p>Haben Sie als Gesellschafterin oder Gesellschafter etwas privat für die Firma bezahlt, buchen Sie es mit „Private Auslage": Aufwand und gegebenenfalls Vorsteuer (19&nbsp;% oder 7&nbsp;%) gegen das Verrechnungskonto. Der Beleg ist Pflicht und wird sofort mit der Buchung abgelegt. Das Konto muss im Kontenplan eröffnet sein:</p>
+<pre><code>2020-01-01 open Liabilities:Gesellschafter:Verrechnung EUR
+</code></pre>
+<p>Ein anderes Konto legen Sie mit <code>[konten] gesellschafter_verrechnung</code> fest.</p>
+
+<h2 id="android">Auf dem Handy</h2>
+<ul>
+<li><strong>Scannen:</strong> Der Dokumentscanner erzeugt ein PDF, auch mit mehreren Seiten. Er gehört zu den Google-Play-Diensten und wird beim ersten Mal geladen; gelingt das nicht, öffnet sich die Kamera.</li>
+<li><strong>Texterkennung:</strong> Datum, Betrag, Lieferant und Umsatzsteuer werden vorgeschlagen. Bitte prüfen Sie die Werte.</li>
+<li><strong>Teilen:</strong> Aus E-Mail, Dateien oder Fotos schicken Sie PDF, Bilder und XML über „Teilen" an Belegbar.</li>
+<li><strong>App-Sperre und Erinnerungen:</strong> In den Einstellungen schalten Sie die Sperre mit Fingerabdruck, Gesicht oder Gerätesperre ein und lassen sich an <a href="konfiguration.html#fristen">Fristen</a> erinnern.</li>
+</ul>
+<div class="note"><p>Bilder und erkannter Text bleiben auf Ihrem Gerät. Für Scanner und Texterkennung fragt die App vor der ersten Benutzung nach Ihrer Zustimmung; ohne sie machen Sie ein einfaches Foto und tragen die Angaben selbst ein. Die Einstellung lässt sich jederzeit ändern. Die Google-Bibliothek ML&nbsp;Kit übermittelt beim Scannen und bei der Texterkennung aber laut Google Nutzungs- und Leistungsdaten (keine Bilder, kein Text) an Google, siehe <a href="https://developers.google.com/ml-kit/terms">Nutzungsbedingungen von ML&nbsp;Kit</a>.</p></div>
+
+<h2 id="geraete">Mehrere Geräte</h2>
+<p>Mit <a href="git.html#auto-push"><code>auto_push</code></a> – in der App voreingestellt – holt Belegbar vor dem Ablegen den Stand des Remotes und pusht danach. Im Eingang entstehen keine Konflikte, weil jeder Beleg eigene Dateien hat. Ordnen Sie dagegen ohne Netz auf zwei Geräten gleichzeitig Belege zu, oder klären Sie Buchungen, können <code>belege.beancount</code>, <code>klaerungen.toml</code> oder die Monatsdatei in Konflikt geraten; Belegbar meldet das beim Synchronisieren und ändert nichts.</p>
+<nav class="pager" aria-label="Blättern"><a href="../docs/import.html" rel="prev">← Import &amp; Regeln</a><a href="../docs/ustva.html" rel="next">UStVA →</a></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – Buchhaltung ohne Abo. Lizenz: MIT.</p>
+<nav aria-label="Fußzeile"><ul>
+<li><a href="../impressum.html">Impressum</a></li>
+<li><a href="../datenschutz.html">Datenschutz</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

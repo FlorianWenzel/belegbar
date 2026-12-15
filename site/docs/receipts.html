@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receipts · Belegbar</title>
+<meta name="description" content="File invoices and receipts, read e-invoices, match receipts to bookings, record private expenses.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/docs/receipts.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/receipts.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/belege.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/receipts.html">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Skip to content</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bm)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg><span>Belegbar</span><span class="visually-hidden"> – Home</span></a>
+<nav class="site-nav" aria-label="Main navigation"><ul><li><a href="../docs/" aria-current="page">Docs</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../de/docs/belege.html" hreflang="de" lang="de">Deutsch</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Documentation</h2><ul><li><a href="./">Overview</a></li><li><a href="quickstart.html">Quick start</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="journal-format.html">Journal format</a></li><li><a href="import.html">Import &amp; rules</a></li><li><a href="receipts.html" aria-current="page">Receipts</a></li><li><a href="vat-return.html">VAT return (UStVA)</a></li><li><a href="git.html">Git &amp; sync</a></li><li><a href="mcp.html">MCP</a></li><li><a href="commands.html">Commands &amp; REST API</a></li><li><a href="gobd.html">GoBD notes</a></li><li><a href="faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>Receipts</h1>
+<p class="lead">Invoices and receipts (<span lang="de">Belege</span>) live next to the journal in the same repository. Belegbar reads e-invoices, suggests the matching booking and shows where a receipt is still missing.</p>
+
+<h2 id="eingang">Filing receipts</h2>
+<p>On the <b class="ui" lang="de">Belege</b> (“receipts”) page, drag files into the window or select them: PDF, JPG, PNG and XRechnung (XML), up to 32 MB each. Over <a href="mcp.html">MCP</a>, <code>beleg_hinzufuegen</code> does the same. Every receipt starts out in the inbox <code>belege/eingang/&lt;year&gt;/</code>, next to a companion file in TOML format with the date, gross amount, supplier, invoice number, VAT, source and status. Each addition is a git commit; Belegbar does not accept the same file twice.</p>
+
+<h3 id="e-rechnung">E-invoices</h3>
+<p>From ZUGFeRD/Factur-X PDFs and from XRechnung files (UBL and CII) – the German e-invoice formats – Belegbar takes the details exactly as they are in the XML. For other receipts, you enter the date and amount yourself. Belegbar does not check whether an e-invoice complies with the EN 16931 standard.</p>
+
+<h2 id="zuordnen">Matching a receipt to a booking</h2>
+<p>Belegbar suggests bookings with the same gross amount dated no more than 10 days before and 30 days after the receipt date. Supplier, invoice number and closeness in time decide the order; the reasons are shown. You can change the time window in <a href="configuration.html#belege"><code>[belege]</code></a>. Confirm the suggestion with <b class="ui" lang="de">Zuordnen</b> (“match”), or choose a different booking.</p>
+<p>If the booking is still <a href="#klaeren">unexplained</a>, Belegbar asks <b class="ui" lang="de">Wofür war das?</b> (“What was this for?”) at the same time and saves the match and the answer together in one commit.</p>
+<p>The receipt then moves to <code>belege/rechnungen/&lt;year&gt;/</code>, and Belegbar writes the link to <code>journal/&lt;year&gt;/belege.beancount</code>:</p>
+<pre><code>2026-02-05 document Expenses:Software "../../belege/rechnungen/2026/2026-02-03_software-ag-ab588d.pdf"
+  buchung: "2026-02-05/-11.90/5c1f0e9a"
+</code></pre>
+<p>The link survives if you import a bank statement again with <code>--force</code> or change your rules: the <code>buchung</code> key is derived from the date, bank amount and bank text. You can undo a match in the journal.</p>
+
+<h2 id="klaeren">Unexplained bookings: “What was this for?”</h2>
+<p>If the import does not recognise a payment, it is marked <b class="ui" lang="de">Ungeklärt</b> (“unexplained”). In the overview, in the journal and in the list of bookings without a receipt, use <b class="ui" lang="de">Klären</b> (“clarify”) to say what it was for:</p>
+<ul>
+<li><strong>Purpose:</strong> Search by name, for example “Bürobedarf” (office supplies). What you last chose for the same payee is suggested at the top. If something is missing, create it on the spot; you can give an SKR04 account number but don’t have to.</li>
+<li><strong>VAT:</strong> 19%, 7% or none. Belegbar takes the rate from the receipt. If it is unknown, “keine” (none) is preselected with a note. Before saving, you see the split into net and tax.</li>
+<li><strong>Always do this for this payee</strong> (<b class="ui" lang="de">Bei … immer so</b>): From then on, Belegbar assigns payments to this payee on its own. This is not possible for names that are too general, such as PayPal, or if the same payee already appears with a different purpose; Belegbar then lists the bookings concerned.</li>
+<li><strong>Further bookings:</strong> If you like, you can resolve other unexplained bookings for the same payee in one go.</li>
+</ul>
+<p>If a booking is already right and just hasn’t been confirmed, <b class="ui" lang="de">Passt so</b> (“looks right”) is enough. You can change any answer in the journal or reset it to <b class="ui" lang="de">Ungeklärt</b> (“unexplained”). If the quarter’s <a href="vat-return.html">VAT return</a> has already been closed and the tax changes, Belegbar warns you beforehand; you then book the correction.</p>
+<p>Your answers are also kept when you <a href="import.html#erneut">import again</a>.</p>
+
+<h2 id="ohne-beleg">Bookings without a receipt</h2>
+<p>The list shows all bookings on expense accounts that have no linked receipt; <code>belegbar pruefen</code> gives their number as a warning. For bank charges, membership fees or refunds that need no invoice, set <code>beleg_noetig = false</code> in the <a href="configuration.html#regel">booking rule</a>. This takes effect immediately, including for bookings already imported. For a single booking, the metadata <code>beleg_noetig: "nein"</code> is enough.</p>
+
+<h2 id="auslagen">Private expenses</h2>
+<p>If you, as a shareholder, paid for something for the company out of your own pocket, record it with <b class="ui" lang="de">Private Auslage</b> (“private expense”): the expense and any input VAT (19% or 7%) against the shareholder’s current account. The receipt is mandatory and is filed together with the booking. The account must be opened in the chart of accounts:</p>
+<pre><code>2020-01-01 open Liabilities:Gesellschafter:Verrechnung EUR
+</code></pre>
+<p>To use a different account, set <code>[konten] gesellschafter_verrechnung</code>.</p>
+
+<h2 id="android">On your phone</h2>
+<ul>
+<li><strong>Scanning:</strong> The document scanner produces a PDF, with several pages if needed. It is part of Google Play services and is downloaded the first time you use it; if that fails, the camera opens instead.</li>
+<li><strong>Text recognition:</strong> Date, amount, supplier and VAT are suggested. Please check the values.</li>
+<li><strong>Sharing:</strong> Send PDFs, images and XML files from email, files or photos to Belegbar via Android’s share menu.</li>
+<li><strong>App lock and reminders:</strong> In the settings, you can lock the app with your fingerprint, face or device lock, and have it remind you of <a href="configuration.html#fristen">deadlines</a>.</li>
+</ul>
+<div class="note"><p>Images and recognised text stay on your device. The app asks for your consent before you first use the scanner and text recognition; without it, you take a simple photo and enter the details yourself. You can change this setting at any time. According to Google, however, the Google library ML&nbsp;Kit sends usage and performance data (no images, no text) to Google during scanning and text recognition; see the <a href="https://developers.google.com/ml-kit/terms">ML&nbsp;Kit terms</a>.</p></div>
+
+<h2 id="geraete">Several devices</h2>
+<p>With <a href="git.html#auto-push"><code>auto_push</code></a> – on by default in the app – Belegbar fetches the state of the remote before filing a receipt and pushes afterwards. The inbox never causes conflicts, because every receipt has its own files. But if you match receipts or clarify bookings on two devices at the same time while offline, <code>belege.beancount</code>, <code>klaerungen.toml</code> or the monthly file can conflict; Belegbar reports this when syncing and changes nothing.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="import.html" rel="prev">← Import &amp; rules</a><a href="vat-return.html" rel="next">VAT return (UStVA) →</a></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – bookkeeping, no subscription. Licence: MIT.</p>
+<nav aria-label="Footer"><ul>
+<li><a href="../imprint.html">Imprint</a></li>
+<li><a href="../privacy.html">Privacy</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

@@ -1,62 +1,76 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Belegbar – Buchhaltung im Klartext für die GmbH</title>
-<meta name="description" content="Belegbar: Buchhaltung im Klartext für kleine Kapitalgesellschaften. Kontoauszüge importieren, Regeln, Saldenabgleich, UStVA – lokal, im eigenen Git-Repository, mit MCP für KI-Assistenten.">
+<title>Belegbar – bookkeeping for the German GmbH, no subscription</title>
+<meta name="description" content="Bookkeeping for small German limited companies (GmbH), with no subscription. Bank statement import, rules, balance checks, advance VAT return – local, in your own git repository, with MCP for AI assistants.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/style.css">
-<link rel="alternate" hreflang="de" href="https://belegbar.dev/">
-<link rel="alternate" hreflang="en" href="https://belegbar.dev/en/">
+<link rel="canonical" href="https://belegbar.dev/">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Belegbar – bookkeeping, no subscription">
+<meta property="og:description" content="Bookkeeping for the German GmbH. Local, open source, in your own git repository.">
+<meta property="og:url" content="https://belegbar.dev/">
+<meta property="og:image" content="https://belegbar.dev/assets/logo/teilen-en.png">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
-<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<a class="skip-link" href="#inhalt">Skip to content</a>
 <header class="site-header">
 <div class="wrap">
-<a class="brand" href="./"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
-<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="docs/">Doku</a></li><li><a href="download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="en/" hreflang="en" lang="en">English</a></li></ul></nav>
+<a class="brand" href="./"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bm)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg><span>Belegbar</span><span class="visually-hidden"> – Home</span></a>
+<nav class="site-nav" aria-label="Main navigation"><ul><li><a href="docs/">Docs</a></li><li><a href="download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="de/" hreflang="de" lang="de">Deutsch</a></li></ul></nav>
 </div>
 </header>
 <main id="inhalt" tabindex="-1">
 
 <div class="wrap">
 <section class="hero" aria-labelledby="titel">
-<p class="eyebrow">Buchhaltung im Klartext</p>
-<h1 id="titel">Die Buchhaltung Ihrer GmbH – als Text, im eigenen Git-Repository.</h1>
-<p class="lead">Belegbar liest Ihre Kontoauszüge ein, ordnet die Umsätze mit Regeln zu, prüft das Journal gegen die Salden der Bank und berechnet die Zahlen für die Umsatzsteuer-Voranmeldung. Lokal, quelloffen, ohne Abo.</p>
+<div class="hero-text">
+<h1 id="titel">Bookkeeping for your German GmbH. <span class="hell">No subscription.</span></h1>
+<p class="lead">Belegbar imports your bank statements, assigns transactions to accounts with rules, reconciles the journal against the bank’s balances and calculates the figures for your advance VAT return (UStVA). It runs on your own devices and is open source; your books are text files in your own git repository.</p>
 <div class="buttons">
 <a class="button" href="download.html"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Download</a>
-<a class="button secondary" href="docs/schnellstart.html"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Schnellstart</a>
-<a class="button secondary" href="https://github.com/FlorianWenzel/belegbar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg>Quellcode auf GitHub</a>
+<a class="button secondary" href="docs/quickstart.html"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Quick start</a>
+<a class="button secondary" href="https://github.com/FlorianWenzel/belegbar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg>Source on GitHub</a>
 </div>
+</div>
+<div class="hero-marke" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bg)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg></div>
 </section>
 
+<div class="note"><p>Belegbar is built for German companies and follows German accounting: <span lang="de">Belege</span> (receipts), the UStVA (advance VAT return), SKR04 (a standard chart of accounts) and the GoBD (the tax authorities’ bookkeeping principles). Its user interface is currently in German; the <a href="docs/">documentation</a> is in English and translates the labels you will see.</p></div>
+
 <section class="section" aria-labelledby="bilder">
-<h2 id="bilder">Bildschirmfotos</h2>
-<p class="small muted">Alle Bilder zeigen frei erfundene Demodaten. Zum Vergrößern anklicken.</p>
-<h3>Web-Oberfläche und Desktop-App</h3>
+<h2 id="bilder">Screenshots</h2>
+<p class="small muted">All screenshots show made-up demo data and the German user interface. Click to enlarge.</p>
+<h3>Web UI and desktop app</h3>
 <ul class="shots">
-<li><figure><a href="assets/img/uebersicht-hell.webp"><picture><source srcset="assets/img/uebersicht-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/uebersicht-hell.webp" alt="Übersicht mit Bankguthaben, Kontensalden, Prüfstatus ohne Fehler und anstehenden Fristen" width="1600" height="1075" decoding="async"></picture></a><figcaption><strong>Übersicht</strong> Salden, Prüfergebnis und Fristen</figcaption></figure></li>
-<li><figure><a href="assets/img/journal-hell.webp"><picture><source srcset="assets/img/journal-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/journal-hell.webp" alt="Journal mit Liste aller Buchungen, eine ist zum Prüfen markiert" width="1600" height="1075" decoding="async"></picture></a><figcaption><strong>Journal</strong> Jede Buchung mit Kontoauszug und Beleg</figcaption></figure></li>
-<li><figure><a href="assets/img/klaeren-hell.webp"><picture><source srcset="assets/img/klaeren-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/klaeren-hell.webp" alt="Dialog Wofür war das: Auswahl Bürobedarf, Umsatzsteuer 19 Prozent und Aufteilung in Netto und Vorsteuer" width="1600" height="1075" loading="lazy" decoding="async"></picture></a><figcaption><strong>Zuordnen</strong> Rechnung anhängen und sagen, wofür sie war</figcaption></figure></li>
-<li><figure><a href="assets/img/ustva-hell.webp"><picture><source srcset="assets/img/ustva-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/ustva-hell.webp" alt="Umsatzsteuer-Voranmeldung mit den Kennzahlen 81, 66 und 83" width="1600" height="1075" loading="lazy" decoding="async"></picture></a><figcaption><strong>UStVA</strong> Kennzahlen zum Übertragen in ELSTER</figcaption></figure></li>
+<li><figure><a href="assets/img/uebersicht-hell.webp"><picture><source srcset="assets/img/uebersicht-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/uebersicht-hell.webp" alt="Overview with bank balance, account balances, a clean check result and upcoming deadlines" width="1600" height="1075" decoding="async"></picture></a><figcaption><strong>Overview</strong> Balances, check results and deadlines</figcaption></figure></li>
+<li><figure><a href="assets/img/journal-hell.webp"><picture><source srcset="assets/img/journal-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/journal-hell.webp" alt="Journal listing all bookings, one flagged for review" width="1600" height="1075" decoding="async"></picture></a><figcaption><strong>Journal</strong> Every booking with its statement and receipt</figcaption></figure></li>
+<li><figure><a href="assets/img/klaeren-hell.webp"><picture><source srcset="assets/img/klaeren-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/klaeren-hell.webp" alt="Dialog asking what a payment was for: office supplies selected, 19 percent VAT and the net/VAT split" width="1600" height="1075" loading="lazy" decoding="async"></picture></a><figcaption><strong>Match</strong> Attach a receipt and say what it was for</figcaption></figure></li>
+<li><figure><a href="assets/img/ustva-hell.webp"><picture><source srcset="assets/img/ustva-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/ustva-hell.webp" alt="Advance VAT return with boxes 81, 66 and 83" width="1600" height="1075" loading="lazy" decoding="async"></picture></a><figcaption><strong>VAT return</strong> Figures ready to enter in ELSTER, the official tax portal</figcaption></figure></li>
 </ul>
-<h3>Android-App</h3>
+<h3>Android app</h3>
 <ul class="shots shots-handy">
-<li><figure><a href="assets/img/android-belege-hell.webp"><picture><source srcset="assets/img/android-belege-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/android-belege-hell.webp" alt="Android-App: Belege mit den Knöpfen Scannen, Bilder und Datei" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Scannen</strong> Belege per Kamera, Bild oder Datei erfassen</figcaption></figure></li>
-<li><figure><a href="assets/img/android-erkennung-hell.webp"><picture><img src="assets/img/android-erkennung-hell.webp" alt="Android-App: Foto eines Kassenbons, darunter automatisch ausgefüllte Felder" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Auslesen</strong> Datum, Betrag und Lieferant vorausgefüllt</figcaption></figure></li>
-<li><figure><a href="assets/img/android-uebersicht-hell.webp"><picture><source srcset="assets/img/android-uebersicht-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/android-uebersicht-hell.webp" alt="Android-App: Übersicht mit Bankguthaben und Salden" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Übersicht</strong> Dieselben Bücher, per Git abgeglichen</figcaption></figure></li>
+<li><figure><a href="assets/img/android-belege-hell.webp"><picture><source srcset="assets/img/android-belege-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/android-belege-hell.webp" alt="Android app: receipts with buttons for scanning, images and files" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Scan</strong> Capture receipts by camera, image or file</figcaption></figure></li>
+<li><figure><a href="assets/img/android-erkennung-hell.webp"><picture><img src="assets/img/android-erkennung-hell.webp" alt="Android app: photo of a receipt with automatically filled fields below" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Read</strong> Date, amount and supplier filled in</figcaption></figure></li>
+<li><figure><a href="assets/img/android-uebersicht-hell.webp"><picture><source srcset="assets/img/android-uebersicht-dunkel.webp" media="(prefers-color-scheme: dark)"><img src="assets/img/android-uebersicht-hell.webp" alt="Android app: overview with bank balance and account balances" width="720" height="1600" loading="lazy" decoding="async"></picture></a><figcaption><strong>Overview</strong> The same books, synced with git</figcaption></figure></li>
 </ul>
 </section>
 
 <section class="section" aria-labelledby="beispiel">
-<h2 id="beispiel">So sieht eine Buchung aus</h2>
+<h2 id="beispiel">What a booking looks like</h2>
 <div class="split">
 <div>
-<pre aria-label="Beispielbuchung im Journal"><code>2026-01-05 * "Software AG" "Cloud Office 01/2026"
+<pre aria-label="Example booking in the journal"><code>2026-01-05 * "Software AG" "Cloud Office 01/2026"
   beleg: "belege/bank/2026/Kontoauszug_2026-01_FYRST.pdf"
   bank: "Software AG RE100001 Cloud Office Basis"
   rechnung: "RE100001"
@@ -65,85 +79,84 @@
   Assets:Bank:Giro                             -11.90 EUR</code></pre>
 </div>
 <div>
-<p>Eine Lastschrift vom Kontoauszug, von einer Regel erkannt: 11,90 € brutto, aufgeteilt in 10,00 € Aufwand und 1,90 € Vorsteuer. Die Buchung verweist auf den Kontoauszug als Beleg, behält den Originaltext der Bank und die Rechnungsnummer.</p>
-<p>Das ist das ganze Format: Datum, Flag (<code>*</code> geprüft, <code>!</code> offen), Payee, Text, Metadaten, Postings. Es ist eine Teilmenge von <a href="https://github.com/beancount/beancount">Beancount</a> und lässt sich damit unabhängig gegenprüfen.</p>
-<p><a href="docs/journalformat.html">Mehr zum Journalformat</a></p>
+<p>A direct debit from a bank statement, recognised by a rule: €11.90 gross, split into €10.00 expense and €1.90 input VAT. The booking links to the bank statement as its source document and keeps the bank’s original text and the invoice number.</p>
+<p>That is the whole format: date, flag (<code>*</code> checked, <code>!</code> open), payee, text, metadata, postings. It is a subset of <a href="https://github.com/beancount/beancount">Beancount</a>, so you can verify it independently.</p>
+<p><a href="docs/journal-format.html">More about the journal format</a></p>
 </div>
 </div>
 </section>
 
 <section class="section" aria-labelledby="funktionen">
-<h2 id="funktionen">Was Belegbar kann</h2>
-<ul class="features"><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Journal im Klartext</h3><p>Alle Buchungen stehen als Text in Dateien, die Sie lesen, durchsuchen und von Hand ändern können – kompatibel mit Beancount und Fava.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg>In Ihrem eigenen Git-Repository</h3><p>Jede Änderung durch Belegbar ist genau ein Commit mit genau den betroffenen Dateien, auf Wunsch signiert. <code>sync</code> gleicht mit Ihrem Remote ab.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h3"/></svg>Jede Buchung mit Beleg</h3><p>Rechnungen und Quittungen liegen neben dem Journal und hängen an ihrer Buchung. ZUGFeRD und XRechnung liest Belegbar exakt aus; eine Liste zeigt, wo noch ein <a href="docs/belege.html">Beleg</a> fehlt.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Import von Kontoauszügen</h3><p>Kontoauszüge als PDF einlesen (derzeit FYRST). Buchungsregeln in <code>belegbar.toml</code> ordnen Gegenkonto, Text und Vorsteuer zu – ohne Code.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v18M5 21h14M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></svg>Prüfungen</h3><p>Soll = Haben, eröffnete Konten, Saldenabgleich gegen jeden Kontoauszug, vorhandene Belege und offene Posten – mit Datei und Zeile.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 5L5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>UStVA-Kennzahlen</h3><p>Vierteljährliche Zahlen für die Umsatzsteuer-Voranmeldung (Kz 81, 86, 66, 83) und die Abschlussbuchung der Umsatzsteuer- und Vorsteuerkonten.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h1M4 12h1M4 18h1"/></svg>SKR04 im Kontenplan</h3><p>Konten tragen ihre SKR04-Nummer als Metadatum. Die Salden zu einem Stichtag sind damit die Grundlage für die E-Bilanz.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Web-Oberfläche</h3><p>Übersicht, Journal mit Suche und Beleg-Ansicht, PDF-Import, UStVA und Verlauf – lokal im Browser, dazu eine REST-API.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2v6M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v5"/></svg>MCP für KI-Assistenten</h3><p>Claude und andere MCP-Clients können Ihre Bücher lesen, prüfen und – nach Rückfrage – importieren oder verbuchen. Über stdio oder HTTP.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Lokal, ohne Cloud</h3><p>Belegbar läuft auf Ihrem Rechner und lauscht nur auf 127.0.0.1. Ihre Daten bleiben in Ihrem Repository – es gibt keinen Belegbar-Server.</p></li></ul>
+<h2 id="funktionen">What Belegbar does</h2>
+<ul class="features"><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Plain-text journal</h3><p>Every booking is text in files you can read, grep and edit by hand – compatible with Beancount and Fava.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/></svg>In your own git repository</h3><p>Every change Belegbar makes is exactly one commit containing exactly the affected files, optionally signed. <code>sync</code> reconciles with your remote.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h3"/></svg>A receipt for every booking</h3><p>Invoices and receipts live next to the journal, attached to their booking. Belegbar reads the e-invoice formats ZUGFeRD and XRechnung exactly; a list shows where a <a href="docs/receipts.html">receipt</a> is still missing.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Bank statement import</h3><p>Read bank statements as PDF (currently FYRST only). Rules in <code>belegbar.toml</code> assign account, text and input VAT – no code needed.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v18M5 21h14M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></svg>Checks</h3><p>Debits = credits, opened accounts, balance reconciliation against every statement, documents present and open items – with file and line.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 5L5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>VAT return figures</h3><p>Quarterly figures for the advance VAT return (UStVA, boxes Kz 81, 86, 66 and 83) and the closing entry for the output and input VAT accounts.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h1M4 12h1M4 18h1"/></svg>SKR04 chart of accounts</h3><p>Accounts carry their SKR04 number as metadata, so balances at a cut-off date are the basis for the E-Bilanz, the electronic balance sheet for the tax office.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Web UI</h3><p>Overview, journal with search and receipt view, PDF import, VAT return and history – locally in your browser, plus a REST API.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2v6M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v5"/></svg>MCP for AI assistants</h3><p>Claude and other MCP clients can read and check your books and – after asking you – import or post. Via stdio or HTTP.</p></li><li><h3><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Local-first, no cloud</h3><p>Belegbar runs on your machine and listens on 127.0.0.1 only. Your data stays in your repository – there is no Belegbar server.</p></li></ul>
 </section>
 
 <section class="section" aria-labelledby="ablauf">
-<h2 id="ablauf">Ein Monat mit Belegbar</h2>
+<h2 id="ablauf">A month with Belegbar</h2>
 <ol>
-<li><strong>Kontoauszug importieren</strong> – PDF in der Oberfläche hochladen oder <code>belegbar import Kontoauszug.pdf</code>. Der Auszug wird gegen alten und neuen Saldo geprüft, abgelegt und als Monatsdatei geschrieben.</li>
-<li><strong>Ungeklärtes klären</strong> – erkennt Belegbar eine Zahlung nicht, beantworten Sie „Wofür war das?", am besten gleich beim Zuordnen der Rechnung.</li>
-<li><strong>Prüfen</strong> – <code>belegbar pruefen</code> meldet Fehler mit Datei und Zeile und listet ungeklärte Buchungen.</li>
-<li><strong>Quartalsende</strong> – <code>belegbar ustva 2026-Q4</code> zeigt die Kennzahlen; mit <code>--buchen</code> entsteht die Abschlussbuchung.</li>
+<li><strong>Import the bank statement</strong> – upload the PDF in the web UI or run <code>belegbar import Kontoauszug.pdf</code>. The statement is verified against its opening and closing balance, filed, and written as a monthly file.</li>
+<li><strong>Resolve what is unexplained</strong> – if Belegbar doesn’t recognise a payment, you answer <b class="ui" lang="de">Wofür war das?</b> (“What was this for?”), ideally while attaching the invoice.</li>
+<li><strong>Check</strong> – <code>belegbar pruefen</code> reports errors with file and line and lists unexplained bookings.</li>
+<li><strong>Quarter end</strong> – <code>belegbar ustva 2026-Q4</code> shows the VAT figures; <code>--buchen</code> adds the closing entry.</li>
 </ol>
-<p>Jeder Schritt, der etwas schreibt, ist danach ein Commit in Ihrem Repository.</p>
+<p>Every step that writes something is then a commit in your repository.</p>
 </section>
 
 <section class="section" aria-labelledby="fuer-wen">
-<h2 id="fuer-wen">Für wen – und für wen nicht</h2>
+<h2 id="fuer-wen">Who it is for – and who it isn’t for</h2>
 <div class="split">
 <div>
-<h3>Passt, wenn Sie …</h3>
+<h3>A good fit if you …</h3>
 <ul class="checklist yes">
-<li>eine kleine GmbH (oder UG) mit überschaubarem Zahlungsverkehr führen,</li>
-<li>Ihre Bücher selbst vorbereiten und sie verstehen wollen,</li>
-<li>mit Kommandozeile, Textdateien und Git zurechtkommen,</li>
-<li>Ihre Daten lieber in einem eigenen Repository als in einer Cloud haben,</li>
-<li>Ihre Buchhaltung mit einem KI-Assistenten wie Claude durchgehen möchten.</li>
+<li>run a small German GmbH (or UG) with a manageable number of payments,</li>
+<li>want to prepare and understand your own books,</li>
+<li>are comfortable with a command line, text files and git,</li>
+<li>prefer your data in your own repository rather than a cloud,</li>
+<li>want to go through your books with an AI assistant such as Claude.</li>
 </ul>
 </div>
 <div>
-<h3>Passt (noch) nicht, wenn …</h3>
+<h3>Not (yet) a fit if …</h3>
 <ul class="checklist no">
-<li>Sie einen Steuerberater ersetzen möchten – Belegbar bereitet vor, Jahresabschluss und Steuererklärungen gehören in fachkundige Hände,</li>
-<li>Ihr Konto nicht bei FYRST liegt – das ist derzeit der einzige Importer,</li>
-<li>Sie in anderen Währungen als Euro buchen oder Bestände führen,</li>
-<li>Sie innergemeinschaftliche Geschäfte, Reverse-Charge oder eine monatliche Voranmeldung abbilden müssen – die UStVA kennt Umsätze und Steuer zu 19 % und 7 % (Kz 81, 86, 66, 83), aber keine Sonderfälle,</li>
-<li>Sie eine zertifizierte Software mit GoBD-Testat brauchen.</li>
+<li>you want to replace your tax advisor – Belegbar prepares, but annual financial statements and tax returns belong in expert hands,</li>
+<li>your account is not with FYRST – currently the only importer,</li>
+<li>you book in currencies other than euro or track inventory,</li>
+<li>you need intra-Community transactions, reverse charge or monthly VAT returns – the VAT return handles sales and VAT at 19% and 7% (Kz 81, 86, 66, 83), but no special cases,</li>
+<li>you need certified software with a GoBD attestation.</li>
 </ul>
 </div>
 </div>
 </section>
 
 <section class="section" aria-labelledby="stand">
-<h2 id="stand">Stand der Entwicklung</h2>
+<h2 id="stand">Status</h2>
 <div class="split">
 <div>
-<h3>Verfügbar</h3>
-<p>Kommandozeilenprogramm <code>belegbar</code> mit Web-Oberfläche, REST-API und MCP-Server; Import von FYRST-Kontoauszügen; Regeln; Prüfungen; Salden; UStVA; Git-Versionierung und Synchronisation. Beleg-Eingang mit E-Rechnungen und Zuordnung zu Buchungen; dabei wählen Sie gleich aus, wofür das Geld ausgegeben wurde. Desktop-App und Kommandozeile für Windows, macOS und Linux sowie die Android-App mit Belegerfassung per Kamera gibt es als Vorabversion auf der <a href="download.html">Download-Seite</a>.</p>
+<h3>Available</h3>
+<p>The <code>belegbar</code> command-line program with web UI, REST API and MCP server; FYRST statement import; rules; checks; balances; VAT figures; git versioning and sync. Receipt inbox with e-invoices and matching to bookings; you choose what the money was spent on right when you attach an invoice. Preview builds of the desktop app and command line for Windows, macOS and Linux and of the Android app with camera capture are on the <a href="download.html">download page</a>.</p>
 </div>
 <div>
-<h3>Als Nächstes</h3>
+<h3>Next</h3>
 <ul>
-<li>Kontoauszüge weiterer Banken: bisher liest Belegbar nur FYRST, <a href="https://github.com/FlorianWenzel/belegbar">Beiträge willkommen</a> <span class="badge">offen</span></li>
+<li>Statements from other banks: so far Belegbar only reads FYRST, <a href="https://github.com/FlorianWenzel/belegbar">contributions welcome</a> <span class="badge">open</span></li>
 </ul>
 </div>
 </div>
 </section>
 
 <section class="section" aria-labelledby="lizenz">
-<h2 id="lizenz">Offen und frei</h2>
-<p>Belegbar ist Open Source: Sie dürfen es kostenlos nutzen, verändern und weitergeben. Es gilt die <a href="https://github.com/FlorianWenzel/belegbar/blob/main/LICENSE">MIT</a>-Lizenz. Quellcode, Fehlermeldungen und Vorschläge: <a href="https://github.com/FlorianWenzel/belegbar">github.com/FlorianWenzel/belegbar</a>.</p>
-<p class="muted small">Das Journalformat ist mit Beancount kompatibel; Belegbar enthält aber keinen Beancount-Code und ist davon unabhängig. Belegbar ist keine Steuerberatung.</p>
+<h2 id="lizenz">Open and free</h2>
+<p>Belegbar is open source: you may use, modify and share it for free, under the <a href="https://github.com/FlorianWenzel/belegbar/blob/main/LICENSE">MIT</a> licence. Source, issues and ideas: <a href="https://github.com/FlorianWenzel/belegbar">github.com/FlorianWenzel/belegbar</a>.</p>
+<p class="muted small">The journal format is compatible with Beancount; Belegbar contains no Beancount code and is independent of it. Belegbar is not tax advice.</p>
 </section>
 </div>
-
 </main>
 <footer class="site-footer">
 <div class="wrap">
-<p>Belegbar – Buchhaltung im Klartext. Lizenz: MIT.</p>
-<nav aria-label="Fußzeile"><ul>
-<li><a href="impressum.html">Impressum</a></li>
-<li><a href="datenschutz.html">Datenschutz</a></li>
+<p>Belegbar – bookkeeping, no subscription. Licence: MIT.</p>
+<nav aria-label="Footer"><ul>
+<li><a href="imprint.html">Imprint</a></li>
+<li><a href="privacy.html">Privacy</a></li>
 <li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
 </ul></nav>
 </div>

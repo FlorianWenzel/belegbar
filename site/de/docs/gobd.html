@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoBD-Hinweise · Belegbar</title>
+<meta name="description" content="Was Belegbar für Nachvollziehbarkeit und Unveränderbarkeit tut und was in Ihrer Verantwortung bleibt. Keine Rechtsberatung.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../assets/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/de/docs/gobd.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/gobd.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/gobd.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/gobd.html">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bm)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
+<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../../docs/gobd.html" hreflang="en" lang="en">English</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import &amp; Regeln</a></li><li><a href="../docs/belege.html">Belege</a></li><li><a href="../docs/ustva.html">UStVA</a></li><li><a href="../docs/git.html">Git &amp; Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle &amp; REST-API</a></li><li><a href="../docs/gobd.html" aria-current="page">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>GoBD-Hinweise</h1>
+<p class="lead">Die GoBD verlangen unter anderem, dass Buchungen vollständig, richtig, zeitgerecht, geordnet, nachvollziehbar und unveränderbar sind. Belegbar hilft dabei – garantiert aber nichts davon.</p>
+<div class="todo" role="note"><p><strong>Keine Rechts- oder Steuerberatung.</strong> Belegbar ist nicht zertifiziert und hat kein GoBD-Testat. Ob Ihr Verfahren insgesamt den Anforderungen genügt, hängt von Ihrem Umgang damit ab. Klären Sie das mit Ihrem Steuerberater.</p></div>
+
+<h2 id="belegbar">Was Belegbar beiträgt</h2>
+<dl>
+<dt>Nachvollziehbarkeit</dt>
+<dd>Das Journal ist Klartext. Jede importierte Buchung trägt den Pfad des Kontoauszugs (<code>beleg</code>) und den Originaltext der Bank (<code>bank</code>); das PDF wird im Datenverzeichnis abgelegt.</dd>
+<dt>Protokollierte Änderungen</dt>
+<dd>Bei aktivem Git ist jede Änderung durch Belegbar genau ein Commit mit Datum, Autor, beschreibender Nachricht, Programmversion und genau den betroffenen Dateien – auf Wunsch signiert. Ein Remote (mit <code>sync</code> oder <code>auto_push</code>) hält eine zweite Kopie der Geschichte.</dd>
+<dt>Schutz vor versehentlichem Überschreiben</dt>
+<dd>Belegbar überschreibt keine Dateien mit nicht committeten Änderungen und schreibt nur auf dem konfigurierten Branch.</dd>
+<dt>Abgleich mit der Bank</dt>
+<dd>Jeder Auszug wird beim Import gegen seine Salden geprüft, und jede Monatsdatei endet mit einer <code>balance</code>-Prüfung. <code>pruefen</code> meldet Abweichungen, Soll ≠ Haben, fehlende Belege und ungeklärte Buchungen.</dd>
+<dt>Lesbarkeit auf Dauer</dt>
+<dd>Klartext und PDF brauchen kein bestimmtes Programm, um in zehn Jahren noch lesbar zu sein. Das Format ist mit Beancount gegenprüfbar.</dd>
+</dl>
+
+<h2 id="grenzen">Was Belegbar nicht leistet</h2>
+<ul>
+<li><strong>Keine technische Festschreibung.</strong> Textdateien lassen sich ändern, und Git-Geschichte lässt sich umschreiben (z.&nbsp;B. per Rebase oder Force-Push). Belegbar macht Änderungen sichtbar, verhindert sie aber nicht. Ein geschützter Branch beim Git-Host, signierte Commits und ein Remote, auf das Sie nicht beliebig schreiben, verbessern das.</li>
+<li><strong>Handänderungen</strong> an Kontenplan, <code>manuell.beancount</code> oder Monatsdateien werden nur protokolliert, wenn Sie sie selbst committen.</li>
+<li><strong>Belege vollständig erfassen.</strong> Belegbar legt Kontoauszüge, Rechnungen und Quittungen ab und listet Buchungen ohne Beleg auf. Ob alle Belege vorhanden, lesbar und richtig zugeordnet sind, müssen Sie selbst prüfen; die Texterkennung macht nur Vorschläge. Ob Papierbelege nach dem Scannen vernichtet werden dürfen, klären Sie mit Ihrem Steuerberater.</li>
+<li><strong>Kein Datenzugriff-Export</strong> in einem besonderen Format für eine Außenprüfung; vorhanden sind die Klartextdateien, PDFs und die Git-Geschichte.</li>
+<li><strong>Kein Jahresabschluss, keine E-Bilanz-Übermittlung, keine Steuererklärungen.</strong> Belegbar liefert Salden mit SKR04-Nummern als Grundlage.</li>
+</ul>
+
+<h2 id="sie">Was in Ihrer Verantwortung bleibt</h2>
+<ul>
+<li>Eine <strong>Verfahrensdokumentation</strong>: wie Belege eingehen, wer bucht, wie gesichert wird, wie Belegbar konfiguriert ist (die <code>belegbar.toml</code> und die Git-Geschichte sind gute Bestandteile).</li>
+<li><strong>Zeitgerechtes</strong> Buchen – regelmäßig importieren und ungeklärte Buchungen klären.</li>
+<li><strong>Aufbewahrung</strong> von Büchern und Belegen für die gesetzlichen Fristen (§&nbsp;147 AO, §&nbsp;257 HGB; je nach Unterlage in der Regel acht oder zehn Jahre) – unveränderbar und lesbar.</li>
+<li><strong>Datensicherung</strong> unabhängig vom Git-Remote und Schutz des Datenverzeichnisses vor unbefugtem Zugriff.</li>
+<li>Die <strong>fachliche Richtigkeit</strong> von Regeln, Kontenzuordnung und Steuersätzen.</li>
+</ul>
+<nav class="pager" aria-label="Blättern"><a href="../docs/befehle.html" rel="prev">← Befehle &amp; REST-API</a><a href="../docs/faq.html" rel="next">FAQ →</a></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – Buchhaltung ohne Abo. Lizenz: MIT.</p>
+<nav aria-label="Fußzeile"><ul>
+<li><a href="../impressum.html">Impressum</a></li>
+<li><a href="../datenschutz.html">Datenschutz</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

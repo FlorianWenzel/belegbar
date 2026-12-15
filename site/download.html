@@ -1,72 +1,79 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Download · Belegbar</title>
-<meta name="description" content="Belegbar herunterladen: Pakete aus den GitHub-Releases, Prüfsummen und Anleitung zum Bauen aus dem Quellcode.">
+<meta name="description" content="Download Belegbar: packages from the GitHub releases, checksums and instructions for building from source.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/download.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/download.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/download.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/download.html">
 </head>
 <body>
-<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<a class="skip-link" href="#inhalt">Skip to content</a>
 <header class="site-header">
 <div class="wrap">
-<a class="brand" href="./"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7" fill="#0f766e"/><path fill="#fff" fill-rule="evenodd" d="M10 8h7.2a4.3 4.3 0 0 1 3 7.4A4.6 4.6 0 0 1 17.6 24H10zm3 3v3.6h4a1.8 1.8 0 0 0 0-3.6zm0 6.4V21h4.4a1.8 1.8 0 0 0 0-3.6z"/></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
-<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="docs/">Doku</a></li><li><a href="download.html" aria-current="page">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="en/" hreflang="en" lang="en">English</a></li></ul></nav>
+<a class="brand" href="./"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bm)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg><span>Belegbar</span><span class="visually-hidden"> – Home</span></a>
+<nav class="site-nav" aria-label="Main navigation"><ul><li><a href="docs/">Docs</a></li><li><a href="download.html" aria-current="page">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="de/download.html" hreflang="de" lang="de">Deutsch</a></li></ul></nav>
 </div>
 </header>
 <main id="inhalt" tabindex="-1">
 
 <div class="wrap prose" style="padding-top:2rem">
 <h1>Download</h1>
-<p class="lead">Fertige Pakete stammen aus den <a href="https://github.com/FlorianWenzel/belegbar/releases">GitHub-Releases</a> von Belegbar. Diese Seite liest das neueste Release direkt bei GitHub aus.</p>
+<p class="lead">Ready-made packages come from Belegbar’s <a href="https://github.com/FlorianWenzel/belegbar/releases">GitHub releases</a>. This page reads the latest release directly from GitHub.</p>
 
 <section aria-labelledby="release-titel">
-<h2 id="release-titel">Neuestes Release</h2>
+<h2 id="release-titel">Latest release</h2>
 <div id="release" aria-live="polite">
 <div class="status-box" id="release-status">
-<noscript><p>Ohne JavaScript kann diese Seite die Dateien nicht auflisten. Alle Releases finden Sie auf <a href="https://github.com/FlorianWenzel/belegbar/releases">github.com/FlorianWenzel/belegbar/releases</a>.</p></noscript>
+<noscript><p>Without JavaScript, this page cannot list the files. You will find all releases at <a href="https://github.com/FlorianWenzel/belegbar/releases">github.com/FlorianWenzel/belegbar/releases</a>.</p></noscript>
 </div>
 </div>
-<p class="small muted">Die Seite fragt dazu <code>api.github.com</code> von Ihrem Browser aus ab (siehe <a href="datenschutz.html">Datenschutz</a>). Prüfsummen stammen aus der Datei <code>SHA256SUMS</code> des Releases oder aus den Angaben von GitHub.</p>
+<p class="small muted">To do this, the page queries <code>api.github.com</code> from your browser (see <a href="privacy.html">Privacy</a>). Checksums come from the release’s <code>SHA256SUMS</code> file or from the information GitHub provides.</p>
 </section>
 
 <section aria-labelledby="plattformen">
-<h2 id="plattformen">Was es gibt</h2>
+<h2 id="plattformen">What is available</h2>
 <div class="table-scroll"><table>
-<thead><tr><th scope="col">Paket</th><th scope="col">Stand</th></tr></thead>
+<thead><tr><th scope="col">Package</th><th scope="col">Status</th></tr></thead>
 <tbody>
-<tr><td>Kommandozeile <code>belegbar</code> mit Web-Oberfläche, REST-API und MCP (macOS, Linux, Windows)</td><td>Vorabversion für Windows (x64), macOS (Apple Silicon und Intel) und Linux (x64)</td></tr>
-<tr><td>Desktop-App (Tauri)</td><td>Vorabversion für Windows (x64), macOS (Apple Silicon und Intel) und Linux (x64, <code>.deb</code> und AppImage)</td></tr>
-<tr><td>Android-App (APK)</td><td>Vorabversion für arm64-Geräte. Beim Installieren fragt Android nach der Erlaubnis für „unbekannte Apps“.</td></tr>
+<tr><td><code>belegbar</code> command line with web UI, REST API and MCP (macOS, Linux, Windows)</td><td>Preview for Windows (x64), macOS (Apple silicon and Intel) and Linux (x64)</td></tr>
+<tr><td>Desktop app (Tauri)</td><td>Preview for Windows (x64), macOS (Apple silicon and Intel) and Linux (x64, <code>.deb</code> and AppImage)</td></tr>
+<tr><td>Android app (APK)</td><td>Preview for arm64 devices. During installation, Android asks for permission to install “unknown apps”.</td></tr>
 </tbody></table></div>
-<h3 id="installieren">Beim ersten Start</h3>
-<p>Die Programme sind nicht kostenpflichtig bei Microsoft oder Apple signiert, deshalb warnen die Systeme. Prüfen Sie vorher die Prüfsumme.</p>
+<p>The user interface is currently in German; the <a href="docs/">documentation</a> translates its labels.</p>
+<h3 id="installieren">First launch</h3>
+<p>The programs are not signed with a paid Microsoft or Apple certificate, so the systems show a warning. Check the checksum first.</p>
 <ul>
-<li><strong>Windows:</strong> <code>…_x64-setup.exe</code> ausführen. Bei „Der Computer wurde durch Windows geschützt“ auf „Weitere Informationen“ und „Trotzdem ausführen“ klicken. Administratorrechte sind nicht nötig.</li>
-<li><strong>macOS:</strong> <code>aarch64</code> ist für Apple Silicon (M1 und neuer), <code>x64</code> für Intel. Belegbar in „Programme“ ziehen und einmal öffnen; danach unter Systemeinstellungen → Datenschutz &amp; Sicherheit „Dennoch öffnen“ wählen.</li>
-<li><strong>Linux:</strong> <code>sudo apt install ./Belegbar_…_amd64.deb</code> (Debian, Ubuntu ab 22.04) oder die AppImage-Datei ausführbar machen und starten.</li>
-<li><strong>Android:</strong> APK öffnen und die Installation aus dieser Quelle erlauben.</li>
+<li><strong>Windows:</strong> Run <code>…_x64-setup.exe</code>. When you see “Windows protected your PC”, click “More info”, then “Run anyway”. You don’t need administrator rights.</li>
+<li><strong>macOS:</strong> <code>aarch64</code> is for Apple silicon (M1 and later), <code>x64</code> for Intel. Drag Belegbar to “Applications” and open it once; then go to System Settings → Privacy &amp; Security and choose “Open Anyway”.</li>
+<li><strong>Linux:</strong> Run <code>sudo apt install ./Belegbar_…_amd64.deb</code> (Debian, Ubuntu 22.04 or later), or make the AppImage file executable and start it.</li>
+<li><strong>Android:</strong> Open the APK and allow installation from this source.</li>
 </ul>
-<p>Für den Import von Kontoauszügen nutzt Belegbar, falls vorhanden, <code>pdftotext</code> aus poppler (<code>brew install poppler</code>, <code>apt install poppler-utils</code>), sonst eine eingebaute Textextraktion; unter Windows immer die eingebaute.</p>
+<p>To import bank statements, Belegbar uses <code>pdftotext</code> from poppler if it is installed (<code>brew install poppler</code>, <code>apt install poppler-utils</code>), and built-in text extraction otherwise; on Windows it always uses the built-in one.</p>
 </section>
 
 <section aria-labelledby="quellcode">
-<h2 id="quellcode">Aus dem Quellcode bauen</h2>
-<p>Voraussetzungen: <a href="https://www.rust-lang.org/tools/install">Rust</a> (Edition 2024, also Rust 1.85 oder neuer), <a href="https://nodejs.org/">Node.js</a> mit npm für die Oberfläche, <code>git</code> und <code>pdftotext</code>.</p>
-<pre aria-label="Bauen aus dem Quellcode"><code>git clone https://github.com/FlorianWenzel/belegbar.git
+<h2 id="quellcode">Building from source</h2>
+<p>Requirements: <a href="https://www.rust-lang.org/tools/install">Rust</a> (edition 2024, i.e. Rust 1.85 or later), <a href="https://nodejs.org/">Node.js</a> with npm for the web UI, <code>git</code>; <code>pdftotext</code> is optional.</p>
+<pre aria-label="Building from source"><code>git clone https://github.com/FlorianWenzel/belegbar.git
 cd belegbar
 cargo build --release
 (cd web &amp;&amp; npm install &amp;&amp; npm run build)
 
-# Ausprobieren mit den erfundenen Testdaten
+# Try it with the made-up test data
 ./target/release/belegbar --daten testdaten pruefen
 ./target/release/belegbar --daten testdaten serve      # → http://127.0.0.1:7337</code></pre>
-<p>Das Programm liegt danach unter <code>target/release/belegbar</code> (unter Windows <code>belegbar.exe</code>); kopieren Sie es z.&nbsp;B. nach <code>~/.local/bin</code> oder <code>/usr/local/bin</code>. Die Oberfläche findet <code>serve</code> in <code>web/dist</code> des Quellbaums; liegt sie woanders, geben Sie <code>--web &lt;verzeichnis&gt;</code> an oder setzen <code>BELEGBAR_WEB</code>.</p>
-<p>Weiter mit dem <a href="docs/schnellstart.html">Schnellstart</a>.</p>
+<p>The program is then at <code>target/release/belegbar</code> (<code>belegbar.exe</code> on Windows); copy it to <code>~/.local/bin</code> or <code>/usr/local/bin</code>, for example. <code>serve</code> finds the web UI in <code>web/dist</code> in the source tree; if it is somewhere else, pass <code>--web &lt;directory&gt;</code> or set <code>BELEGBAR_WEB</code>.</p>
+<p>Continue with the <a href="docs/quickstart.html">quick start</a>.</p>
 </section>
 </div>
 <script src="assets/download.js" defer></script>
@@ -74,10 +81,10 @@ cargo build --release
 </main>
 <footer class="site-footer">
 <div class="wrap">
-<p>Belegbar – Buchhaltung im Klartext. Lizenz: MIT.</p>
-<nav aria-label="Fußzeile"><ul>
-<li><a href="impressum.html">Impressum</a></li>
-<li><a href="datenschutz.html">Datenschutz</a></li>
+<p>Belegbar – bookkeeping, no subscription. Licence: MIT.</p>
+<nav aria-label="Footer"><ul>
+<li><a href="imprint.html">Imprint</a></li>
+<li><a href="privacy.html">Privacy</a></li>
 <li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
 </ul></nav>
 </div>

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration (belegbar.toml) · Belegbar</title>
+<meta name="description" content="Every key in belegbar.toml: company, accounts, git and booking rules with placeholders.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/docs/configuration.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/configuration.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/konfiguration.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/configuration.html">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Skip to content</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bm)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg><span>Belegbar</span><span class="visually-hidden"> – Home</span></a>
+<nav class="site-nav" aria-label="Main navigation"><ul><li><a href="../docs/" aria-current="page">Docs</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../de/docs/konfiguration.html" hreflang="de" lang="de">Deutsch</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Documentation</h2><ul><li><a href="./">Overview</a></li><li><a href="quickstart.html">Quick start</a></li><li><a href="configuration.html" aria-current="page">Configuration</a></li><li><a href="journal-format.html">Journal format</a></li><li><a href="import.html">Import &amp; rules</a></li><li><a href="receipts.html">Receipts</a></li><li><a href="vat-return.html">VAT return (UStVA)</a></li><li><a href="git.html">Git &amp; sync</a></li><li><a href="mcp.html">MCP</a></li><li><a href="commands.html">Commands &amp; REST API</a></li><li><a href="gobd.html">GoBD notes</a></li><li><a href="faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>Configuration: <code>belegbar.toml</code></h1>
+<p class="lead">The file sits in the data directory next to <code>main.beancount</code>. Every section is optional; without the file, the defaults apply.</p>
+<p>A fully commented example (in German) is in the source tree: <a href="https://github.com/FlorianWenzel/belegbar/blob/main/beispiel/belegbar.toml"><code>beispiel/belegbar.toml</code></a>. Unknown keys, invalid regular expressions and unknown placeholders are errors – <code>belegbar pruefen</code> and <code>serve</code> report them at startup.</p>
+
+<h2 id="firma"><code>[firma]</code> – company</h2>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Key</th><th scope="col">Meaning</th><th scope="col">Default</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>Full company name (web UI, MCP instructions, placeholder <code>{firma}</code>)</td><td>Name of the data directory</td></tr>
+<tr><td><code>kurzname</code></td><td>Short name for the sidebar</td><td><code>name</code></td></tr>
+<tr><td><code>rechtsform</code></td><td>Legal form, e.g. <code>"GmbH"</code> or <code>"UG (haftungsbeschränkt)"</code>; for information only</td><td>–</td></tr>
+<tr><td><code>finanzamt</code></td><td>Your tax office: payee of the VAT closing entry; available in rules as <code>{finanzamt}</code></td><td><code>"Finanzamt"</code></td></tr>
+</tbody></table></div>
+
+<h2 id="konten"><code>[konten]</code> – accounts</h2>
+<p>Accounts Belegbar needs for specific jobs. The ones you actually post to must be opened in <code>konten.beancount</code> (for the VAT closing entry, that includes <code>ust_forderung</code> or <code>ust_verbindlichkeit</code>). “Kz” refers to the numbered boxes of the <a href="vat-return.html">advance VAT return</a>.</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Key</th><th scope="col">Meaning</th><th scope="col">Default</th></tr></thead>
+<tbody>
+<tr><td><code>bank</code></td><td>Bank account that imported statements are posted to</td><td><code>Assets:Bank</code></td></tr>
+<tr><td><code>vorsteuer_19</code></td><td>Deductible input VAT at 19% – the basis for Kz 66</td><td><code>Assets:Vorsteuer:Satz19</code></td></tr>
+<tr><td><code>vorsteuer_7</code></td><td>Deductible input VAT at 7% (also counts towards Kz 66), optional</td><td>–</td></tr>
+<tr><td><code>ust_19</code></td><td>Output VAT at 19% (the tax belonging to Kz 81)</td><td><code>Liabilities:Umsatzsteuer:Satz19</code></td></tr>
+<tr><td><code>ust_7</code></td><td>Output VAT at 7% (the tax belonging to Kz 86), optional</td><td>–</td></tr>
+<tr><td><code>ust_forderung</code></td><td>Receivable from the tax office (refunds you have declared)</td><td><code>Assets:Forderungen:Umsatzsteuer</code></td></tr>
+<tr><td><code>ust_verbindlichkeit</code></td><td>Liability to the tax office (VAT payable you have declared)</td><td><code>Liabilities:Verbindlichkeiten:Umsatzsteuer</code></td></tr>
+<tr><td><code>ungeklaert</code></td><td>Suspense account for bank transactions no rule recognises</td><td><code>Expenses:Ungeklaert</code></td></tr>
+<tr><td><code>gesellschafter_verrechnung</code></td><td>Shareholder’s current account, the contra account for <a href="receipts.html#auslagen">private expenses</a></td><td><code>Liabilities:Gesellschafter:Verrechnung</code></td></tr>
+</tbody></table></div>
+
+<h2 id="belege"><code>[belege]</code> – receipts</h2>
+<p>Time window for <a href="receipts.html#zuordnen">matching suggestions</a>, in days.</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Key</th><th scope="col">Meaning</th><th scope="col">Default</th></tr></thead>
+<tbody>
+<tr><td><code>tage_vorher</code></td><td>The booking may be at most this long before the receipt date (payment in advance)</td><td><code>10</code></td></tr>
+<tr><td><code>tage_nachher</code></td><td>The booking may be at most this long after the receipt date (payment terms)</td><td><code>30</code></td></tr>
+</tbody></table></div>
+
+<h2 id="fristen"><code>[fristen]</code> – deadlines</h2>
+<p>Dates for the overview; the Android app can remind you of them. The advance VAT return is due on the 10th day after the end of the quarter, or on the next working day if that is a weekend or a nationwide public holiday. Belegbar does not take regional public holidays into account.</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Key</th><th scope="col">Meaning</th><th scope="col">Default</th></tr></thead>
+<tbody>
+<tr><td><code>ustva</code></td><td>Show VAT return deadlines</td><td><code>true</code></td></tr>
+<tr><td><code>dauerfristverlaengerung</code></td><td>VAT return due one month later (the standing extension you can apply for at the tax office)</td><td><code>false</code></td></tr>
+<tr><td><code>vorlauf_tage</code></td><td>Remind this many days ahead</td><td><code>3</code></td></tr>
+<tr><td><code>termine</code></td><td>Your own dates: a list of <code>datum</code> (date), <code>titel</code> (title) and optionally <code>vorlauf_tage</code></td><td>empty</td></tr>
+</tbody></table></div>
+<pre><code>[fristen]
+vorlauf_tage = 5
+termine = [
+  { datum = 2027-05-31, titel = "Unterlagen für den Jahresabschluss" },
+]
+</code></pre>
+
+<h2 id="git"><code>[git]</code></h2>
+<p>Applies if the data directory is inside a git repository. Details: <a href="git.html">Git &amp; sync</a>.</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Key</th><th scope="col">Meaning</th><th scope="col">Default</th></tr></thead>
+<tbody>
+<tr><td><code>aktiv</code></td><td>Commit changes</td><td><code>true</code> if the data directory is inside a git repository</td></tr>
+<tr><td><code>remote</code></td><td>Remote for <code>sync</code> and push</td><td><code>"origin"</code></td></tr>
+<tr><td><code>branch</code></td><td>Branch to work on; on any other branch Belegbar refuses to write or <code>sync</code></td><td>the one checked out</td></tr>
+<tr><td><code>deploy_key</code></td><td>Private SSH key for fetch/push (<code>~</code> allowed; relative paths start at the data directory)</td><td>– (SSH default)</td></tr>
+<tr><td><code>backend</code></td><td><code>"cli"</code> (the system's Git) or <code>"libgit2"</code> (built in, SSH only)</td><td><code>"cli"</code>; <code>"libgit2"</code> if Git is not installed and on Android</td></tr>
+<tr><td><code>auto_push</code></td><td>Push after every commit Belegbar makes</td><td><code>false</code></td></tr>
+<tr><td><code>autor_name</code></td><td>Author (and committer) of the commits</td><td><code>user.name</code> from git</td></tr>
+<tr><td><code>autor_email</code></td><td>The author’s email address</td><td><code>user.email</code> from git</td></tr>
+</tbody></table></div>
+
+<h2 id="regel">Booking rules: <code>[[regel]]</code></h2>
+<p>Every bank transaction is checked against the rules in file order; the <strong>first match</strong> wins. A rule matches if <em>all</em> the conditions it specifies are met. If none matches, the transaction stays <a href="receipts.html#klaeren">unexplained</a> and is posted to <code>konten.ungeklaert</code> with the flag <code>!</code> (payee = counterparty, text = the first 80 characters of the payment reference).</p>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>optional</td><td>Label for error messages</td></tr>
+<tr><td><code>enthaelt</code></td><td>condition</td><td>List; the text contains at least one of the terms (case-sensitive)</td></tr>
+<tr><td><code>richtung</code></td><td>condition</td><td><code>"eingang"</code> (money in) or <code>"ausgang"</code> (money out)</td></tr>
+<tr><td><code>gegenpartei</code></td><td>condition</td><td>The counterparty (first line of the payment reference) starts with this text</td></tr>
+<tr><td><code>regex</code></td><td>condition</td><td>Regular expression (<a href="https://docs.rs/regex">Rust syntax</a>) that must match; groups are available as <code>{1}</code>, <code>{2}</code>, …</td></tr>
+<tr><td><code>payee</code></td><td>required</td><td>Template for the payee</td></tr>
+<tr><td><code>text</code></td><td>required</td><td>Template for the booking text</td></tr>
+<tr><td><code>konto</code></td><td>required</td><td>Contra account (template); with <code>vorsteuer</code>, the account for the net amount</td></tr>
+<tr><td><code>vorsteuer</code></td><td>optional</td><td><code>19</code>: split gross into net + 19% input VAT (net rounded half up to the cent, input VAT = difference). Currently only 19.</td></tr>
+<tr><td><code>ust_satz</code></td><td>optional</td><td>Instead of <code>vorsteuer</code>: <code>19</code> or <code>7</code>. The account decides the kind: <code>Income:…</code> with output VAT, anything else with input VAT</td></tr>
+<tr><td><code>meta</code></td><td>optional</td><td>Table <code>{ schluessel = "Vorlage" }</code> (key = "template") with fixed metadata</td></tr>
+<tr><td><code>meta_regex</code></td><td>optional</td><td>Table <code>{ schluessel = 'regex' }</code>: value = first group (or else the whole match); if the expression does not match, the metadata is omitted</td></tr>
+</tbody></table></div>
+
+<p>With <code>beleg_noetig = false</code>, bookings made by a rule do not show up under <a href="receipts.html#ohne-beleg"><b class="ui" lang="de">Buchungen ohne Beleg</b> (“bookings without a receipt”)</a>.</p>
+
+<h3 id="platzhalter">Placeholders in templates</h3>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Placeholder</th><th scope="col">Value</th></tr></thead>
+<tbody>
+<tr><td><code>{monat}</code></td><td>Month of the booking date as <code>MM/YYYY</code></td></tr>
+<tr><td><code>{gegenpartei}</code></td><td>Counterparty according to the bank</td></tr>
+<tr><td><code>{zweck}</code></td><td>the first 80 characters of the bank’s text</td></tr>
+<tr><td><code>{1}</code> … <code>{9}</code></td><td>Groups from <code>regex</code></td></tr>
+<tr><td><code>{finanzamt}</code></td><td><code>firma.finanzamt</code></td></tr>
+<tr><td><code>{firma}</code></td><td><code>firma.name</code></td></tr>
+<tr><td><code>{konten.bank}</code>, <code>{konten.vorsteuer_19}</code>, <code>{konten.ust_19}</code>, <code>{konten.ust_forderung}</code>, <code>{konten.ust_verbindlichkeit}</code>, <code>{konten.ungeklaert}</code></td><td>the accounts from <code>[konten]</code></td></tr>
+<tr><td><code>{{</code> and <code>}}</code></td><td>literal curly braces</td></tr>
+</tbody></table></div>
+<p>Metadata appears in the booking first from <code>meta</code>, then from <code>meta_regex</code>, each in alphabetical order.</p>
+
+<h3 id="beispiele">Examples</h3>
+<p>A monthly account fee, a VAT refund from the tax office and a software subscription with 19% input VAT:</p>
+<pre aria-label="Example rules"><code>[[regel]]
+name = "Kontoführung"
+enthaelt = ["Saldo der Abschlussposten"]
+richtung = "ausgang"
+payee = "Bank"
+text = "Kontoführung {monat}"
+konto = "Expenses:Bankgebuehren"
+
+[[regel]]
+name = "USt-Erstattung"
+# e.g. "ERSTATT.12/345/67890 UMS.ST 4VJ.25" → Q4/2025
+regex = 'ERSTATT\.\S+ UMS\.ST (\d)VJ\.(\d{2})'
+payee = "{finanzamt}"
+text = "USt-Erstattung Q{1}/20{2}"
+konto = "{konten.ust_forderung}"
+meta = { ustva = "20{2}-Q{1}" }
+
+[[regel]]
+name = "Software-Abo"
+enthaelt = ["Cloud Office"]
+richtung = "ausgang"
+payee = "Software AG"
+text = "Cloud Office {monat}"
+konto = "Expenses:Software"
+vorsteuer = 19
+meta_regex = { rechnung = '\b(RE\d{6})\b' }</code></pre>
+<p class="muted small">Regular expressions are best written in single quotes (<code>'…'</code>): in TOML those are literal strings, so backslashes are preserved.</p>
+<nav class="pager" aria-label="Previous and next page"><a href="quickstart.html" rel="prev">← Quick start</a><a href="journal-format.html" rel="next">Journal format →</a></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – bookkeeping, no subscription. Licence: MIT.</p>
+<nav aria-label="Footer"><ul>
+<li><a href="../imprint.html">Imprint</a></li>
+<li><a href="../privacy.html">Privacy</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>

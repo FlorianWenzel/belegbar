@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UStVA · Belegbar</title>
+<meta name="description" content="Kennzahlen der Umsatzsteuer-Voranmeldung mit Belegbar: Kz 66, Kz 83, Abschlussbuchung und Grenzen.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../../assets/fonts/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="canonical" href="https://belegbar.dev/de/docs/ustva.html">
+<link rel="alternate" hreflang="en" href="https://belegbar.dev/docs/vat-return.html">
+<link rel="alternate" hreflang="de" href="https://belegbar.dev/de/docs/ustva.html">
+<link rel="alternate" hreflang="x-default" href="https://belegbar.dev/docs/vat-return.html">
+</head>
+<body>
+<a class="skip-link" href="#inhalt">Zum Inhalt springen</a>
+<header class="site-header">
+<div class="wrap">
+<a class="brand" href="../"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 124" aria-hidden="true" focusable="false"><defs><linearGradient id="bm" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="75" y2="124"><stop stop-color="#12abff"/><stop offset="1" stop-color="#037eeb"/></linearGradient></defs><g stroke="url(#bm)" stroke-linecap="round"><line x1="26.5" y1="12.5" x2="90.5" y2="76.5" stroke-width="25.5"/><line x1="11" y1="45.3" x2="78.8" y2="113.1" stroke-width="23"/><line x1="6.4" y1="81" x2="38.4" y2="113" stroke-width="13"/></g></svg><span>Belegbar</span><span class="visually-hidden"> – Startseite</span></a>
+<nav class="site-nav" aria-label="Hauptnavigation"><ul><li><a href="../docs/" aria-current="page">Doku</a></li><li><a href="../download.html">Download</a></li><li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li><li><a href="../../docs/vat-return.html" hreflang="en" lang="en">English</a></li></ul></nav>
+</div>
+</header>
+<main id="inhalt" tabindex="-1">
+<div class="wrap docs-layout"><nav class="docs-nav" aria-labelledby="docs-nav-titel"><h2 id="docs-nav-titel">Dokumentation</h2><ul><li><a href="../docs/">Überblick</a></li><li><a href="../docs/schnellstart.html">Schnellstart</a></li><li><a href="../docs/konfiguration.html">Konfiguration</a></li><li><a href="../docs/journalformat.html">Journalformat</a></li><li><a href="../docs/import.html">Import &amp; Regeln</a></li><li><a href="../docs/belege.html">Belege</a></li><li><a href="../docs/ustva.html" aria-current="page">UStVA</a></li><li><a href="../docs/git.html">Git &amp; Synchronisation</a></li><li><a href="../docs/mcp.html">MCP</a></li><li><a href="../docs/befehle.html">Befehle &amp; REST-API</a></li><li><a href="../docs/gobd.html">GoBD-Hinweise</a></li><li><a href="../docs/faq.html">FAQ</a></li></ul></nav><article class="prose">
+<h1>Umsatzsteuer-Voranmeldung</h1>
+<p class="lead">Belegbar berechnet die Zahlen für die vierteljährliche UStVA. Übermitteln müssen Sie sie selbst, z.&nbsp;B. über ELSTER.</p>
+
+<h2 id="umfang">Was berechnet wird</h2>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Kennzahl</th><th scope="col">Bedeutung</th><th scope="col">Quelle</th></tr></thead>
+<tbody>
+<tr><td>Kz 81</td><td>Steuerpflichtige Umsätze zu 19&nbsp;% (Bemessungsgrundlage, netto)</td><td>Summe der Erlöskonten (<code>Income:…</code>) des Quartals, deren <code>open</code>-Direktive das Metadatum <code>ust: "19"</code> trägt. Die Steuer dazu kommt aus dem Konto <code>konten.ust_19</code>.</td></tr>
+<tr><td>Kz 86</td><td>Steuerpflichtige Umsätze zu 7&nbsp;%</td><td>wie Kz 81 mit <code>ust: "7"</code>; Steuer aus <code>konten.ust_7</code></td></tr>
+<tr><td>Kz 66</td><td>Vorsteuerbeträge aus Rechnungen</td><td>Summe der Buchungen des Quartals auf <code>konten.vorsteuer_19</code> und <code>konten.vorsteuer_7</code>, ohne die eigenen Abschluss- und Korrekturbuchungen</td></tr>
+<tr><td>Kz 83</td><td>Verbleibende Vorauszahlung (negativ = Erstattung)</td><td>Umsatzsteuer 19&nbsp;% + Umsatzsteuer 7&nbsp;% − Kz 66</td></tr>
+</tbody></table></div>
+<p>Erlöskonten kennzeichnen Sie im Kontenplan:</p>
+<pre aria-label="Erlöskonten mit Steuersatz"><code>2026-01-01 open Income:Erloese19                  EUR
+  skr04: "4400"
+  ust: "19"
+2026-01-01 open Income:Zinsertraege               EUR
+  ust: "0"          ; steuerfrei, zählt nicht zur UStVA</code></pre>
+<p>Belegbar verweigert die Berechnung mit einer Fehlermeldung, statt eine falsche Zahl zu liefern, wenn</p>
+<ul>
+<li>ein Erlöskonto im Quartal bebucht ist, aber kein Metadatum <code>ust</code> hat,</li>
+<li>Umsätze zu 7&nbsp;% vorliegen, <code>konten.ust_7</code> aber nicht gesetzt ist,</li>
+<li>Umsätze ohne gebuchte Umsatzsteuer (oder Umsatzsteuer ohne Umsätze) vorliegen,</li>
+<li>ein Konto mit „Umsatzsteuer“ oder „Vorsteuer“ im Namen bebucht ist, das keiner Rolle in <code>[konten]</code> entspricht.</li>
+</ul>
+<p>Weicht die gebuchte Steuer um mehr als 10&nbsp;Cent von Bemessungsgrundlage × Steuersatz ab, erscheint ein Hinweis – das Finanzamt rechnet mit der Bemessungsgrundlage. Kz 81 und Kz 86 tragen Sie in ELSTER in vollen Euro ein.</p>
+<div class="note">
+<p><strong>Grenzen:</strong> Innergemeinschaftliche Erwerbe und Lieferungen, Reverse-Charge (§&nbsp;13b UStG), steuerfreie Umsätze mit Vorsteuerabzug und die monatliche Voranmeldung sind nicht abgebildet. Passt das nicht zu Ihrer Firma, ist Belegbars UStVA für Sie nicht ausreichend.</p>
+</div>
+<div class="note">
+<p><strong>Vorsteuer nach Zahlungsdatum:</strong> Importierte Rechnungen werden zum Datum der Bankbuchung gebucht, die Vorsteuer landet also im Quartal der Zahlung. Rechtlich maßgeblich ist aber in der Regel das Quartal, in dem die Rechnung vorliegt und die Leistung erbracht ist. Liegt die Rechnung in einem früheren Quartal als die Zahlung, buchen Sie die Vorsteuer bitte von Hand in <code>manuell.beancount</code> mit dem Rechnungsdatum (und die Zahlung gegen eine Verbindlichkeit). Belegbar ändert die Zuordnung nicht selbst.</p>
+</div>
+
+<h2 id="anzeigen">Zahlen anzeigen</h2>
+<pre><code>belegbar ustva 2026-Q4</code></pre>
+<p>Die Oberfläche zeigt dieselben Zahlen auf der Seite <em>UStVA</em>, mit Knöpfen zum Kopieren im Format für ELSTER. Ist das Journal fehlerhaft, verweist Belegbar zuerst auf <code>belegbar pruefen</code>.</p>
+
+<h2 id="buchen">Abschlussbuchung</h2>
+<pre><code>belegbar ustva 2026-Q4 --buchen</code></pre>
+<p>hängt an <code>journal/2026/ustva.beancount</code> eine Buchung an, die alle Umsatzsteuer- und Vorsteuerkonten des Quartals ausgleicht – bei einer Erstattung gegen <code>konten.ust_forderung</code>, bei einer Zahllast gegen <code>konten.ust_verbindlichkeit</code>. Nur mit Vorsteuer sieht sie so aus:</p>
+<pre aria-label="UStVA-Abschlussbuchung"><code>2026-12-31 * "Finanzamt Musterstadt" "UStVA Q4/2026 — Vorsteuer als Erstattungsanspruch"
+  ustva_abschluss: "2026-Q4"
+  Assets:Forderungen:Umsatzsteuer                8.32 EUR
+  Assets:Vorsteuer:Satz19                       -8.32 EUR</code></pre>
+<p>Mit Umsatzsteuer und Zahllast:</p>
+<pre aria-label="UStVA-Abschlussbuchung mit Zahllast"><code>2026-06-30 * "Finanzamt Musterstadt" "UStVA Q2/2026 — Umsatzsteuer-Vorauszahlung"
+  ustva_abschluss: "2026-Q2"
+  Liabilities:Verbindlichkeiten:Umsatzsteuer  -152.00 EUR
+  Assets:Vorsteuer:Satz19                      -38.00 EUR
+  Liabilities:Umsatzsteuer:Satz19              190.00 EUR</code></pre>
+<ul>
+<li>Nur möglich, wenn das Journal fehlerfrei ist und das Gegenkonto eröffnet ist.</li>
+<li>Payee ist <code>firma.finanzamt</code>, die Konten kommen aus <code>[konten]</code>.</li>
+<li>Bei aktivem Git ein Commit, z.&nbsp;B. <code>UStVA Q4/2026 verbucht (Kz 66: 8,32 €)</code>.</li>
+</ul>
+
+<h2 id="nachtrag">Nachträge nach dem Abschluss</h2>
+<p>Kommt nach der Abschlussbuchung noch eine Buchung des Quartals hinzu (z.&nbsp;B. eine nachgereichte Rechnung), sind die Steuerkonten des Quartals nicht mehr ausgeglichen. Dann</p>
+<ul>
+<li>zeigt <code>belegbar ustva</code> bzw. die Seite <em>UStVA</em> den <strong>Nachtrag</strong> (Änderung von Kz 83),</li>
+<li>warnt <code>belegbar pruefen</code> (und die Übersicht) für jedes abgeschlossene Quartal mit Rest,</li>
+<li>schreibt <code>belegbar ustva 2026-Q1 --buchen</code> eine <strong>Korrekturbuchung</strong> über die Differenz (Metadaten <code>ustva_abschluss: "2026-Q1"</code> und <code>ustva_korrektur: "1"</code>, Text „UStVA Q1/2026 — Korrektur“).</li>
+</ul>
+<p>Die Voranmeldung selbst berichtigen Sie bei ELSTER.</p>
+
+<h2 id="erstattung">Wenn das Finanzamt erstattet</h2>
+<p>Die Erstattung kommt als Gutschrift auf dem Kontoauszug. Eine Regel wie das Beispiel <a href="konfiguration.html#beispiele">USt-Erstattung</a> bucht sie gegen <code>konten.ust_forderung</code> und schreibt das Quartal als <code>ustva</code>-Metadatum mit. Danach steht die Forderung wieder auf 0. Eine Zahlung an das Finanzamt buchen Sie entsprechend gegen <code>konten.ust_verbindlichkeit</code>.</p>
+<nav class="pager" aria-label="Blättern"><a href="../docs/belege.html" rel="prev">← Belege</a><a href="../docs/git.html" rel="next">Git &amp; Synchronisation →</a></nav></article></div>
+</main>
+<footer class="site-footer">
+<div class="wrap">
+<p>Belegbar – Buchhaltung ohne Abo. Lizenz: MIT.</p>
+<nav aria-label="Fußzeile"><ul>
+<li><a href="../impressum.html">Impressum</a></li>
+<li><a href="../datenschutz.html">Datenschutz</a></li>
+<li><a href="https://github.com/FlorianWenzel/belegbar">GitHub</a></li>
+</ul></nav>
+</div>
+</footer>
+</body>
+</html>
