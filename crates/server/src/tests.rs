@@ -214,7 +214,7 @@ async fn mcp_tools_list() {
     assert_eq!(s, StatusCode::OK);
     let tools = v["result"]["tools"].as_array().unwrap();
     let namen: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(namen, ["status", "buchungen", "salden", "ustva", "ustva_buchen", "importieren"]);
+    assert_eq!(namen, ["status", "buchungen", "salden", "ustva", "ustva_buchen", "importieren", "git_status", "verlauf", "sync"]);
     for t in tools {
         assert_eq!(t["inputSchema"]["type"], "object");
         assert!(!t["description"].as_str().unwrap().is_empty());

@@ -22,6 +22,9 @@ pub struct Konfig {
     /// Buchungsregeln für den Import, in dieser Reihenfolge geprüft
     #[serde(default, rename = "regel")]
     pub regeln: Vec<RegelDef>,
+    /// Versionierung mit git (`[git]`)
+    #[serde(default)]
+    pub git: crate::git::GitKonfig,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -228,6 +231,12 @@ konto = "Expenses:Bankgebuehren"
         assert_eq!(k.konten.bank, "Assets:Bank:Giro");
         assert_eq!(k.konten.ungeklaert, "Expenses:Ungeklaert");
         assert_eq!(k.regeln.len(), 1);
+        assert_eq!(k.git, crate::git::GitKonfig::default());
+        let g = Konfig::aus_text("[git]\nauto_push = true\ndeploy_key = \"~/.ssh/k\"\nbranch = \"main\"").unwrap().git;
+        assert!(g.auto_push);
+        assert_eq!(g.deploy_key.as_deref(), Some("~/.ssh/k"));
+        assert_eq!(g.remote(), "origin");
+        assert!(Konfig::aus_text("[git]\npush = true").is_err());
         assert!(Konfig::aus_text("[firma]\nnamen = \"x\"").is_err());
         let e = Konfig::aus_text("[[regel]]\npayee = \"a\"\ntext = \"b\"\nkonto = \"c\"\nvorsteuer = 7").unwrap_err();
         assert!(e.contains("nur 19"), "{e}");

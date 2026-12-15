@@ -2,8 +2,9 @@
 //! von der Platte (die Daten sind klein), damit Änderungen im Editor sofort sichtbar sind.
 
 use chrono::{Datelike, NaiveDate};
+use belegbar_core::git::{Commit, CommitInfo, Git, GitFehler, GitStatus, SyncErgebnis};
 use belegbar_core::{Flag, Konfig, Konten, Ledger, Meta, geld, ustva};
-use belegbar_import::Importiert;
+use belegbar_import::{Importiert, Vorhaben};
 use rust_decimal::Decimal;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -28,6 +29,12 @@ impl DienstFehler {
 }
 
 pub type Ergebnis<T> = Result<T, DienstFehler>;
+
+impl From<GitFehler> for DienstFehler {
+    fn from(e: GitFehler) -> Self {
+        DienstFehler { status: if e.ist_konflikt() { 409 } else { 500 }, meldung: e.to_string() }
+    }
+}
 
 pub fn laden(root: &Path) -> Ledger {
     Ledger::load(&root.join(belegbar_core::konfig::HAUPTDATEI))
@@ -273,8 +280,18 @@ pub fn ustva(root: &Path, jahr: i32, quartal: u32) -> Ergebnis<ustva::Ustva> {
     ustva::berechnen(&l, &k, jahr, quartal).ok_or_else(|| DienstFehler::ungueltig("ungültiges Quartal"))
 }
 
-/// Verbucht die Vorsteuer des Quartals als Erstattungsanspruch (schreibt ins Journal).
-pub fn ustva_buchen(root: &Path, jahr: i32, quartal: u32) -> Ergebnis<ustva::Ustva> {
+/// Ergebnis der UStVA-Buchung: die Zahlen und der Commit
+#[derive(Debug, Serialize)]
+pub struct UstvaGebucht {
+    #[serde(flatten)]
+    pub ustva: ustva::Ustva,
+    #[serde(flatten)]
+    pub versioniert: Versioniert,
+}
+
+/// Verbucht die Vorsteuer des Quartals als Erstattungsanspruch (schreibt ins Journal) und
+/// committet die Datei, wenn git aktiv ist und `commit` gilt.
+pub fn ustva_buchen(root: &Path, jahr: i32, quartal: u32, commit: bool) -> Ergebnis<UstvaGebucht> {
     quartal_pruefen(quartal)?;
     let k = konfig(root)?;
     let l = laden(root);
@@ -288,29 +305,96 @@ pub fn ustva_buchen(root: &Path, jahr: i32, quartal: u32) -> Ergebnis<ustva::Ust
     if u.gebucht {
         return Err(DienstFehler::konflikt(format!("UStVA {} ist schon verbucht", u.kennung())));
     }
+    let git = git_zum_schreiben(root, &k, commit)?;
+    let dateien = vec![ustva::datei_rel(jahr)];
+    if let Some(g) = &git {
+        g.vor_schreiben_pruefen(&dateien)?;
+    }
     ustva::buchen(root, &u, &k).map_err(|e| DienstFehler::intern(format!("Schreiben fehlgeschlagen: {e}")))?;
+    let betreff = format!("UStVA Q{quartal}/{jahr} verbucht (Kz 66: {} €)", komma(u.kz66));
+    let text = format!("Vorsteuer als Erstattungsanspruch gegen {}; Kz 83: {} €", k.firma.finanzamt, komma(u.kz83));
+    let versioniert = festhalten(git.as_ref(), &dateien, &betreff, &text)?;
     let l = laden(root);
-    ustva::berechnen(&l, &k, jahr, quartal).ok_or_else(|| DienstFehler::intern("Neuberechnung fehlgeschlagen"))
+    let ustva = ustva::berechnen(&l, &k, jahr, quartal).ok_or_else(|| DienstFehler::intern("Neuberechnung fehlgeschlagen"))?;
+    Ok(UstvaGebucht { ustva, versioniert })
+}
+
+/// `12.48` → `12,48`
+fn komma(b: Decimal) -> String {
+    format!("{b:.2}").replace('.', ",")
 }
 
 // ---------------------------------------------------------------- Import
 
+/// Ergebnis eines Imports: je Kontoauszug eine Zeile und der Commit
+#[derive(Debug, Serialize)]
+pub struct ImportErgebnis {
+    pub importiert: Vec<Importiert>,
+    #[serde(flatten)]
+    pub versioniert: Versioniert,
+}
+
 /// Importiert Kontoauszüge. Alle PDFs werden zuerst gelesen und geprüft (Saldenabgleich);
-/// erst wenn alle in Ordnung sind, wird geschrieben. `namen` dient nur den Fehlermeldungen.
-pub fn importieren(root: &Path, pdfs: &[(PathBuf, String)], force: bool) -> Ergebnis<Vec<Importiert>> {
+/// erst wenn alle in Ordnung sind und keine der Zieldateien nicht committete Änderungen hat,
+/// wird geschrieben – und bei aktivem git (und `commit`) genau ein Commit mit genau diesen
+/// Dateien angelegt. `namen` dient nur den Fehlermeldungen.
+pub fn importieren(root: &Path, pdfs: &[(PathBuf, String)], force: bool, commit: bool) -> Ergebnis<ImportErgebnis> {
     if pdfs.is_empty() {
         return Err(DienstFehler::ungueltig("kein PDF angegeben"));
     }
     let k = konfig(root)?;
     belegbar_import::regeln::Regelwerk::neu(&k).map_err(|e| DienstFehler::intern(format!("belegbar.toml: {e}")))?;
+    let mut plaene: Vec<Vorhaben> = Vec::new();
     for (pfad, name) in pdfs {
-        belegbar_import::fyrst::lesen(pfad).map_err(|e| DienstFehler::ungueltig(ohne_tmp(pfad, name, &e)))?;
+        let mut v =
+            belegbar_import::planen(root, pfad, force, &k).map_err(|e| DienstFehler::ungueltig(ohne_tmp(pfad, name, &e)))?;
+        // derselbe Monat mehrfach im selben Import: nur der erste zählt
+        if plaene.iter().any(|p| p.datei_rel == v.datei_rel) {
+            v.ueberspringen();
+        }
+        plaene.push(v);
     }
-    pdfs.iter()
-        .map(|(pfad, name)| {
-            belegbar_import::importieren(root, pfad, force, &k).map_err(|e| DienstFehler::intern(ohne_tmp(pfad, name, &e)))
+    let dateien: Vec<String> = plaene.iter().flat_map(Vorhaben::dateien).collect();
+    let git = git_zum_schreiben(root, &k, commit)?;
+    if let Some(g) = &git {
+        g.vor_schreiben_pruefen(&dateien)?;
+    }
+    let mut importiert = Vec::new();
+    for (v, (pfad, name)) in plaene.iter().zip(pdfs) {
+        importiert.push(v.ausfuehren(root).map_err(|e| DienstFehler::intern(ohne_tmp(pfad, name, &e)))?);
+    }
+    let (betreff, text) = import_nachricht(&plaene, &importiert);
+    let versioniert = festhalten(git.as_ref(), &dateien, &betreff, &text)?;
+    Ok(ImportErgebnis { importiert, versioniert })
+}
+
+fn buchungen_text(n: usize) -> String {
+    if n == 1 { "1 Buchung".into() } else { format!("{n} Buchungen") }
+}
+
+/// Commit-Nachricht eines Imports: Betreff und Text (eine Zeile je Auszug).
+fn import_nachricht(plaene: &[Vorhaben], importiert: &[Importiert]) -> (String, String) {
+    let neu: Vec<&Importiert> = importiert.iter().filter(|i| !i.uebersprungen).collect();
+    let summe = buchungen_text(neu.iter().map(|i| i.buchungen).sum());
+    let mut monate: Vec<&str> = neu.iter().map(|i| i.monat.as_str()).collect();
+    monate.sort();
+    let betreff = match monate.as_slice() {
+        [] => {
+            let belege: Vec<&str> = plaene.iter().filter(|p| p.beleg_kopieren).map(|p| p.monat.as_str()).collect();
+            format!("Kontoauszug abgelegt ({})", belege.join(", "))
+        }
+        [m] => format!("Import Kontoauszug {m} ({summe})"),
+        [erster, .., letzter] => format!("Import {} Kontoauszüge {erster} bis {letzter} ({summe})", monate.len()),
+    };
+    let text = neu
+        .iter()
+        .map(|i| {
+            let offen = if i.offen > 0 { format!(", {} ungeklärt", i.offen) } else { String::new() };
+            format!("- {}: {}{offen}", i.datei, buchungen_text(i.buchungen))
         })
-        .collect()
+        .collect::<Vec<_>>()
+        .join("\n");
+    (betreff, text)
 }
 
 /// Fehlermeldung mit dem Namen des Uploads statt des Temporärpfads.
@@ -320,6 +404,104 @@ fn ohne_tmp(pfad: &Path, name: &str, e: &anyhow::Error) -> String {
         m = m.replace(datei, name);
     }
     if m.starts_with(name) { m } else { format!("{name}: {m}") }
+}
+
+// ---------------------------------------------------------------- git
+
+/// Commit eines Schreibvorgangs (oder `null`, wenn git nicht aktiv ist bzw. nichts zu
+/// committen war) und ggf. der Fehler beim automatischen Push.
+#[derive(Debug, Serialize)]
+pub struct Versioniert {
+    pub commit: Option<Commit>,
+    /// Push nach dem Commit fehlgeschlagen (`[git] auto_push`); der Commit bleibt erhalten
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub push_fehler: Option<String>,
+}
+
+/// git für einen Schreibvorgang: `None`, wenn nicht aktiv oder `commit == false` (`--kein-commit`).
+fn git_zum_schreiben(root: &Path, k: &Konfig, commit: bool) -> Ergebnis<Option<Git>> {
+    if !commit {
+        return Ok(None);
+    }
+    Ok(Git::oeffnen(root, &k.git)?)
+}
+
+/// Committet die geschriebenen Dateien und pusht bei `auto_push`.
+fn festhalten(git: Option<&Git>, dateien: &[String], betreff: &str, text: &str) -> Ergebnis<Versioniert> {
+    let Some(g) = git else {
+        return Ok(Versioniert { commit: None, push_fehler: None });
+    };
+    let commit = g
+        .commit(dateien, betreff, text)
+        .map_err(|e| DienstFehler::intern(format!("Dateien geschrieben, aber nicht committet: {e}")))?;
+    let push_fehler = match &commit {
+        Some(_) if g.konfig().auto_push => g.push().err().map(|e| e.to_string()),
+        _ => None,
+    };
+    Ok(Versioniert { commit, push_fehler })
+}
+
+/// Ist git für dieses Datenverzeichnis aktiv? (für die MCP-Anleitung)
+pub fn git_aktiv(root: &Path) -> bool {
+    konfig(root).is_ok_and(|k| k.git.aktiv.unwrap_or_else(|| belegbar_core::git::ist_repo(root)))
+}
+
+fn git_oder_inaktiv(root: &Path) -> Ergebnis<Result<Git, String>> {
+    let k = konfig(root)?;
+    Ok(match Git::oeffnen(root, &k.git)? {
+        Some(g) => Ok(g),
+        None if k.git.aktiv == Some(false) => Err("in belegbar.toml abgeschaltet ([git] aktiv = false)".into()),
+        None => Err("das Datenverzeichnis liegt in keinem git-Repository".into()),
+    })
+}
+
+/// Status des Repositories; `{aktiv: false, grund}` wenn git nicht aktiv ist.
+pub fn git_status(root: &Path) -> Ergebnis<GitStatus> {
+    match git_oder_inaktiv(root)? {
+        Ok(g) => Ok(g.status()?),
+        Err(grund) => Ok(GitStatus::inaktiv(grund)),
+    }
+}
+
+/// Die letzten `n` Commits (höchstens 500).
+pub fn verlauf(root: &Path, n: usize) -> Ergebnis<Vec<CommitInfo>> {
+    match git_oder_inaktiv(root)? {
+        Ok(g) => Ok(g.verlauf(n.min(500))?),
+        Err(grund) => Err(DienstFehler::konflikt(format!("git ist nicht aktiv: {grund}"))),
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct SyncAntwort {
+    #[serde(flatten)]
+    pub sync: SyncErgebnis,
+    /// Prüfung des Journals nach übernommenen Commits (sonst nicht vorhanden)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pruefung: Option<Pruefung>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Pruefung {
+    pub buchungen: usize,
+    pub fehler: Vec<FehlerDto>,
+}
+
+/// Abgleich mit dem Remote (fetch, dann fast-forward, push oder rebase); hat er Commits
+/// übernommen, wird das Journal neu geprüft.
+pub fn sync(root: &Path) -> Ergebnis<SyncAntwort> {
+    let g = git_oder_inaktiv(root)?.map_err(|grund| DienstFehler::konflikt(format!("git ist nicht aktiv: {grund}")))?;
+    let sync = g.sync()?;
+    let pruefung = (sync.geholt > 0).then(|| {
+        let s = status(root);
+        match s {
+            Ok(s) => Pruefung { buchungen: s.buchungen, fehler: s.fehler },
+            Err(e) => Pruefung {
+                buchungen: 0,
+                fehler: vec![FehlerDto { datei: belegbar_core::konfig::DATEINAME.into(), zeile: 0, meldung: e.meldung }],
+            },
+        }
+    });
+    Ok(SyncAntwort { sync, pruefung })
 }
 
 #[cfg(test)]

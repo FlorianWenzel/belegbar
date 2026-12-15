@@ -1,8 +1,10 @@
 //! Lokaler Webserver von Belegbar: REST-API (`/api`), MCP-Endpunkt (`/mcp`), Belege
 //! (`/belege`) aus dem Datenverzeichnis und die gebaute Vue-Oberfläche. Lauscht nur auf 127.0.0.1.
+//! Dieselben MCP-Werkzeuge gibt es auch über stdio ([`stdio::starten`], `belegbar mcp`).
 
 pub mod dienste;
 pub mod mcp;
+pub mod stdio;
 
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
@@ -25,8 +27,21 @@ use tower_http::services::{ServeDir, ServeFile};
 pub struct Zustand {
     /// Datenverzeichnis (mit `main.beancount` und `belegbar.toml`)
     pub root: PathBuf,
-    /// Serialisiert schreibende Vorgänge (Import, UStVA-Buchung)
+    /// Serialisiert schreibende Vorgänge (Import, UStVA-Buchung, sync)
     pub schreiben: Mutex<()>,
+    /// Schreibvorgänge committen, wenn git aktiv ist (`false` bei `--kein-commit`)
+    pub commit: bool,
+}
+
+impl Zustand {
+    pub fn neu(root: PathBuf, commit: bool) -> Self {
+        Zustand { root, schreiben: Mutex::new(()), commit }
+    }
+
+    /// Sperre für schreibende Vorgänge
+    pub fn sperre(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.schreiben.lock().unwrap_or_else(|e| e.into_inner())
+    }
 }
 
 type Z = State<Arc<Zustand>>;
@@ -37,8 +52,8 @@ pub fn standard_web() -> PathBuf {
 }
 
 /// Startet den Server auf `127.0.0.1:<port>` und läuft bis Strg+C. `web` ist das Verzeichnis
-/// der gebauten Oberfläche (`index.html`).
-pub async fn starten(root: PathBuf, web: PathBuf, port: u16) -> anyhow::Result<()> {
+/// der gebauten Oberfläche (`index.html`). `commit = false` schaltet die git-Commits ab.
+pub async fn starten(root: PathBuf, web: PathBuf, port: u16, commit: bool) -> anyhow::Result<()> {
     // Konfiguration und Regeln vorab prüfen, damit Fehler sofort auffallen
     let konfig = dienste::konfig(&root).map_err(|e| anyhow::anyhow!(e.meldung))?;
     belegbar_import::regeln::Regelwerk::neu(&konfig).map_err(|e| anyhow::anyhow!("belegbar.toml: {e}"))?;
@@ -52,7 +67,8 @@ pub async fn starten(root: PathBuf, web: PathBuf, port: u16) -> anyhow::Result<(
     } else {
         println!("Web:   {} fehlt – erst `npm run build` in web/ (oder --web angeben); API und MCP laufen trotzdem", web.display());
     }
-    axum::serve(listener, router(root, web))
+    println!("git:   {}", git_zeile(&root, commit));
+    axum::serve(listener, router_mit(Zustand::neu(root, commit), web))
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
@@ -60,10 +76,30 @@ pub async fn starten(root: PathBuf, web: PathBuf, port: u16) -> anyhow::Result<(
     Ok(())
 }
 
+/// Eine Zeile zum git-Stand für die Startmeldung (`serve`, `mcp`).
+pub fn git_zeile(root: &Path, commit: bool) -> String {
+    match dienste::git_status(root) {
+        Ok(s) if s.aktiv && !commit => "aktiv, aber --kein-commit: Änderungen werden nicht committet".into(),
+        Ok(s) if s.aktiv => format!(
+            "jede Änderung wird committet (Branch {}{})",
+            s.branch.as_deref().unwrap_or("–"),
+            if s.auto_push == Some(true) { ", auto_push" } else { "" }
+        ),
+        Ok(s) => format!("nicht aktiv – {}", s.grund.unwrap_or_default()),
+        Err(e) => format!("Fehler – {}", e.meldung),
+    }
+}
+
+/// Router mit Standardzustand (Commits an, wenn git aktiv ist).
 pub fn router(root: PathBuf, web: PathBuf) -> Router {
+    router_mit(Zustand::neu(root, true), web)
+}
+
+pub fn router_mit(zustand: Zustand, web: PathBuf) -> Router {
     let dist = web;
     let spa = ServeDir::new(&dist).fallback(ServeFile::new(dist.join("index.html")));
-    let zustand = Arc::new(Zustand { root: root.clone(), schreiben: Mutex::new(()) });
+    let root = zustand.root.clone();
+    let zustand = Arc::new(zustand);
 
     let api = Router::new()
         .route("/api/status", get(status))
@@ -72,6 +108,9 @@ pub fn router(root: PathBuf, web: PathBuf) -> Router {
         .route("/api/salden", get(salden))
         .route("/api/ustva/{jahr}/{quartal}", get(ustva))
         .route("/api/ustva/{jahr}/{quartal}/buchen", post(ustva_buchen))
+        .route("/api/git", get(git_status))
+        .route("/api/git/sync", post(git_sync))
+        .route("/api/verlauf", get(verlauf))
         .route("/api/import", post(import).layer(DefaultBodyLimit::max(64 * 1024 * 1024)))
         .route("/api/{*rest}", any(|| async { fehler(StatusCode::NOT_FOUND, "unbekannter API-Pfad") }))
         .route("/mcp", post(mcp_post).get(mcp_get).delete(mcp_get))
@@ -209,8 +248,8 @@ async fn ustva_buchen(State(z): Z, p: JahrQuartal) -> Response {
         return fehler(StatusCode::BAD_REQUEST, "Pfad: /api/ustva/<jahr>/<quartal 1–4>/buchen");
     };
     let r = blockierend(move || {
-        let _sperre = z.schreiben.lock().unwrap_or_else(|e| e.into_inner());
-        dienste::ustva_buchen(&z.root, jahr, quartal)
+        let _sperre = z.sperre();
+        dienste::ustva_buchen(&z.root, jahr, quartal, z.commit)
     })
     .await;
     match r {
@@ -256,14 +295,54 @@ async fn import(State(z): Z, mut mp: Multipart) -> Response {
     }
     let r = blockierend(move || {
         let pdfs: Vec<(PathBuf, String)> = dateien.iter().map(|(t, n)| (t.path().to_path_buf(), n.clone())).collect();
-        let _sperre = z.schreiben.lock().unwrap_or_else(|e| e.into_inner());
-        let r = dienste::importieren(&z.root, &pdfs, force);
+        let _sperre = z.sperre();
+        let r = dienste::importieren(&z.root, &pdfs, force, z.commit);
         drop(dateien);
         r
     })
     .await;
     match r {
         Ok(Ok(i)) => Json(i).into_response(),
+        Ok(Err(e)) => e.into_response(),
+        Err(r) => r,
+    }
+}
+
+// ---------------------------------------------------------------- git
+
+async fn git_status(State(z): Z) -> Response {
+    match blockierend(move || dienste::git_status(&z.root)).await {
+        Ok(Ok(s)) => Json(s).into_response(),
+        Ok(Err(e)) => e.into_response(),
+        Err(r) => r,
+    }
+}
+
+async fn git_sync(State(z): Z) -> Response {
+    let r = blockierend(move || {
+        let _sperre = z.sperre();
+        dienste::sync(&z.root)
+    })
+    .await;
+    match r {
+        Ok(Ok(s)) => Json(s).into_response(),
+        Ok(Err(e)) => e.into_response(),
+        Err(r) => r,
+    }
+}
+
+#[derive(Deserialize)]
+struct VerlaufQuery {
+    n: Option<usize>,
+}
+
+async fn verlauf(State(z): Z, q: Result<Query<VerlaufQuery>, QueryRejection>) -> Response {
+    let Ok(Query(q)) = q else {
+        return fehler(StatusCode::BAD_REQUEST, "ungültige Parameter (n = Anzahl Commits)");
+    };
+    let n = q.n.unwrap_or(20);
+    match blockierend(move || dienste::verlauf(&z.root, n)).await {
+        Ok(Ok(v)) => Json(v).into_response(),
         Ok(Err(e)) => e.into_response(),
         Err(r) => r,
     }

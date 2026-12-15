@@ -1,6 +1,7 @@
-//! Minimaler MCP-Server (Model Context Protocol) über „Streamable HTTP“, zustandslos:
-//! jede JSON-RPC-Anfrage per `POST /mcp` bekommt eine einfache `application/json`-Antwort.
-//! Die Werkzeuge nutzen dieselben Funktionen wie die REST-API (`dienste`).
+//! Minimaler MCP-Server (Model Context Protocol). Transportunabhängig: [`body`] bearbeitet
+//! eine JSON-RPC-Nachricht oder einen Batch; genutzt von „Streamable HTTP“ (zustandslos,
+//! `POST /mcp` mit einfacher `application/json`-Antwort) und von stdio (`belegbar mcp`, siehe
+//! [`crate::stdio`]). Die Werkzeuge nutzen dieselben Funktionen wie die REST-API (`dienste`).
 
 use crate::dienste::{self, DienstFehler, Filter};
 use crate::Zustand;
@@ -17,13 +18,24 @@ pub fn anleitung(z: &Zustand) -> String {
         Ok(k) => (format!("der Firma {}", k.firma.name), k.konten),
         Err(_) => ("einer Firma".to_string(), Default::default()),
     };
+    let git = if dienste::git_aktiv(&z.root) && z.commit {
+        "Das Datenverzeichnis ist ein git-Repository: jede Änderung durch ustva_buchen oder importieren wird \
+genau ein (ggf. signierter) git-Commit mit nur den betroffenen Dateien; das Ergebnis nennt ihn im Feld `commit`. \
+Dateien mit nicht committeten Änderungen werden nicht überschrieben. git_status und verlauf zeigen den Stand, \
+sync gleicht mit dem Remote ab (fetch, fast-forward, push bzw. rebase; Konflikte werden nicht automatisch gelöst)."
+    } else if dienste::git_aktiv(&z.root) {
+        "Das Datenverzeichnis ist ein git-Repository, Belegbar läuft aber mit --kein-commit: Änderungen werden \
+nicht committet. git_status, verlauf und sync stehen trotzdem zur Verfügung."
+    } else {
+        "Das Datenverzeichnis ist nicht unter git-Versionskontrolle; Änderungen werden nur in Dateien geschrieben."
+    };
     format!(
         "Belegbar: Buchhaltung {firma}. Das Journal liegt im Beancount-Format vor (nur EUR, Kontonummern als \
 Metadatum `skr04`); die Buchungen stammen überwiegend aus Kontoauszügen (PDF), die importiert, per Regeln \
 aus belegbar.toml zugeordnet und gegen die Auszugssalden geprüft werden. Bankkonto: {bank}. Mit `!` \
 markierte Buchungen und Buchungen auf {ungeklaert} sind noch offen. Beträge sind Strings mit zwei \
 Nachkommastellen; Vorzeichen nach Beancount (Soll positiv, Haben negativ). Lesen: status, buchungen, salden, \
-ustva. Schreiben ins Journal (nur nach Rückfrage beim Nutzer): ustva_buchen, importieren.",
+ustva, git_status, verlauf. Schreiben (nur nach Rückfrage beim Nutzer): ustva_buchen, importieren, sync. {git}",
         bank = konten.bank,
         ungeklaert = konten.ungeklaert,
     )
@@ -102,7 +114,8 @@ schon im Journal steht. Nur lesend.",
             "name": "ustva_buchen",
             "title": "UStVA verbuchen",
             "description": "SCHREIBT INS JOURNAL: hängt an journal/<jahr>/ustva.beancount die Abschlussbuchung des \
-Quartals an (Vorsteuer → Forderung gegen das Finanzamt). Nur möglich, wenn das Journal fehlerfrei ist und \
+Quartals an (Vorsteuer → Forderung gegen das Finanzamt) und committet sie bei aktivem git (Ergebnis: Feld \
+`commit` mit hash und nachricht, ggf. `push_fehler`). Nur möglich, wenn das Journal fehlerfrei ist und \
 das Quartal noch nicht verbucht wurde. Vorher mit `ustva` prüfen und den Nutzer fragen.",
             "inputSchema": jahr_quartal,
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true }
@@ -113,7 +126,9 @@ das Quartal noch nicht verbucht wurde. Vorher mit `ustva` prüfen und den Nutzer
             "description": "SCHREIBT INS DATENVERZEICHNIS: liest FYRST-Kontoauszüge (PDF) ein, prüft sie gegen alten und neuen \
 Saldo, ordnet die Umsätze per Regeln aus belegbar.toml zu, legt das PDF unter belege/bank/<jahr>/ ab und schreibt journal/<jahr>/<jahr>-<monat>.beancount. \
 Bestehende Monatsdateien werden nur mit force=true überschrieben (dabei gehen manuelle Änderungen in \
-dieser Datei verloren). Erst wenn alle PDFs gültig sind, wird geschrieben.",
+dieser Datei verloren). Erst wenn alle PDFs gültig sind, wird geschrieben; bei aktivem git entsteht genau ein \
+Commit mit den geschriebenen Dateien. Ergebnis: `importiert` (je Auszug), `commit` (hash, nachricht oder null), \
+ggf. `push_fehler`.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -129,6 +144,40 @@ dieser Datei verloren). Erst wenn alle PDFs gültig sind, wird geschrieben.",
                 "additionalProperties": false
             },
             "annotations": { "readOnlyHint": false, "destructiveHint": true }
+        },
+        {
+            "name": "git_status",
+            "title": "git-Status",
+            "description": "Stand der Versionierung des Datenverzeichnisses: Branch, Remote-URL (ohne Zugangsdaten), \
+ahead/behind gegenüber dem Remote (Stand des letzten fetch, siehe letzter_fetch – es wird nicht gefetcht), \
+Dateien mit nicht committeten Änderungen und letzter Commit (mit Signaturstatus). `{aktiv: false, grund}`, wenn \
+das Datenverzeichnis nicht unter git steht. Nur lesend.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "verlauf",
+            "title": "Änderungsverlauf",
+            "description": "Die letzten n git-Commits des Datenverzeichnisses: Hash, Datum, Autor, Betreff, \
+Signaturstatus (`%G?`: G gültig, N unsigniert, …) und geänderte Dateien. Nur lesend.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "n": { "type": "integer", "minimum": 1, "maximum": 500, "default": 20, "description": "Anzahl Commits" }
+                },
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": true }
+        },
+        {
+            "name": "sync",
+            "title": "Mit Remote synchronisieren",
+            "description": "SCHREIBT INS REPOSITORY UND PUSHT: git fetch; ist nur das Remote weiter → fast-forward; ist nur \
+lokal weiter → push; beide → rebase der lokalen Commits auf den Remote-Stand und push. Bei Konflikten wird der \
+Rebase abgebrochen und die Dateien werden gemeldet (nie automatisch gelöst). Nach übernommenen Commits wird das \
+Journal geprüft (`pruefung`). Nur nach Rückfrage beim Nutzer.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true }
         }
     ])
 }
@@ -177,8 +226,8 @@ fn werkzeug_aufrufen(z: &Zustand, name: &str, args: &Value) -> Result<Value, Str
         "ustva" => dienst(dienste::ustva(root, pflicht(args, "jahr")?, pflicht(args, "quartal")?).map(|u| ok_ergebnis(&u))),
         "ustva_buchen" => {
             let (jahr, quartal) = (pflicht(args, "jahr")?, pflicht(args, "quartal")?);
-            let _sperre = z.schreiben.lock().unwrap_or_else(|e| e.into_inner());
-            dienst(dienste::ustva_buchen(root, jahr, quartal).map(|u| ok_ergebnis(&u)))
+            let _sperre = z.sperre();
+            dienst(dienste::ustva_buchen(root, jahr, quartal, z.commit).map(|u| ok_ergebnis(&u)))
         }
         "importieren" => {
             let pfade: Vec<String> = pflicht(args, "pfade")?;
@@ -194,8 +243,20 @@ fn werkzeug_aufrufen(z: &Zustand, name: &str, args: &Value) -> Result<Value, Str
                 }
                 pdfs.push((pfad, p));
             }
-            let _sperre = z.schreiben.lock().unwrap_or_else(|e| e.into_inner());
-            dienst(dienste::importieren(root, &pdfs, force).map(|i| ok_ergebnis(&i)))
+            let _sperre = z.sperre();
+            dienst(dienste::importieren(root, &pdfs, force, z.commit).map(|i| ok_ergebnis(&i)))
+        }
+        "git_status" => dienst(dienste::git_status(root).map(|s| ok_ergebnis(&s))),
+        "verlauf" => {
+            let n: usize = arg(args, "n")?.unwrap_or(20);
+            if !(1..=500).contains(&n) {
+                return Err("n muss 1–500 sein".into());
+            }
+            dienst(dienste::verlauf(root, n).map(|v| ok_ergebnis(&v)))
+        }
+        "sync" => {
+            let _sperre = z.sperre();
+            dienst(dienste::sync(root).map(|s| ok_ergebnis(&s)))
         }
         _ => unreachable!(),
     }

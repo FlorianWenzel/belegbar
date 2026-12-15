@@ -70,6 +70,18 @@ code {
 }
 .nav-badge.fehler { background: var(--p-red-500); color: #fff; }
 .nav-badge.offen { background: var(--p-amber-400); color: var(--p-surface-900); }
+.git-status { margin-top: auto; display: flex; flex-direction: column; gap: 0.25rem; padding: 0 0.25rem; }
+.git-zeile {
+  display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.5rem; border-radius: 8px;
+  font-size: 0.8rem; color: var(--text-leise); text-decoration: none; font-variant-numeric: tabular-nums;
+}
+.git-zeile:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.git-branch { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-zahl { font-weight: 600; color: var(--text); }
+.git-geaendert { color: var(--p-amber-500); font-weight: 600; }
+.git-signiert { margin-left: auto; color: var(--positiv); font-size: 0.8rem; }
+.git-status .p-button { justify-content: flex-start; }
+.git-status + .server-status { margin-top: 0; }
 .server-status { margin-top: auto; padding: 0 0.75rem; display: flex; gap: 0.5rem; align-items: center; font-size: 0.8rem; color: var(--text-leise); }
 .server-status i { font-size: 0.5rem; color: var(--p-emerald-500); }
 .server-status.offline i { color: var(--p-red-500); }
@@ -83,7 +95,7 @@ code {
     flex-direction: row; align-items: center; gap: 0.5rem;
     padding: 0.5rem 0.75rem; border-right: 0; border-bottom: 1px solid var(--rand);
   }
-  .marke-text, .server-status { display: none; }
+  .marke-text, .server-status, .git-status { display: none; }
   .marke { padding: 0; }
   .hauptnav { flex-direction: row; flex: 1; justify-content: space-around; }
   .nav-link { flex-direction: column; gap: 0.1rem; padding: 0.35rem 0.5rem; font-size: 0.75rem; position: relative; }

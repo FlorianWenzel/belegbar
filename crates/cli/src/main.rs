@@ -2,7 +2,9 @@
 
 use anyhow::{Context, Result, anyhow, bail};
 use belegbar_core::konfig::{self, Konfig};
+use belegbar_core::git::CommitInfo;
 use belegbar_core::{Direktive, Flag, Ledger, ustva};
+use belegbar_server::dienste::{self, DienstFehler, Versioniert};
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
 use rust_decimal::Decimal;
@@ -16,6 +18,10 @@ struct Cli {
     /// Suche ab dem aktuellen Verzeichnis aufwärts nach belegbar.toml bzw. main.beancount.
     #[arg(long, global = true, value_name = "VERZEICHNIS")]
     daten: Option<PathBuf>,
+    /// Änderungen nicht automatisch committen (auch für serve und mcp), wenn das
+    /// Datenverzeichnis ein git-Repository ist
+    #[arg(long, global = true)]
+    kein_commit: bool,
     #[command(subcommand)]
     befehl: Befehl,
 }
@@ -24,6 +30,8 @@ struct Cli {
 struct Daten {
     root: PathBuf,
     konfig: Konfig,
+    /// Schreibvorgänge committen (nicht bei `--kein-commit`)
+    commit: bool,
 }
 
 #[derive(Subcommand)]
@@ -49,6 +57,21 @@ enum Befehl {
         #[arg(long)]
         buchen: bool,
     },
+    /// git: Stand des Datenverzeichnisses
+    Git {
+        #[command(subcommand)]
+        befehl: GitBefehl,
+    },
+    /// Mit dem git-Remote abgleichen: fetch, dann fast-forward, push oder rebase + push
+    Sync,
+    /// Die letzten Commits (Änderungsverlauf) mit Signaturstatus und Dateien
+    Verlauf {
+        /// Anzahl Commits
+        #[arg(short = 'n', default_value_t = 20)]
+        n: usize,
+    },
+    /// MCP-Server über stdio (für Claude Code & Co.): JSON-RPC auf stdin/stdout, Meldungen auf stderr
+    Mcp,
     /// Web-Oberfläche, REST-API und MCP-Endpunkt (/mcp) auf 127.0.0.1 starten
     Serve {
         #[arg(long, default_value_t = 7337)]
@@ -59,20 +82,120 @@ enum Befehl {
     },
 }
 
-fn daten(explizit: Option<&Path>) -> Result<Daten> {
+#[derive(Subcommand)]
+enum GitBefehl {
+    /// Branch, Remote, ahead/behind (Stand des letzten fetch), geänderte Dateien, letzter Commit
+    Status,
+}
+
+fn daten(explizit: Option<&Path>, commit: bool) -> Result<Daten> {
     let umgebung = std::env::var(konfig::UMGEBUNG).ok();
     let (root, _) = konfig::daten_finden(explizit, umgebung.as_deref(), &std::env::current_dir()?).map_err(|e| anyhow!(e))?;
     let root = root.canonicalize().unwrap_or(root);
     let konfig = Konfig::laden(&root).map_err(|e| anyhow!(e))?;
-    Ok(Daten { root, konfig })
+    Ok(Daten { root, konfig, commit })
+}
+
+fn dienst<T>(r: Result<T, DienstFehler>) -> Result<T> {
+    r.map_err(|e| anyhow!(e.meldung))
+}
+
+/// Meldung zu Commit und Push eines Schreibvorgangs
+fn versioniert_melden(d: &Daten, v: &Versioniert) {
+    match &v.commit {
+        Some(c) => println!("Commit {}: {}", &c.hash[..c.hash.len().min(7)], c.nachricht),
+        None if !d.commit => println!("nicht committet (--kein-commit)"),
+        None => {}
+    }
+    if let Some(f) = &v.push_fehler {
+        println!("Achtung: Push fehlgeschlagen – der Commit ist lokal gespeichert, später `belegbar sync`: {f}");
+    }
+}
+
+fn signatur(c: &CommitInfo) -> &'static str {
+    match c.signatur.as_str() {
+        "G" => "signiert ✓",
+        "U" => "signiert (Schlüssel unbekannt)",
+        "N" | "" => "unsigniert",
+        "B" => "Signatur UNGÜLTIG",
+        "E" => "signiert (nicht prüfbar)",
+        _ => "signiert (abgelaufen/widerrufen)",
+    }
+}
+
+fn git_status(d: &Daten) -> Result<bool> {
+    let s = dienst(dienste::git_status(&d.root))?;
+    if !s.aktiv {
+        println!("git nicht aktiv: {}", s.grund.unwrap_or_default());
+        return Ok(true);
+    }
+    println!("Branch:   {}", s.branch.as_deref().unwrap_or("(detached HEAD)"));
+    match (&s.remote, &s.remote_url) {
+        (Some(r), Some(u)) => println!("Remote:   {r} {u}"),
+        _ => println!("Remote:   keins eingerichtet"),
+    }
+    if let (Some(a), Some(b)) = (s.ahead, s.behind) {
+        let stand = s.letzter_fetch.as_deref().map(|f| format!("Stand des letzten fetch {f}")).unwrap_or_else(|| "noch nie gefetcht".into());
+        println!("Abstand:  ↑{a} ↓{b}  ({stand}; `belegbar sync` gleicht ab)");
+    } else if s.remote.is_some() {
+        println!("Abstand:  unbekannt (Branch auf dem Remote noch nicht bekannt)");
+    }
+    let geaendert = s.geaendert.unwrap_or_default();
+    if geaendert.is_empty() {
+        println!("Geändert: nichts");
+    } else {
+        println!("Geändert: {} Datei(en)", geaendert.len());
+        for g in &geaendert {
+            println!("  {g}");
+        }
+    }
+    if let Some(c) = &s.letzter_commit {
+        println!("Letzter:  {} {} {} [{}]", c.kurz, &c.datum[..c.datum.len().min(10)], c.betreff, signatur(c));
+    }
+    if s.auto_push == Some(true) {
+        println!("auto_push ist an");
+    }
+    Ok(true)
+}
+
+fn verlauf(d: &Daten, n: usize) -> Result<bool> {
+    let v = dienst(dienste::verlauf(&d.root, n))?;
+    if v.is_empty() {
+        println!("Noch keine Commits.");
+    }
+    for c in &v {
+        println!("{}  {}  {}  [{}]  {}", c.kurz, &c.datum[..c.datum.len().min(10)], c.autor, signatur(c), c.betreff);
+        let zeigen = if c.dateien.len() > 8 { 6 } else { c.dateien.len() };
+        for f in &c.dateien[..zeigen] {
+            println!("           {f}");
+        }
+        if zeigen < c.dateien.len() {
+            println!("           … und {} weitere Dateien", c.dateien.len() - zeigen);
+        }
+    }
+    Ok(true)
+}
+
+fn sync(d: &Daten) -> Result<bool> {
+    let s = dienst(dienste::sync(&d.root))?;
+    println!("{}", s.sync.meldung);
+    if let Some(p) = &s.pruefung {
+        for f in &p.fehler {
+            println!("FEHLER {}:{}  {}", f.datei, f.zeile, f.meldung);
+        }
+        println!("Prüfung nach dem Abgleich: {} Buchungen, {} Fehler", p.buchungen, p.fehler.len());
+        return Ok(p.fehler.is_empty());
+    }
+    Ok(true)
 }
 
 fn import(d: &Daten, pdfs: &[PathBuf], force: bool) -> Result<()> {
     if pdfs.is_empty() {
         bail!("kein PDF angegeben");
     }
-    for pdf in pdfs {
-        let i = belegbar_import::importieren(&d.root, pdf, force, &d.konfig)?;
+    let liste: Vec<(PathBuf, String)> = pdfs.iter().map(|p| (p.clone(), p.display().to_string())).collect();
+    let e = dienst(dienste::importieren(&d.root, &liste, force, d.commit))?;
+    for i in &e.importiert {
         if i.uebersprungen {
             println!("übersprungen (existiert schon): {}", i.datei);
             continue;
@@ -80,6 +203,7 @@ fn import(d: &Daten, pdfs: &[PathBuf], force: bool) -> Result<()> {
         let hinweis = if i.offen > 0 { format!(", {} ungeklärt", i.offen) } else { String::new() };
         println!("importiert: {} ({} Buchungen{hinweis})", i.datei, i.buchungen);
     }
+    versioniert_melden(d, &e.versioniert);
     Ok(())
 }
 
@@ -157,8 +281,9 @@ fn ustva(d: &Daten, spec: &str, buchen: bool) -> Result<bool> {
             println!("Schon verbucht.");
             return Ok(true);
         }
-        ustva::buchen(&d.root, &u, &d.konfig)?;
+        let g = dienst(dienste::ustva_buchen(&d.root, j, n, d.commit))?;
         println!("verbucht in {}", ustva::datei_rel(j));
+        versioniert_melden(d, &g.versioniert);
     }
     Ok(true)
 }
@@ -168,17 +293,21 @@ fn serve(d: Daten, port: u16, web: Option<PathBuf>) -> Result<bool> {
     let web = web
         .or_else(|| std::env::var_os("BELEGBAR_WEB").map(PathBuf::from))
         .unwrap_or_else(belegbar_server::standard_web);
-    tokio::runtime::Runtime::new()?.block_on(belegbar_server::starten(d.root, web, port))?;
+    tokio::runtime::Runtime::new()?.block_on(belegbar_server::starten(d.root, web, port, d.commit))?;
     Ok(true)
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let ergebnis = daten(cli.daten.as_deref()).and_then(|d| match cli.befehl {
+    let ergebnis = daten(cli.daten.as_deref(), !cli.kein_commit).and_then(|d| match cli.befehl {
         Befehl::Import { pdf, force } => import(&d, &pdf, force).map(|_| true),
         Befehl::Pruefen => pruefen(&d),
         Befehl::Saldo { datum } => saldo(&d.root, datum),
         Befehl::Ustva { quartal, buchen } => ustva(&d, &quartal, buchen),
+        Befehl::Git { befehl: GitBefehl::Status } => git_status(&d),
+        Befehl::Sync => sync(&d),
+        Befehl::Verlauf { n } => verlauf(&d, n),
+        Befehl::Mcp => belegbar_server::stdio::starten(d.root, d.commit).map(|_| true),
         Befehl::Serve { port, web } => serve(d, port, web),
     });
     match ergebnis {

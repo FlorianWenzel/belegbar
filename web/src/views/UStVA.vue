@@ -11,8 +11,8 @@ import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import Geld from '../components/Geld.vue'
 import Fehlermeldung from '../components/Fehlermeldung.vue'
-import { api, ApiError, fehlerText, istOffline, type UStVA } from '../api'
-import { statusLaden } from '../store'
+import { api, ApiError, commitText, fehlerText, istOffline, type UStVA } from '../api'
+import { allesLaden } from '../store'
 import { aktuellesJahr, aktuellesQuartal, datum, datumDE, elster, num, ustvaFrist } from '../format'
 
 const route = useRoute()
@@ -83,9 +83,14 @@ function verbuchen() {
     accept: async () => {
       bucht.value = true
       try {
-        daten.value = await api.ustvaBuchen(d.jahr, d.quartal)
-        toast.add({ severity: 'success', summary: 'Verbucht', detail: `UStVA Q${d.quartal}/${d.jahr} wurde ins Journal geschrieben.`, life: 5000 })
-        statusLaden()
+        const r = await api.ustvaBuchen(d.jahr, d.quartal)
+        daten.value = r
+        const commit = r.commit ? ` (${commitText(r.commit)})` : ''
+        toast.add({ severity: 'success', summary: 'Verbucht', detail: `UStVA Q${d.quartal}/${d.jahr} wurde ins Journal geschrieben${commit}.`, life: 6000 })
+        if (r.push_fehler) {
+          toast.add({ severity: 'warn', summary: 'Push fehlgeschlagen', detail: `Der Commit ist lokal gespeichert. ${r.push_fehler}`, life: 10000 })
+        }
+        allesLaden()
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
           toast.add({ severity: 'info', summary: 'Bereits verbucht', detail: e.message, life: 5000 })

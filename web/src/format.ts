@@ -64,3 +64,12 @@ export function datumDE(d: Date): string {
 export function negativ(d: Dezimal | number): boolean {
   return num(d) < -0.005
 }
+
+const zeitpunkt = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' })
+
+/** ISO timestamp → "15.12.2026, 14:03" */
+export function datumZeit(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? iso : zeitpunkt.format(d)
+}

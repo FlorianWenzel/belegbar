@@ -7,6 +7,7 @@ export const router = createRouter({
     { path: '/journal', name: 'journal', component: () => import('./views/Journal.vue'), meta: { titel: 'Journal' } },
     { path: '/import', name: 'import', component: () => import('./views/Import.vue'), meta: { titel: 'Import' } },
     { path: '/ustva', name: 'ustva', component: () => import('./views/UStVA.vue'), meta: { titel: 'UStVA' } },
+    { path: '/verlauf', name: 'verlauf', component: () => import('./views/Verlauf.vue'), meta: { titel: 'Verlauf' } },
     { path: '/:pfad(.*)*', redirect: '/' },
   ],
 })

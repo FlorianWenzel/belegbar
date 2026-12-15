@@ -6,8 +6,8 @@ import Checkbox from 'primevue/checkbox'
 import Tag from 'primevue/tag'
 import { useToast } from 'primevue/usetoast'
 import Fehlermeldung from '../components/Fehlermeldung.vue'
-import { api, fehlerText, istOffline, type ImportErgebnis } from '../api'
-import { statusLaden } from '../store'
+import { api, commitText, fehlerText, istOffline, type Commit, type ImportErgebnis } from '../api'
+import { allesLaden } from '../store'
 
 const toast = useToast()
 // FileUpload exposes clear() at runtime, but its typings do not declare it.
@@ -20,6 +20,7 @@ const offline = ref(false)
 interface Lauf {
   zeit: Date
   ergebnisse: ImportErgebnis[]
+  commit: Commit | null
 }
 const laeufe = ref<Lauf[]>([])
 
@@ -30,11 +31,13 @@ async function hochladen(e: FileUploadUploaderEvent) {
   fehler.value = null
   offline.value = false
   try {
-    const ergebnisse = await api.import(dateien, force.value)
-    laeufe.value.unshift({ zeit: new Date(), ergebnisse })
-    const neu = ergebnisse.reduce((a, r) => a + r.buchungen, 0)
-    const offen = ergebnisse.reduce((a, r) => a + r.offen, 0)
-    const uebersprungen = ergebnisse.reduce((a, r) => a + r.uebersprungen, 0)
+    const antwort = await api.import(dateien, force.value)
+    const ergebnisse = antwort.importiert
+    laeufe.value.unshift({ zeit: new Date(), ergebnisse, commit: antwort.commit })
+    const importiert = ergebnisse.filter((r) => !r.uebersprungen)
+    const neu = importiert.reduce((a, r) => a + r.buchungen, 0)
+    const offen = importiert.reduce((a, r) => a + r.offen, 0)
+    const uebersprungen = ergebnisse.length - importiert.length
     toast.add({
       severity: neu > 0 ? 'success' : 'info',
       summary: neu > 0 ? `${neu} Buchungen importiert` : 'Nichts Neues importiert',
@@ -42,11 +45,15 @@ async function hochladen(e: FileUploadUploaderEvent) {
         `${ergebnisse.length} Datei(en)`,
         uebersprungen ? `${uebersprungen} übersprungen` : '',
         offen ? `${offen} zu prüfen` : '',
+        commitText(antwort.commit),
       ]
         .filter(Boolean)
         .join(' · '),
       life: 5000,
     })
+    if (antwort.push_fehler) {
+      toast.add({ severity: 'warn', summary: 'Push fehlgeschlagen', detail: `Der Commit ist lokal gespeichert. ${antwort.push_fehler}`, life: 10000 })
+    }
     if (offen > 0) {
       toast.add({ severity: 'warn', summary: 'Bitte prüfen', detail: `${offen} Buchung(en) brauchen eine Zuordnung.`, life: 7000 })
     }
@@ -57,7 +64,7 @@ async function hochladen(e: FileUploadUploaderEvent) {
     toast.add({ severity: 'error', summary: 'Import fehlgeschlagen', detail: fehler.value, life: 8000 })
   } finally {
     laeuft.value = false
-    statusLaden()
+    allesLaden()
   }
 }
 
@@ -114,15 +121,18 @@ const zeitFormat = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '
       <RouterLink to="/journal" class="klein">Zum Journal →</RouterLink>
     </div>
     <div v-for="(lauf, i) in laeufe" :key="i" class="lauf">
-      <div class="leise klein">{{ zeitFormat.format(lauf.zeit) }} Uhr</div>
+      <div class="leise klein">
+        {{ zeitFormat.format(lauf.zeit) }} Uhr
+        <template v-if="lauf.commit"> · <RouterLink to="/verlauf" class="mono" :title="lauf.commit.nachricht">{{ commitText(lauf.commit) }}</RouterLink></template>
+      </div>
       <ul class="liste">
         <li v-for="r in lauf.ergebnisse" :key="r.datei" class="ergebnis">
           <i class="pi pi-file-pdf leise" aria-hidden="true" />
           <span class="datei">{{ r.datei }}</span>
           <span class="tags">
-            <Tag :value="`${r.buchungen} importiert`" :severity="r.buchungen ? 'success' : 'secondary'" />
-            <Tag v-if="r.uebersprungen" :value="`${r.uebersprungen} übersprungen`" severity="secondary" />
-            <Tag v-if="r.offen" :value="`${r.offen} zu prüfen`" severity="warn" />
+            <Tag v-if="r.uebersprungen" value="übersprungen (schon importiert)" severity="secondary" />
+            <Tag v-else :value="`${r.buchungen} importiert`" :severity="r.buchungen ? 'success' : 'secondary'" />
+            <Tag v-if="r.offen && !r.uebersprungen" :value="`${r.offen} zu prüfen`" severity="warn" />
           </span>
         </li>
         <li v-if="!lauf.ergebnisse.length" class="leise">Keine Dateien verarbeitet.</li>

@@ -2,9 +2,10 @@
 
 *Belegbar is a small, local bookkeeping tool for a single German company (GmbH/UG). It imports bank
 statements (PDF), assigns bookings with configurable rules, checks the journal against the statement
-balances, computes the quarterly VAT return (UStVA) and offers a web UI, a REST API and an MCP endpoint
-for AI assistants. The journal is plain text in a Beancount-compatible format; code and company data
-live in separate directories.* — [belegbar.dev](https://belegbar.dev)
+balances, computes the quarterly VAT return (UStVA) and offers a web UI, a REST API and an MCP server
+(stdio and HTTP) for AI assistants. The journal is plain text in a Beancount-compatible format; code and
+company data live in separate directories. If the data directory is a git repository, every change is
+recorded as exactly one (optionally signed) commit.* — [belegbar.dev](https://belegbar.dev)
 
 ## Funktionen
 
@@ -16,7 +17,11 @@ live in separate directories.* — [belegbar.dev](https://belegbar.dev)
 - **Prüfen**: Soll = Haben, eröffnete Konten, Salden laut Kontoauszug, vorhandene Belege, offene Posten.
 - **Salden** zu einem Stichtag, mit SKR04-Nummern aus dem Kontenplan.
 - **UStVA** (vierteljährlich): Kz 66/83 und Abschlussbuchung der Vorsteuer als Erstattungsanspruch.
-- **Web-Oberfläche** (Vue 3 + PrimeVue), **REST-API** und **MCP-Endpunkt** (`/mcp`), nur auf 127.0.0.1.
+- **git-Versionierung**: jede Änderung durch Belegbar (Import, UStVA-Buchung) ist genau ein Commit mit
+  genau den betroffenen Dateien – über das `git` des Systems, also auch SSH-signiert, wenn git so
+  eingerichtet ist (Nachvollziehbarkeit nach GoBD). Dazu `sync`, Status und Verlauf.
+- **Web-Oberfläche** (Vue 3 + PrimeVue), **REST-API** und **MCP-Server** (stdio über `belegbar mcp` oder
+  HTTP unter `/mcp`), nur lokal.
 - **Beancount-kompatibel**: die Journale sind eine Teilmenge des Beancount-Formats und lassen sich mit
   Beancount/Fava unabhängig gegenprüfen.
 
@@ -44,7 +49,14 @@ belegbar --daten ~/Buchhaltung saldo 2027-01-01        # Stand zum 31.12.2026
 belegbar --daten ~/Buchhaltung ustva 2026-Q4           # Zahlen anzeigen
 belegbar --daten ~/Buchhaltung ustva 2026-Q4 --buchen  # Abschlussbuchung schreiben
 belegbar --daten ~/Buchhaltung serve [--port 7337] [--web <dist-verzeichnis>]
+belegbar --daten ~/Buchhaltung git status              # Branch, ↑/↓, geänderte Dateien, letzter Commit
+belegbar --daten ~/Buchhaltung sync                    # mit dem Remote abgleichen
+belegbar --daten ~/Buchhaltung verlauf [-n 20]         # letzte Commits mit Signatur und Dateien
+belegbar --daten ~/Buchhaltung mcp                     # MCP-Server über stdio
 ```
+
+Globale Optionen: `--daten <verzeichnis>` und `--kein-commit` (Änderungen schreiben, aber nicht committen;
+gilt auch für `serve` und `mcp`).
 
 ### Datenverzeichnis finden
 
@@ -104,6 +116,13 @@ Vollständig kommentiertes Beispiel: [`beispiel/belegbar.toml`](beispiel/belegba
 | `[konten] ust_forderung` | Forderung gegen das Finanzamt | `Assets:Forderungen:Umsatzsteuer` |
 | `[konten] ungeklaert` | Sammelkonto für nicht erkannte Umsätze | `Expenses:Ungeklaert` |
 
+| `[git] aktiv` | Änderungen committen | `true`, wenn das Datenverzeichnis in einem git-Repository liegt |
+| `[git] remote` | Remote für `sync` und Push | `"origin"` |
+| `[git] branch` | Branch, auf dem gearbeitet wird; auf einem anderen verweigert Belegbar Schreiben und `sync` | der ausgecheckte |
+| `[git] deploy_key` | privater SSH-Schlüssel für fetch/push (`~` erlaubt, relativ = ab Datenverzeichnis) | – (SSH-Standard) |
+| `[git] auto_push` | nach jedem Commit von Belegbar pushen | `false` |
+| `[git] autor_name`, `autor_email` | Autor (und Committer) der Commits | `user.name`/`user.email` aus git |
+
 ### Buchungsregeln (`[[regel]]`)
 
 Die Regeln werden in der Reihenfolge der Datei geprüft; die **erste passende** gewinnt. Passt keine,
@@ -144,34 +163,80 @@ meta = { ustva = "20{2}-Q{1}" }
 Fehler in der Konfiguration (unbekannte Schlüssel, ungültige Ausdrücke, unbekannte Platzhalter) meldet
 `belegbar pruefen` bzw. `serve` beim Start.
 
+## Versionierung mit git
+
+Liegt das Datenverzeichnis in einem git-Repository, hält Belegbar jede Änderung fest:
+
+- **Ein Schreibvorgang = genau ein Commit** mit genau den Dateien, die er geschrieben hat (nie
+  `git add -A`), z. B. `Import Kontoauszug 2026-07 (3 Buchungen)`, `Import 3 Kontoauszüge 2026-01 bis
+  2026-03 (41 Buchungen)` oder `UStVA Q4/2026 verbucht (Kz 66: 12,48 €)`, jeweils mit dem Trailer
+  `Belegbar-Version: <version>`. Andere geänderte oder vorgemerkte Dateien bleiben unberührt.
+- **Keine überschriebenen Handarbeiten**: hat eine der Zieldateien nicht committete Änderungen, bricht
+  Belegbar vor dem Schreiben mit einer Meldung ab.
+- Belegbar ruft das **`git` des Systems** auf. Damit gelten die eigenen Einstellungen – insbesondere
+  signierte Commits (`git config commit.gpgsign true`, `gpg.format ssh`, `user.signingkey …`) – und jeder
+  Git-Host über SSH oder HTTPS. Fehlt git, meldet Belegbar das; abschalten mit `[git] aktiv = false` oder
+  einmalig mit `--kein-commit`.
+- Mit `[git] auto_push = true` wird nach jedem Commit gepusht. Schlägt der Push fehl, bleibt der Commit
+  erhalten; die Antwort enthält `push_fehler` (später `belegbar sync`).
+- Mit `[git] deploy_key = "~/.ssh/buchhaltung_deploy"` laufen fetch und push mit
+  `GIT_SSH_COMMAND="ssh -i <schlüssel> -o IdentitiesOnly=yes"` – praktisch für einen Deploy-Key mit
+  Schreibrecht nur auf dieses Repository.
+
+`belegbar sync` holt den Stand des Remotes (`git fetch`) und gleicht ab: ist nur das Remote weiter →
+fast-forward; ist nur lokal weiter → push; haben beide neue Commits → Rebase der lokalen Commits und
+push. Bei Konflikten wird der Rebase abgebrochen und die betroffenen Dateien werden genannt – Belegbar
+löst Konflikte nie automatisch. Nach übernommenen Commits wird das Journal neu geprüft.
+
+`belegbar git status` zeigt Branch, Remote (ohne Zugangsdaten), ↑ahead/↓behind (Stand des letzten fetch),
+geänderte Dateien und den letzten Commit mit Signaturstatus; `belegbar verlauf -n 20` die letzten Commits
+mit Autor, Signatur (`%G?`) und Dateien. In der Oberfläche: Anzeige in der Seitenleiste, Knopf
+„Synchronisieren" und die Seite „Verlauf".
+
 ## MCP (Claude & Co.)
 
-`belegbar serve` stellt unter `http://127.0.0.1:7337/mcp` einen MCP-Server (Streamable HTTP,
-zustandslos) bereit. Einbinden in Claude Code:
+Belegbar bietet dieselben MCP-Werkzeuge auf zwei Wegen an:
+
+**stdio** (empfohlen für Claude Code; der Client startet Belegbar selbst, kein Server nötig):
+
+```sh
+claude mcp add belegbar -- belegbar --daten /pfad/zum/datenverzeichnis mcp
+```
+
+`belegbar mcp` spricht JSON-RPC 2.0, eine Nachricht je Zeile auf stdin/stdout; Meldungen gehen nach
+stderr. Das Datenverzeichnis wird wie sonst bestimmt (`--daten`, `BELEGBAR_DATEN`, Suche).
+
+**HTTP**: `belegbar serve` stellt unter `http://127.0.0.1:7337/mcp` einen MCP-Server (Streamable HTTP,
+zustandslos) bereit:
 
 ```sh
 claude mcp add --transport http belegbar http://127.0.0.1:7337/mcp
 ```
 
-Werkzeuge: `status`, `buchungen`, `salden`, `ustva` (lesend) sowie `ustva_buchen` und `importieren`
-(schreibend). Die Anleitung des Servers nennt die Firma und die Konten aus `belegbar.toml`.
+Werkzeuge: `status`, `buchungen`, `salden`, `ustva`, `git_status`, `verlauf` (lesend) sowie `ustva_buchen`,
+`importieren` (schreiben ins Journal und committen; Ergebnis mit `commit` und ggf. `push_fehler`) und
+`sync` (git: holt, rebased und pusht). Die Anleitung des Servers nennt die Firma und die Konten aus
+`belegbar.toml` und dass jede Änderung ein git-Commit wird.
 
 ## REST-API
 
 `GET /api/status`, `GET /api/konfig`, `GET /api/buchungen?jahr=&monat=&suche=`,
 `GET /api/salden?datum=JJJJ-MM-TT`, `GET /api/ustva/<jahr>/<quartal>`,
 `POST /api/ustva/<jahr>/<quartal>/buchen`, `POST /api/import` (multipart, Felder `pdf`, optional
-`force=true`). Belege unter `/belege/…`. Zugriff nur von localhost (Origin-/Host-Prüfung).
+`force=true`; Antwort `{importiert: […], commit, push_fehler?}`), `GET /api/git` (Status oder
+`{aktiv: false, grund}`), `POST /api/git/sync`, `GET /api/verlauf?n=20`. Die Antworten von Import und
+UStVA-Buchung enthalten `commit` (`{hash, nachricht}` oder `null`) und bei fehlgeschlagenem Auto-Push
+`push_fehler`. Belege unter `/belege/…`. Zugriff nur von localhost (Origin-/Host-Prüfung).
 
 ## Entwicklung
 
 ```sh
-cargo test                        # nutzt die erfundenen Daten in testdaten/
+cargo test                        # nutzt die erfundenen Daten in testdaten/ und temporäre git-Repositories
 cd web && npm run dev             # Vite-Dev-Server, Proxy auf BELEGBAR_BACKEND (Standard :7337)
 ```
 
-Aufbau: `crates/core` (Parser, Prüfungen, UStVA, Konfiguration), `crates/import` (Kontoauszug-Parser,
-Regeln, Ausgabe), `crates/server` (axum, REST, MCP), `crates/cli` (Programm `belegbar`), `web/`
+Aufbau: `crates/core` (Parser, Prüfungen, UStVA, Konfiguration, git), `crates/import` (Kontoauszug-Parser,
+Regeln, Ausgabe), `crates/server` (axum, REST, MCP über HTTP und stdio), `crates/cli` (Programm `belegbar`), `web/`
 (Oberfläche).
 
 ## Lizenz

@@ -88,9 +88,72 @@ export interface UStVA {
 
 export interface ImportErgebnis {
   datei: string
+  /** month of the statement, e.g. "2026-07" */
+  monat: string
   buchungen: number
   offen: number
-  uebersprungen: number
+  /** month file existed and was not overwritten */
+  uebersprungen: boolean
+}
+
+/** The git commit a write operation created (null: git inactive or nothing to commit) */
+export interface Commit {
+  hash: string
+  nachricht: string
+}
+
+export interface Versioniert {
+  commit: Commit | null
+  /** auto_push failed; the commit is kept locally */
+  push_fehler?: string
+}
+
+export interface ImportAntwort extends Versioniert {
+  importiert: ImportErgebnis[]
+}
+
+export type UStVAGebucht = UStVA & Versioniert
+
+export interface CommitInfo {
+  hash: string
+  kurz: string
+  /** ISO 8601 author date */
+  datum: string
+  autor: string
+  email: string
+  betreff: string
+  /** git %G?: G good, U good/unknown trust, N unsigned, B bad, E cannot check, X/Y expired, R revoked */
+  signatur: string
+  signiert: boolean
+  signatur_gueltig: boolean
+  dateien: string[]
+}
+
+export interface GitStatus {
+  aktiv: boolean
+  /** why git is inactive */
+  grund?: string
+  branch?: string
+  remote?: string
+  remote_url?: string
+  /** relative to the last fetch */
+  ahead?: number
+  behind?: number
+  letzter_fetch?: string
+  geaendert?: string[]
+  letzter_commit?: CommitInfo
+  auto_push?: boolean
+}
+
+export interface SyncErgebnis {
+  aktion: 'aktuell' | 'vorgespult' | 'gepusht' | 'rebase'
+  branch: string
+  remote: string
+  geholt: number
+  gepusht: number
+  meldung: string
+  /** journal check after pulling commits */
+  pruefung?: { buchungen: number; fehler: StatusFehler[] }
 }
 
 /** Error thrown for every failed API call. `offline` = server not reachable. */
@@ -151,14 +214,25 @@ export const api = {
   ustva: (jahr: number, quartal: number) => request<UStVA>(`/api/ustva/${jahr}/${quartal}`),
 
   ustvaBuchen: (jahr: number, quartal: number) =>
-    request<UStVA>(`/api/ustva/${jahr}/${quartal}/buchen`, { method: 'POST' }),
+    request<UStVAGebucht>(`/api/ustva/${jahr}/${quartal}/buchen`, { method: 'POST' }),
 
   import: (dateien: File[], force = false) => {
     const fd = new FormData()
     for (const f of dateien) fd.append('pdf', f, f.name)
     if (force) fd.append('force', 'true')
-    return request<ImportErgebnis[]>('/api/import', { method: 'POST', body: fd })
+    return request<ImportAntwort>('/api/import', { method: 'POST', body: fd })
   },
+
+  git: () => request<GitStatus>('/api/git'),
+
+  sync: () => request<SyncErgebnis>('/api/git/sync', { method: 'POST' }),
+
+  verlauf: (n = 20) => request<CommitInfo[]>(`/api/verlauf?n=${n}`),
+}
+
+/** Short hash for toasts: "Commit a1b2c3d" */
+export function commitText(c: Commit | null | undefined): string {
+  return c ? `Commit ${c.hash.slice(0, 7)}` : ''
 }
 
 export function fehlerText(e: unknown): string {

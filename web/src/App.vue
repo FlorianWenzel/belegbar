@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watchEffect } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import Toast from 'primevue/toast'
 import ConfirmDialog from 'primevue/confirmdialog'
-import { statusStore, statusLaden } from './store'
+import Button from 'primevue/button'
+import { statusStore, statusLaden, gitStore, gitLaden } from './store'
+import { useSync } from './git'
+import { datumZeit } from './format'
 
 const nav = [
   { to: '/', label: 'Übersicht', icon: 'pi pi-home' },
   { to: '/journal', label: 'Journal', icon: 'pi pi-list' },
   { to: '/import', label: 'Import', icon: 'pi pi-upload' },
   { to: '/ustva', label: 'UStVA', icon: 'pi pi-percentage' },
+  { to: '/verlauf', label: 'Verlauf', icon: 'pi pi-history' },
 ]
 
 const anzahlFehler = computed(() => statusStore.status?.fehler.length ?? 0)
@@ -23,7 +27,34 @@ watchEffect(() => {
   document.title = [seite, firma.value?.kurzname, 'Belegbar'].filter(Boolean).join(' · ')
 })
 
-onMounted(statusLaden)
+// git indicator: branch, ↑ahead ↓behind (as of the last fetch), uncommitted files, signature of HEAD
+const git = computed(() => (gitStore.status?.aktiv ? gitStore.status : null))
+const geaendert = computed(() => git.value?.geaendert?.length ?? 0)
+const signiert = computed(() => git.value?.letzter_commit?.signatur_gueltig ?? false)
+const gitTooltip = computed(() => {
+  const g = git.value
+  if (!g) return ''
+  const teile = [`Branch ${g.branch ?? '(detached)'}`]
+  if (g.remote_url) teile.push(`${g.remote}: ${g.remote_url}`)
+  if (g.ahead !== undefined) {
+    teile.push(
+      `↑${g.ahead} lokal neuer, ↓${g.behind} auf dem Remote neuer – ` +
+        (g.letzter_fetch ? `Stand ${datumZeit(g.letzter_fetch)}` : 'noch nie gefetcht'),
+    )
+  }
+  if (geaendert.value) teile.push(`${geaendert.value} nicht committete Datei(en)`)
+  const c = g.letzter_commit
+  if (c) teile.push(`Letzter Commit ${c.kurz}: ${c.signiert ? (c.signatur_gueltig ? 'signiert ✓' : 'Signatur nicht prüfbar') : 'unsigniert'}`)
+  return teile.join('\n')
+})
+const { laeuft: syncLaeuft, synchronisieren } = useSync()
+
+onMounted(() => {
+  statusLaden()
+  gitLaden()
+  window.addEventListener('focus', gitLaden)
+})
+onBeforeUnmount(() => window.removeEventListener('focus', gitLaden))
 </script>
 
 <template>
@@ -45,6 +76,26 @@ onMounted(statusLaden)
           <span v-else-if="n.to === '/journal' && anzahlOffen" class="nav-badge offen" v-tooltip.right="'Offene Posten'">{{ anzahlOffen }}</span>
         </RouterLink>
       </nav>
+      <div v-if="git" class="git-status">
+        <RouterLink to="/verlauf" class="git-zeile" v-tooltip.right="gitTooltip" aria-label="git-Status, zum Verlauf">
+          <i class="pi pi-code-branch" aria-hidden="true" />
+          <span class="git-branch">{{ git.branch ?? 'detached' }}</span>
+          <span v-if="git.ahead" class="git-zahl">↑{{ git.ahead }}</span>
+          <span v-if="git.behind" class="git-zahl">↓{{ git.behind }}</span>
+          <span v-if="geaendert" class="git-geaendert">●{{ geaendert }}</span>
+          <i v-if="signiert" class="pi pi-verified git-signiert" aria-label="letzter Commit signiert" />
+        </RouterLink>
+        <Button
+          label="Synchronisieren"
+          icon="pi pi-sync"
+          size="small"
+          text
+          :loading="syncLaeuft"
+          :disabled="!git.remote"
+          v-tooltip.right="git.remote ? 'Mit ' + git.remote + ' abgleichen (fetch, dann pull/push)' : 'Kein Remote eingerichtet'"
+          @click="synchronisieren"
+        />
+      </div>
       <div class="server-status" :class="{ offline: statusStore.offline }">
         <i class="pi pi-circle-fill" aria-hidden="true" />
         <span>{{ statusStore.offline ? 'Server offline' : statusStore.status ? 'Verbunden' : '…' }}</span>

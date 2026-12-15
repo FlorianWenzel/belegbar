@@ -158,6 +158,8 @@ dependencies = [
  "chrono",
  "clap",
  "rust_decimal",
+ "serde_json",
+ "tempfile",
  "tokio",
 ]
 

@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { api, fehlerText, istOffline, type Status } from './api'
+import { api, fehlerText, istOffline, type GitStatus, type Status } from './api'
 
 /** App-wide status (shared by navigation badges, Übersicht and Import). */
 export const statusStore = reactive({
@@ -30,4 +30,34 @@ export function statusLaden(): Promise<void> {
       laufend = null
     })
   return laufend
+}
+
+/** git state of the data directory (sidebar indicator, Verlauf). */
+export const gitStore = reactive({
+  status: null as GitStatus | null,
+  fehler: null as string | null,
+})
+
+let gitLaufend: Promise<void> | null = null
+
+export function gitLaden(): Promise<void> {
+  if (gitLaufend) return gitLaufend
+  gitLaufend = api
+    .git()
+    .then((s) => {
+      gitStore.status = s
+      gitStore.fehler = null
+    })
+    .catch((e) => {
+      gitStore.fehler = fehlerText(e)
+    })
+    .finally(() => {
+      gitLaufend = null
+    })
+  return gitLaufend
+}
+
+/** Reload journal status and git status after a write. */
+export function allesLaden(): Promise<unknown> {
+  return Promise.all([statusLaden(), gitLaden()])
 }

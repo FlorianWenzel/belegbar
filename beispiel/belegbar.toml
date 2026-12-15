@@ -29,6 +29,26 @@ ust_forderung = "Assets:Forderungen:Umsatzsteuer"
 # Sammelkonto für Bankbewegungen, die keine Regel erkennt (Flag "!")
 ungeklaert = "Expenses:Ungeklaert"
 
+# ── Versionierung (git) ────────────────────────────────────────────────────
+# Liegt das Datenverzeichnis in einem git-Repository, wird jeder Schreibvorgang (Import,
+# UStVA-Buchung) genau ein Commit mit genau den betroffenen Dateien. Belegbar ruft das git des
+# Systems auf; signierte Commits (commit.gpgsign, gpg.format ssh) gelten also wie gewohnt.
+# Alle Einträge sind optional.
+[git]
+# Commits an/aus (Standard: an, wenn das Datenverzeichnis ein git-Repository ist)
+# aktiv = true
+# Remote für `belegbar sync` und Push (Standard: "origin")
+# remote = "origin"
+# Nur auf diesem Branch schreiben/synchronisieren (Standard: der ausgecheckte Branch)
+# branch = "main"
+# Privater SSH-Schlüssel für fetch/push, z. B. ein Deploy-Key nur für dieses Repository
+# deploy_key = "~/.ssh/buchhaltung_deploy"
+# Nach jedem Commit sofort pushen (Standard: false)
+auto_push = false
+# Autor der Commits (Standard: user.name/user.email aus der git-Konfiguration)
+# autor_name = "Belegbar"
+# autor_email = "buchhaltung@example.org"
+
 # ── Buchungsregeln ─────────────────────────────────────────────────────────
 # Jede Bankbewegung wird gegen die Regeln in dieser Reihenfolge geprüft; die erste
 # passende gewinnt. Passt keine, wird sie mit "!" auf konten.ungeklaert gebucht.
